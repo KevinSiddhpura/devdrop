@@ -15,7 +15,7 @@ Unlike traditional upload servers that rely on multipart/form-data, DevDrop acce
 Clone the repository and install dependencies:
 
 ```bash
-git clone https://github.com/KevinSiddhpura/devdrop.git
+git clone https://github.com/siddhpurakevin/devdrop.git
 cd devdrop
 npm install
 ```
@@ -655,7 +655,7 @@ systemctl enable nginx
 #### Step 4 — Clone and configure DevDrop
 
 ```bash
-git clone https://github.com/KevinSiddhpura/devdrop /opt/devdrop
+git clone https://github.com/siddhpurakevin/devdrop /opt/devdrop
 cd /opt/devdrop
 npm install
 ```
