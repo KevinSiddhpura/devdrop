@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
 
 /** `connections` is how the Connections page shows its servers, and `closed` are the groups that are folded up.
- *  `sidebar` is the width of the list on the Files page, and `views` is how each folder there is shown. */
-export const DEFAULTS = { theme: 'dark', text: 100, contrast: 'system', motion: 'system', font: 'standard', caps: 'on', spacing: 'normal', targets: 'normal', links: 'plain', sound: 'off', announce: '25', connections: 'rows', closed: [], sidebar: 18, details: true, views: {}, sort: { by: 'name', down: false } };
+ *  `sidebar` is the width of the list on the Files page, `aside` that of the details there, and `views` is how each folder there is shown. */
+export const DEFAULTS = { theme: 'dark', text: 100, contrast: 'system', motion: 'system', font: 'standard', caps: 'on', spacing: 'normal', targets: 'normal', links: 'plain', sound: 'off', announce: '25', connections: 'rows', closed: [], sidebar: 18, details: true, aside: 18, views: {}, sort: { by: 'name', down: false } };
 export const PRESETS = {
   'Easier to see': { text: 130, contrast: 'high', targets: 'large', links: 'underline' },
   'Easier to read': { font: 'readable', caps: 'off', spacing: 'wide', text: 115 },

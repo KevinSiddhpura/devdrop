@@ -8,6 +8,7 @@ import { num, plural } from '@/lib/format';
 import { isCloud, kindOf, webOf } from '@/lib/kinds';
 import { ErrorNote, Screen, Section } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
+import { Edge } from '@/components/common/split';
 import { copyItem, MenuItems, offer } from '@/components/common/right-click';
 import { AddButton } from '@/components/connections/dialogs';
 import { DetailsPanel } from '@/components/files/details';
@@ -21,6 +22,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 const MINE = 'application/x-devdrop'; // What is dragged inside the app, so it isn't taken for a file from the computer.
 const SHOWN = 300; // How many things are drawn at first. A folder can have thousands.
+const ASIDE = 14; // The least width of the details.
 const VIEWS = [['grid', 'Grid with previews', Grid2x2], ['list', 'List', LayoutList], ['compact', 'Compact list', Lines]];
 const SORT = {
   name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
@@ -59,12 +61,15 @@ function Browser({ connection, path }) {
   const its = kindOf(connection);
   const { touched, clip } = useApp();
   const settings = useSettings();
-  const { sort, details } = settings;
+  const { sort, details, aside } = settings;
   const view = viewOf(settings, id, path);
   const whole = useRef(null);
   const room = useRoom(whole);
   const beside = details && room >= 54;
-  const wide = room - (beside ? 18 : 0) >= 36;
+  const [dragged, setDragged] = useState(null);
+  const widest = Math.max(ASIDE, Math.min(40, room - 30)); // The files next to it need the rest.
+  const side = Math.min(widest, dragged ?? aside);
+  const wide = room - (beside ? side : 0) >= 36;
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [text, setText] = useState('');
@@ -267,7 +272,7 @@ function Browser({ connection, path }) {
         <ToggleGroup type="single" className="shrink-0 flex-nowrap" value={view} onValueChange={(v) => v && setView(id, path, v)} aria-label="Show as">{VIEWS.map(([v, label, Icon]) => <ToggleGroupItem key={v} value={v} aria-label={label} title={label} className="min-h-9 px-2.5"><Icon className="size-4" aria-hidden="true" /></ToggleGroupItem>)}</ToggleGroup>
         {room >= 54 && <Button size="icon" variant="ghost" className={cn('size-9', details && 'text-to')} aria-label="Details" aria-pressed={details} title={details ? 'Hide the details' : 'Show the details'} onClick={() => change({ details: !details })}><PanelRight aria-hidden="true" /></Button>}
       </div>
-      <div className="browser-body" style={{ gridTemplateColumns: beside ? 'minmax(0, 1fr) 18rem' : 'minmax(0, 1fr)' }}>
+      <div className="browser-body" style={{ gridTemplateColumns: beside ? `minmax(0, 1fr) ${side}rem` : 'minmax(0, 1fr)' }}>
         <div {...(found ? {} : target(path))} onContextMenu={offer(emptyMenu)} onClick={(e) => { if (e.currentTarget.contains(e.target) && !e.target.closest('li, button, label')) clear(); }} className={cn(over === path && !found && 'outline-2 -outline-offset-2 outline-to')}>
           {error ? <div className="grid gap-4 p-6"><ErrorNote error={error} />{error.code === 'token' && <div><Button variant="outline" onClick={() => go('connections')}>Go to Connections</Button></div>}</div> : !items ? <p className="flex items-center gap-3 p-6"><Dots />Opening…</p> : !rows.length ? (
             <div className="grid min-h-72 place-content-center justify-items-center gap-3 p-6 text-center"><Upload className="size-8 text-muted-foreground" aria-hidden="true" /><p className="text-lg">{found ? 'Nothing has that in its name' : 'This folder is empty'}</p>{!found && <p className="text-muted-foreground">Drop files or folders here, or choose Upload.</p>}</div>
@@ -281,6 +286,7 @@ function Browser({ connection, path }) {
           </>}
         </div>
         {beside && <DetailsPanel connection={connection} path={path} items={items} chosen={chosen} on={does} />}
+        {beside && <Edge name="aside" side="right" width={side} least={ASIDE} most={() => widest} label="Width of the details" far={() => whole.current.getBoundingClientRect().right} onDrag={setDragged} className="after:left-1.5" style={{ right: `calc(${side}rem - .375rem)` }} />}
       </div>
       {over !== null && <p aria-hidden="true" className="pointer-events-none fixed bottom-16 left-1/2 z-40 max-w-[80vw] -translate-x-1/2 truncate border border-to bg-raised px-5 py-3 font-medium">{bringing ? 'Drop to upload to' : 'Drop to move to'} <span className="text-to">{over ? base(over) : name}</span></p>}
       {naming && <NameDialog id={id} folder={path} {...naming} onClose={() => setNaming(null)} onMade={(made) => { if (naming.kind === 'file' && opensIn(made)) visit(at('open', id, made.path)); }} />}

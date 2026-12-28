@@ -378,6 +378,28 @@ inBrowser('connections are put in groups, and the sidebar can be dragged', async
   await wide(0);
 });
 
+inBrowser('the details on the right can be dragged wider', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  await open(`#/files/${s.id}`);
+  const details = page.getByRole('complementary', { name: 'Details' });
+  const before = (await details.boundingBox()).width;
+  const thick = (more) => soon(async () => Math.abs((await details.boundingBox()).width - before - more) < 3, `details that are ${more} wider`);
+  const line = page.getByRole('separator', { name: 'Width of the details' });
+  const spot = await line.boundingBox();
+  await page.mouse.move(spot.x + 6, 400);
+  await page.mouse.down();
+  await page.mouse.move(spot.x - 54, 400, { steps: 4 });
+  await page.mouse.up();
+  await thick(60);
+  await picture('ui-details');
+  await page.reload();
+  await thick(60);
+  await line.press('ArrowRight');
+  await thick(44);
+  await line.dblclick();
+  await thick(0);
+});
+
 inBrowser('PDFs, pictures and sounds open in the app, one after another', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   const put = (name, body) => fs.writeFileSync(path.join(s.files, 'Photos', name), body);
