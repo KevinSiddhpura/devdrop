@@ -1,13 +1,58 @@
-import chalk from "chalk";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { config } from "../config/index.js";
 
-export function authMiddleware(req, res, next) {
-    const auth = req.headers.authorization;
+const digest = (value) => createHash("sha256").update(value).digest();
+const adminDigest = digest(config.AUTH_TOKEN);
+const uploadDigest = config.UPLOAD_TOKEN && digest(config.UPLOAD_TOKEN);
 
-    if (!auth || auth !== `Bearer ${config.AUTH_TOKEN}`) {
-        console.log(chalk.red(`❌ Unauthorized: ${req.ip}`));
-        return res.status(401).json({ error: "Unauthorized" });
+const keyGenerator = (req) => ipKeyGenerator(req.ip ?? "unknown");
+const tooManyFailures = { error: "Too many failed sign-in attempts, please try again later" };
+
+const failureLimiter = rateLimit({
+    windowMs: config.RATE_LIMIT_WINDOW,
+    limit: config.AUTH_FAIL_MAX,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator,
+    message: tooManyFailures
+});
+
+function roleFor(token) {
+    const candidate = digest(token);
+    if (timingSafeEqual(candidate, adminDigest)) return "admin";
+    if (uploadDigest && timingSafeEqual(candidate, uploadDigest)) return "upload";
+    return null;
+}
+
+/**
+ * Sets req.role to "admin", "upload" or null. An address with too many wrong
+ * tokens is refused before its token is checked, so that a blocked client
+ * cannot keep guessing and watch for a different answer.
+ */
+export async function identify(req, res, next) {
+    req.role = null;
+
+    const token = /^Bearer (.+)$/i.exec(req.headers.authorization ?? "")?.[1];
+    if (!token) return next();
+
+    const failures = await failureLimiter.getKey(keyGenerator(req));
+    if (failures && failures.totalHits >= config.AUTH_FAIL_MAX && failures.resetTime > new Date()) {
+        return res.status(429).json(tooManyFailures);
     }
 
-    next();
+    req.role = roleFor(token);
+    if (req.role) return next();
+    return failureLimiter(req, res, next);
 }
+
+function requireRole(...roles) {
+    return (req, res, next) => {
+        if (roles.includes(req.role)) return next();
+        if (req.role) return res.status(403).json({ error: "This token can only upload files" });
+        res.status(401).json({ error: "Unauthorized" });
+    };
+}
+
+export const requireAdmin = requireRole("admin");
+export const requireUploader = requireRole("admin", "upload");

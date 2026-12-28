@@ -1,0 +1,51 @@
+// Creates a .env file with random tokens.
+// Usage: npm run setup [-- https://files.example.com]
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import readline from "node:readline/promises";
+
+if (fs.existsSync(".env")) {
+    console.log("A .env file already exists, so nothing was changed. Edit it, or delete it and run setup again.");
+    process.exit(0);
+}
+
+let answer = process.argv[2];
+if (!answer && process.stdin.isTTY) {
+    const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
+    answer = await prompt.question("Public address (press Enter for http://localhost:3000): ");
+    prompt.close();
+}
+
+let domain = answer?.trim() || "http://localhost:3000";
+if (!/^https?:\/\//i.test(domain)) domain = `https://${domain}`;
+if (!URL.canParse(domain) || /\s/.test(domain)) {
+    console.error(`"${domain}" is not a valid web address.`);
+    process.exit(1);
+}
+
+const { hostname, port } = new URL(domain);
+const local = ["localhost", "127.0.0.1"].includes(hostname);
+
+const authToken = randomBytes(32).toString("hex");
+const settings = {
+    ...(local && { PORT: port || "80" }),
+    DOMAIN: domain,
+    AUTH_TOKEN: authToken,
+    UPLOAD_TOKEN: randomBytes(32).toString("hex"),
+    RANDOM_NAMES: "true",
+    // An HTTPS address means that a proxy such as Nginx sits in front
+    TRUST_PROXY: domain.startsWith("https:") ? "1" : "0"
+};
+
+let env = fs.readFileSync(new URL("../.env.example", import.meta.url), "utf8");
+for (const [name, value] of Object.entries(settings)) {
+    env = env.replace(new RegExp(`^${name}=.*$`, "m"), () => `${name}=${value}`);
+}
+fs.writeFileSync(".env", env, { mode: 0o600, flag: "wx" });
+
+console.log(`Created .env
+
+Your sign-in token (also saved in .env as AUTH_TOKEN):
+  ${authToken}
+
+Next: run "npm start", open ${domain} and sign in with the token.`);
