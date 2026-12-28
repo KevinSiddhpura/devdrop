@@ -175,6 +175,19 @@ for (const kind of KINDS) test(`large files on ${kind} go on where the line brok
   assert.equal(now.next.length, 0, 'everything that was meant to go wrong did');
 });
 
+for (const kind of KINDS) test(`small pictures come from ${kind}, and none is no error`, async () => {
+  const app = await start();
+  const user = person();
+  const id = await app.connect(kind, user);
+  put(user, { name: 'beach.jpg', body: 'small', picture: true });
+  put(user, { name: 'notes.txt', body: 'x' });
+  put(user, { name: 'huge.jpg', body: Buffer.alloc(4 * 1024 * 1024), picture: true });
+  const look = (at) => app.ask('api/files/thumbnail', { body: { id, path: at } });
+  const res = await look('beach.jpg');
+  assert.deepEqual([res.status, res.headers.get('content-type').split(';')[0], await res.text()], [200, 'application/octet-stream', 'small']);
+  for (const none of ['notes.txt', 'huge.jpg', 'gone.jpg']) { const r = await look(none); assert.deepEqual([r.status, await r.json()], [200, {}], none); }
+});
+
 test('an upload that is cancelled gives back its space', async () => {
   const app = await start();
   const user = person();

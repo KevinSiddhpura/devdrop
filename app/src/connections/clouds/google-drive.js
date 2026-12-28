@@ -2,7 +2,7 @@
 // The rest of the app knows things by their path, so this keeps which path belongs to which id.
 import { Problem } from '../../shared/problem.js';
 import { readClients } from './clients.js';
-import { ask, askJson, REASONS, receive, sendParts } from './web.js';
+import { ask, askJson, fetchPicture, REASONS, receive, sendParts } from './web.js';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
@@ -129,6 +129,12 @@ export async function disconnect(to) { await fetch('https://oauth2.googleapis.co
 export async function list(to, path, more) {
   const all = await children(to, path, await folderAt(to, path, more), more);
   return { path, items: all.map(([p, f]) => describe(f, p)) };
+}
+
+/** A small picture of a file, or null. Google keeps those at an address of their own, which gets no token. */
+export async function thumbnail(to, path, more) {
+  const { thumbnailLink: url } = await askJson(service, to, fileUrl((await find(to, path, more)).id, { fields: 'thumbnailLink' }), more);
+  return url && /^https:\/\/[\w.-]+\.googleusercontent\.com\//.test(url) ? fetchPicture(service, url.replace(/=s\d+$/, '=s480'), more) : null;
 }
 
 /** Drive finds things in every folder, but doesn't say where they are, so the folders above are looked up. What isn't in "My Drive" is left out. */

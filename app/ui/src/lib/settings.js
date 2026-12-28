@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 
-/** `connections` is how the Connections page shows its servers, and `closed` are the groups that are folded up there. */
-export const DEFAULTS = { theme: 'dark', text: 100, contrast: 'system', motion: 'system', font: 'standard', caps: 'on', spacing: 'normal', targets: 'normal', links: 'plain', sound: 'off', announce: '25', connections: 'rows', closed: [] };
+/** `connections` is how the Connections page shows its servers, and `closed` are the groups that are folded up.
+ *  `sidebar` is the width of the list on the Files page, and `views` is how each folder there is shown. */
+export const DEFAULTS = { theme: 'dark', text: 100, contrast: 'system', motion: 'system', font: 'standard', caps: 'on', spacing: 'normal', targets: 'normal', links: 'plain', sound: 'off', announce: '25', connections: 'rows', closed: [], sidebar: 18, details: true, views: {}, sort: { by: 'name', down: false } };
 export const PRESETS = {
   'Easier to see': { text: 130, contrast: 'high', targets: 'large', links: 'underline' },
   'Easier to read': { font: 'readable', caps: 'off', spacing: 'wide', text: 115 },
@@ -40,6 +41,14 @@ export function change(patch) {
   listeners.forEach((f) => f());
 }
 export const current = () => settings;
+const VIEWS = 300; // How many folders are remembered.
+/** How a folder is shown: 'list', 'compact' or 'grid'. */
+export const viewOf = ({ views }, id, path) => views[`${id}/${path}`] ?? 'list';
+export const forgetViews = (id) => change({ views: Object.fromEntries(Object.entries(settings.views).filter(([k]) => !k.startsWith(`${id}/`))) });
+export function setView(id, path, view) {
+  const { [`${id}/${path}`]: _, ...rest } = settings.views;
+  change({ views: Object.fromEntries([...Object.entries(rest), ...(view === 'list' ? [] : [[`${id}/${path}`, view]])].slice(-VIEWS)) });
+}
 export const useSettings = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, current);
 for (const m of Object.values(system)) m.addEventListener('change', () => change({}));
 apply();

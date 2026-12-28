@@ -57,8 +57,9 @@ export function useRightClick() {
   }, [at]);
   const open = (e) => {
     const el = e.target;
-    if (e.shiftKey || el.closest('input, textarea, select, [contenteditable=true], a[href], [role=menu]')) return;
     const now = e.nativeEvent;
+    // A link only gets the menu when the app has something of its own to offer for it.
+    if (e.shiftKey || el.closest('input, textarea, select, [contenteditable=true], [role=menu]') || (el.closest('a[href]') && !now.offered?.some(Boolean))) return;
     const items = [...(now.offered ?? []), ...(now.whole ? [] : [null, ...fromRow(el)])];
     if (!items.some(Boolean)) return;
     e.preventDefault();

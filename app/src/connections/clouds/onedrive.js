@@ -1,7 +1,7 @@
 // OneDrive, in the same shape as own-server.js. It knows things by their path, just like the rest of the app.
 import { Problem } from '../../shared/problem.js';
 import { readClients } from './clients.js';
-import { ask, askJson, fetchFile, REASONS, receive, sendParts } from './web.js';
+import { ask, askJson, fetchFile, fetchPicture, REASONS, receive, sendParts } from './web.js';
 
 const API = 'https://graph.microsoft.com/v1.0';
 const DRIVE = `${API}/me/drive`;
@@ -59,6 +59,12 @@ async function pages(to, first, { most = Infinity, ...more } = {}) {
 export async function list(to, path, more) {
   const { items } = await pages(to, `${at(path, 'children')}?${new URLSearchParams({ $select: FIELDS, $top: '200' })}`, more);
   return { path, items: items.map((i) => describe(i, join(path, i.name))) };
+}
+
+/** A small picture of a file, or null. Its address is made for this once, and gets no token. */
+export async function thumbnail(to, path, more) {
+  const { value: [sizes] = [] } = await askJson(service, to, `${at(path, 'thumbnails')}?$select=large`, more);
+  return sizes?.large?.url ? fetchPicture(service, sizes.large.url, more) : null;
 }
 
 /** The folder of something, from "/drive/root:/Photos/Summer". */

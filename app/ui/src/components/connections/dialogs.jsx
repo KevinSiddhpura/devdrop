@@ -3,8 +3,7 @@ import { ArrowUpRight, Copy, Plus } from 'lucide-react';
 import { cn } from 'cn';
 import { api, at, get, loadSaved, opens, set, signIn, tell, useApp, visit } from '@/lib/store';
 import { isCloud, KINDS, kindOf } from '@/lib/kinds';
-import { change, current } from '@/lib/settings';
-import { byGroup } from '@/components/connections/list';
+import { byGroup, unfold } from '@/lib/groups';
 import { AUTHOR } from '@/lib/author';
 import { ErrorNote, Field, Fold, Note, Row, Segments, Todo } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
@@ -17,8 +16,6 @@ function GroupField({ value, onChange }) {
   return <><Field label="Group (optional)" hint="Such as Work. The same group is listed together." maxLength={40} list={id} value={value} onChange={onChange} />
     <datalist id={id}>{byGroup(saved).filter(([g]) => g).map(([g]) => <option key={g} value={g} />)}</datalist></>;
 }
-/** The group something goes to is unfolded, or it would seem to be gone. */
-const unfold = (group) => change({ closed: current().closed.filter((n) => n.toLowerCase() !== group.trim().toLowerCase()) });
 
 /** A form in a window that stays open, with what went wrong, until it worked. With `onStop`, it can be closed while it's busy. With `go`, it starts by itself. */
 export function FormDialog({ title, about, yes, busyText = 'One moment…', ready = true, go, onSave, onStop, onClose, children }) {
