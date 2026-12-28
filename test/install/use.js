@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { Readable } from "node:stream";
-import { connect, list, parseLink, upload } from "../../app/src/connections/own-server.js";
+import { connect, list, parseAddress, parseLink, upload } from "../../app/src/connections/own-server.js";
 
 const again = process.argv[2] === "again";
 const link = parseLink(/https:\/\/\S+/.exec(execFileSync("/usr/local/bin/devdrop", ["connect"], { encoding: "utf8" }))[0]);
+link.address = parseAddress(link.address);
 assert.equal(link.address, "https://127.0.0.1");
 const { secret, about } = await connect(link, { name: "Test" });
 assert.ok(about.manage);
