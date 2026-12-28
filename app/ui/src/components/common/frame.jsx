@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Check, Menu, Moon, Power, Settings, Sun, X } from 'lucide-react';
+import { ArrowUpRight, Check, Menu, Moon, Power, Search, Settings, Sun, X } from 'lucide-react';
 import { cn } from 'cn';
 import { change, inBar, isDark, isStill, useSettings } from '@/lib/settings';
 import { allTransfers } from '@/lib/files';
@@ -35,6 +35,7 @@ export function TopNav() {
         </a>
         {wide && <nav aria-label="Main" className="flex px-2">{links}</nav>}
         <div className="ml-auto flex items-stretch">
+          <button type="button" className={cell} aria-label="Search everything" title="Search everything (Ctrl+K)" onClick={() => set({ quick: true })}><Search className="size-5" aria-hidden="true" /></button>
           <a href="#/settings" aria-label="Settings" title="Settings" aria-current={route === 'settings' ? 'page' : undefined} className={cn(cell, route === 'settings' && 'text-foreground')}><Settings className="size-5" aria-hidden="true" /></a>
           <button type="button" className={cell} aria-label={isDark() ? 'Use light colours' : 'Use dark colours'} title={isDark() ? 'Use light colours' : 'Use dark colours'} onClick={() => change({ theme: isDark() ? 'light' : 'dark' })}>{isDark() ? <Sun className="size-5" aria-hidden="true" /> : <Moon className="size-5" aria-hidden="true" />}</button>
           {wide && <button type="button" className={cell} aria-label="Quit DevDrop" title="Quit" onClick={quit}><Power className="size-5" aria-hidden="true" /></button>}

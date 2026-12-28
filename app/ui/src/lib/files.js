@@ -2,6 +2,7 @@
 import { api, ask, get, set, showError, tell } from '@/lib/store';
 import { num, plural } from '@/lib/format';
 import { isCloud, kindOf } from '@/lib/kinds';
+import { followed, gone as lost } from '@/lib/kept';
 
 export const join = (folder, name) => (folder ? `${folder}/${name}` : name);
 export const parent = (path) => path.split('/').slice(0, -1).join('/');
@@ -192,16 +193,16 @@ export const makeFolder = async (id, folder, name) => { const made = await api('
 /** Word and Excel files can't be empty, so a new one starts as a document with nothing in it. */
 const blank = async (name) => { const kind = OFFICE[ending(name)]; return kind === 'word' ? [await (await import('./blank')).newDocument()] : kind === 'sheet' ? [await (await import('./workbook')).newWorkbook()] : []; };
 export const makeFile = async (id, folder, name) => { const made = await send(new Blob(await blank(name.trim())), { id, path: join(folder, name.trim()), quiet: true }); touch(); return made; };
-export const rename = async (id, item, name) => { await api('files/move', { id, from: item.path, into: join(parent(item.path), name.trim()) }); touch(); tell('Renamed'); };
+export const rename = async (id, item, name) => { const into = join(parent(item.path), name.trim()); await api('files/move', { id, from: item.path, into }); followed(id, item.path, into); touch(); tell('Renamed'); };
 export const moveTo = (id, items, folder) => {
   const moving = items.filter((i) => parent(i.path) !== folder && i.path !== folder);
-  return moving.length ? each(moving, (i) => api('files/move', { id, from: i.path, into: join(folder, i.name) }), `Moved to ${folder ? base(folder) : 'the top folder'}`) : undefined;
+  return moving.length ? each(moving, async (i) => { await api('files/move', { id, from: i.path, into: join(folder, i.name) }); followed(id, i.path, join(folder, i.name)); }, `Moved to ${folder ? base(folder) : 'the top folder'}`) : undefined;
 };
 export const askRemove = (id, items, then) => ask(items.length === 1 ? `Delete ${items[0].name}?` : `Delete ${num(items.length)} things?`, `${items.length === 1 && items[0].type === 'folder' ? 'Everything in it goes along. ' : ''}${isCloud(connection(id)) ? `You can get it back from ${kindOf(connection(id)).bin}.` : 'You can get it back from the trash. Links to it stop working right away.'}`, 'Delete', async () => {
   then?.();
-  const gone = [];
-  const undo = connection(id)?.does.trash ? () => ({ label: 'Undo', run: () => putBack(id, gone) }) : undefined;
-  await each(items, async (i) => gone.push({ ...i, id: (await api('files/remove', { id, path: i.path })).trashed }), undo ? 'Moved to the trash' : 'Moved to the recycle bin', undo);
+  const [gone, back] = [[], []];
+  const undo = connection(id)?.does.trash ? () => ({ label: 'Undo', run: async () => { await putBack(id, gone); for (const again of back) again(); } }) : undefined;
+  await each(items, async (i) => { gone.push({ ...i, id: (await api('files/remove', { id, path: i.path })).trashed }); back.push(lost(id, i.path)); }, undo ? 'Moved to the trash' : 'Moved to the recycle bin', undo);
 }, true);
 /** Undoes deleting. A server doesn't say what something is called in its trash, so that's looked up. */
 async function putBack(id, items) {

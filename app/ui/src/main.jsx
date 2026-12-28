@@ -7,6 +7,7 @@ import { loadTransfers } from '@/lib/files';
 import { Flakes, Footer, MessageDialog, Toast, TopNav } from '@/components/common/frame';
 import { useWide } from '@/components/common/bits';
 import { useRightClick } from '@/components/common/right-click';
+import { QuickSearch } from '@/components/common/quick';
 import { Ruler } from '@/components/common/rail';
 import { NewsDialog, UpdateBar, UpdateDialog } from '@/components/common/update';
 import { AddDialog } from '@/components/connections/dialogs';
@@ -42,7 +43,7 @@ function App() {
       {beside && loaded && <Ruler />}
       <div aria-live="polite" role="status" className="sr-only">{message}</div>
       <Toast />
-      {loaded && <><NewsDialog /><UpdateDialog /><AddDialog /></>}
+      {loaded && <><NewsDialog /><UpdateDialog /><AddDialog /><QuickSearch /></>}
       <MessageDialog />
       {right.menu}
     </div>

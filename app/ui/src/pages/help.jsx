@@ -9,6 +9,7 @@ const QUESTIONS = [
   ['Can DevDrop see my Google or Microsoft password?', 'No. You sign in on their own page in your browser. DevDrop only gets a key to your files, which is encrypted on this computer.'],
   ['It asks me to sign in again', 'Google and Microsoft end a sign-in after a password change, or when it wasn\'t used for months. Choose Sign in next to the connection. Your files aren\'t affected.'],
   ['How do I open and choose files?', 'A click opens a file. To choose files, tick the first one. From then on, a click anywhere on another one ticks it too, and Shift ticks everything in between. The eye shows a preview without opening the file, so you can check what you ticked. The buttons above the list switch between a grid, a list and a compact list, and each folder remembers its own.'],
+  ['How do I find something again?', 'Press Ctrl+K anywhere to search every connection at once. Right-click a file or folder and choose Star to keep it in the list on the left, where the files you opened last are too. Filter shows only one kind of file, or only what changed lately.'],
   ['How do I put connections in groups?', 'Right-click a connection and choose Move to group, or drag it onto another group. Click the name of a group to fold it up.'],
   ['How do I open a Google Doc or Sheet?', 'A click shows it for reading. To change it, choose Edit in Google Drive, which opens it in your browser. Right-click it to download it as a Word, Excel or PowerPoint file.'],
   ['How do I copy files to another connection?', 'Drag them onto it in the list on the left, or right-click them and choose Copy to. They pass through this computer, and the ones you copied stay where they are. Documents of Google itself arrive as Word, Excel or PowerPoint files.'],
@@ -25,6 +26,11 @@ const QUESTIONS = [
   ['How do I quit?', 'Closing the window leaves DevDrop running next to the clock. Use the power button at the top, or right-click the icon and choose Quit. You can change this in Settings.'],
 ];
 
+const KEYS = [
+  ['Ctrl+K', 'Search every connection'], ['Arrow keys', 'Go from one file to the next'], ['Enter', 'Open'], ['Space', 'Tick or untick'], ['Ctrl+A', 'Tick everything'],
+  ['F2', 'Rename'], ['Delete', 'Delete'], ['Ctrl+X, Ctrl+C, Ctrl+V', 'Cut, copy and paste files'], ['Ctrl+S', 'Save an open document'], ['Ctrl+F', 'Search in an open PDF'], ['Esc', 'Close an open file or a window'],
+];
+
 export function Help() {
   return (
     <Screen>
@@ -34,7 +40,8 @@ export function Help() {
           <ServerSetup />
           <div><Button asChild variant="outline"><a href={`${AUTHOR.project}#readme`} target="_blank" rel="noreferrer" aria-label={`Read the guide, ${opens()}`}>Read the guide<ArrowUpRight aria-hidden="true" /></a></Button></div>
         </Section>
-        <Section title="Questions"><div>{QUESTIONS.map(([q, a]) => <div key={q} className="-mt-px"><Fold title={q}><p>{a}</p></Fold></div>)}</div></Section>
+        <div><Section title="Questions"><div>{QUESTIONS.map(([q, a]) => <div key={q} className="-mt-px"><Fold title={q}><p>{a}</p></Fold></div>)}</div></Section>
+        <Section title="Keyboard shortcuts"><dl className="divide-y">{KEYS.map(([keys, what]) => <div key={keys} className="flex flex-wrap items-baseline justify-between gap-x-6 py-2"><dt>{what}</dt><dd className="font-mono text-sm text-muted-foreground">{keys}</dd></div>)}</dl></Section></div>
       </Panes>
     </Screen>
   );

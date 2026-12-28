@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Save } from 'lucide-
 import { api, at, set, showError, setUnsaved, tell, useApp, visit } from '@/lib/store';
 import { base, download, isView, opensIn, parent, read, send, toText } from '@/lib/files';
 import { listed, size } from '@/lib/format';
+import { opened } from '@/lib/kept';
 import { isCloud, kindOf } from '@/lib/kinds';
 import { Act, Back, ErrorNote, Row, Screen, Segments, useWide } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
@@ -48,6 +49,9 @@ export function OpenPage() {
     read(id, path, kind === 'preview').then((f) => { if (mine) setFile(f); }, (e) => { if (mine) setError(e); });
     return () => { mine = false; };
   }, [sure, kind]);
+  // Once it's really there. What the list knows about it comes along, for its icon.
+  const known = Boolean(items);
+  useEffect(() => { if (known && (file || (played && item))) opened(id, item ?? { path, name, type: 'file' }); }, [known, Boolean(file)]);
   const views = isView(kind) ? (items ?? []).filter((i) => isView(opensIn(i))) : [];
   const here = views.findIndex((i) => i.path === path);
   const step = (by) => { const to = here >= 0 && views[here + by]; if (to) visit(at('open', id, to.path)); };

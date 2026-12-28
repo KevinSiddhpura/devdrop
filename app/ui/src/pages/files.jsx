@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Folder, FolderInput, FolderPlus, Eye, Grid2x2, LayoutList, List as Lines, ListChecks, PanelRight, Pencil, ScanSearch, FilePlus, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Folder, FolderInput, FolderPlus, Eye, Grid2x2, LayoutList, List as Lines, ListChecks, ListFilter, PanelRight, Pencil, ScanSearch, Star, FilePlus, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
 import { cn } from 'cn';
 import { api, at, go, set, showError, useApp, visit } from '@/lib/store';
 import { change, setView, useSettings, viewOf } from '@/lib/settings';
 import { askRemove, base, brief, canPaste, cut, download, fromPicker, isView, MINE, moveTo, opensIn, parent, paste, unpackDrop, upload } from '@/lib/files';
+import { fits, KINDS, saidOf, SINCE } from '@/lib/filter';
 import { num, plural } from '@/lib/format';
+import { isStarred, star, useKept } from '@/lib/kept';
 import { isCloud, kindOf, webOf } from '@/lib/kinds';
 import { ErrorNote, Screen, Section } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
@@ -37,7 +39,7 @@ export function FilesPage() {
   const usual = chosen ? null : (saved.find((c) => c.status === 'ok') ?? saved[0]);
   useEffect(() => { if (usual) window.location.replace(at('files', usual.id)); }, [usual?.id]);
   return (
-    <Screen><PlacesBeside id={place.id}>
+    <Screen><PlacesBeside id={place.id} path={place.path}>
       {chosen ? <Browser key={chosen.id} connection={chosen} path={place.path} /> : !saved.length && <Section title="Files"><p className="text-lg">Connect a place with files first. They're shown here.</p><div><AddButton>Connect your files</AddButton></div></Section>}
     </PlacesBeside></Screen>
   );
@@ -61,6 +63,7 @@ function Browser({ connection, path }) {
   const its = kindOf(connection);
   const { touched, clip } = useApp();
   const settings = useSettings();
+  const kept = useKept();
   const { sort, details, aside } = settings;
   const view = viewOf(settings, id, path);
   const whole = useRef(null);
@@ -74,6 +77,8 @@ function Browser({ connection, path }) {
   const [error, setError] = useState(null);
   const [text, setText] = useState('');
   const [found, setFound] = useState(null);
+  const [filter, setFilter] = useState({});
+  const filtered = Boolean(filter.kind || filter.since);
   const [picked, setPicked] = useState(new Set());
   const [marked, setMarked] = useState(null); // What the keys or a right-click are on. It isn't ticked by that.
   const [looking, setLooking] = useState(null); // What the preview shows: { items, first }.
@@ -86,7 +91,7 @@ function Browser({ connection, path }) {
   const into = useRef(path); // Where what's picked goes.
   const last = useRef(null); // What was chosen last. With Shift, everything from there on is chosen.
 
-  useEffect(() => { setItems(null); setText(''); setPicked(new Set()); setMarked(null); setShown(SHOWN); }, [path]);
+  useEffect(() => { setItems(null); setText(''); setFilter({}); setPicked(new Set()); setMarked(null); setShown(SHOWN); }, [path]);
   useEffect(() => {
     let mine = true;
     api('files/list', { id, path }).then((r) => { if (mine) { setItems(r.items); setError(null); } }, (e) => { if (mine) setError(e); });
@@ -100,10 +105,10 @@ function Browser({ connection, path }) {
   }, [id, text, touched]);
 
   const rows = useMemo(() => {
-    const list = [...(found ? found.items : items ?? [])];
+    const list = (found ? found.items : items ?? []).filter((i) => fits(i, filter));
     const way = sort.down ? -1 : 1;
     return list.sort((a, b) => (a.type !== b.type ? (a.type === 'folder' ? -1 : 1) : way * (SORT[sort.by](a, b) || SORT.name(a, b))));
-  }, [items, found, sort]);
+  }, [items, found, sort, filter]);
   const chosen = rows.filter((r) => picked.has(r.path));
   const about = chosen.length ? chosen : rows.filter((r) => r.path === marked);
   const clear = () => { setPicked(new Set()); setMarked(null); last.current = null; };
@@ -174,6 +179,7 @@ function Browser({ connection, path }) {
       one && item.url && { label: 'Open link in browser', Icon: ArrowUpRight, run: () => window.open(item.url) },
       one && item.web && !item.online && { label: `Show in ${its.name}`, Icon: ArrowUpRight, run: () => window.open(item.web, '_blank', 'noopener') },
       null,
+      { label: all.every((i) => isStarred(kept, id, i.path)) ? 'Take the star away' : 'Star', Icon: Star, run: () => star(id, all) },
       one && { label: 'Rename', Icon: Pencil, run: () => setNaming({ kind: 'rename', item }) },
       { label: 'Cut', Icon: Scissors, run: () => cut(id, all) },
       { label: 'Copy', Icon: Copy, run: () => cut(id, all, true) },
@@ -252,6 +258,8 @@ function Browser({ connection, path }) {
   const head = (by, label, className) => <button type="button" aria-pressed={sort.by === by} className={cn('caps min-h-9 text-left text-muted-foreground hover:text-foreground', sort.by === by && 'text-foreground', className)} onClick={() => change({ sort: { by, down: sort.by === by && !sort.down } })}>{label}{sort.by === by && <span aria-label={sort.down ? ', largest or last first' : ', smallest or first first'}>{sort.down ? ' ↓' : ' ↑'}</span>}</button>;
   const does = { menu, point, open, opening, look, tick, pick, source, target };
   const shared = { rows: rows.slice(0, shown), picked, marked, over, found, on: does, faded: (item) => clip?.id === id && !clip.copy && clip.items.some((i) => i.path === item.path) };
+  /** The choices of one kind of filter. The one that's on is ticked, and turns off when it's chosen again. */
+  const filters = (what, all) => Object.entries(all).map(([value, label]) => ({ label, Icon: filter[what] === value ? Check : undefined, run: () => { setPicked(new Set()); setFilter({ ...filter, [what]: filter[what] === value ? undefined : value }); } }));
   const act = (label, Icon, run, className) => <Button size="icon" variant="ghost" className={cn('size-9', className)} aria-label={label} title={label} onClick={run}><Icon aria-hidden="true" /></Button>;
 
   return (
@@ -262,7 +270,11 @@ function Browser({ connection, path }) {
         <input ref={picker} type="file" multiple hidden onChange={(e) => { const list = fromPicker(e.target.files); e.target.value = ''; add(into.current, list); }} />
         <Button size="sm" variant="outline" onClick={() => setNaming({ kind: 'folder' })}><FolderPlus aria-hidden="true" />New folder</Button>
         <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline"><FilePlus aria-hidden="true" />New file<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={[...news(), null, { label: 'Another kind…', Icon: File, run: () => setNaming({ kind: 'file' }) }]} /></DropdownMenuContent></DropdownMenu>
-        <Input type="search" aria-label="Search every folder" placeholder="Search every folder" className="ml-auto h-9 w-full max-w-60" value={text} onChange={(e) => setText(e.target.value)} />
+        <div className="ml-auto flex items-center">
+          <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant={filtered ? 'outline' : 'ghost'} className={cn(filtered && 'border-to')}><ListFilter aria-hidden="true" />{filtered ? saidOf(filter) : 'Filter'}</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={[...filters('kind', KINDS), null, ...filters('since', SINCE)]} /></DropdownMenuContent></DropdownMenu>
+          {filtered && act('Show everything again', X, () => setFilter({}))}
+        </div>
+        <Input type="search" aria-label="Search every folder" placeholder="Search every folder" className="h-9 w-full max-w-60" value={text} onChange={(e) => setText(e.target.value)} />
       </div>
       <div className="flex min-h-11 items-center gap-x-3 border-b py-1 pr-3 pl-6">
         {found ? <p className="min-w-0 flex-1">{num(found.items.length)}{found.more ? ' or more' : ''} found for “{text.trim()}”</p>
@@ -286,14 +298,16 @@ function Browser({ connection, path }) {
       </div>
       <div className="browser-body" style={{ gridTemplateColumns: beside ? `minmax(0, 1fr) ${side}rem` : 'minmax(0, 1fr)' }}>
         <div {...(found ? {} : target(path))} onContextMenu={offer(emptyMenu)} onClick={(e) => { if (e.currentTarget.contains(e.target) && !e.target.closest('li, button, label')) clear(); }} className={cn(over === path && !found && 'outline-2 -outline-offset-2 outline-to')}>
-          {error ? <div className="grid gap-4 p-6"><ErrorNote error={error} />{error.code === 'token' && <div><Button variant="outline" onClick={() => go('connections')}>Go to Connections</Button></div>}</div> : !items ? <p className="flex items-center gap-3 p-6"><Dots />Opening…</p> : !rows.length ? (
+          {error ? <div className="grid gap-4 p-6"><ErrorNote error={error} />{error.code === 'token' && <div><Button variant="outline" onClick={() => go('connections')}>Go to Connections</Button></div>}</div> : !items ? <p className="flex items-center gap-3 p-6"><Dots />Opening…</p> : !rows.length && filtered ? (
+            <div className="grid min-h-72 place-content-center justify-items-center gap-3 p-6 text-center"><ListFilter className="size-8 text-muted-foreground" aria-hidden="true" /><p className="text-lg">Nothing here fits the filter</p><Button variant="outline" onClick={() => setFilter({})}>Show everything</Button></div>
+          ) : !rows.length ? (
             <div className="grid min-h-72 place-content-center justify-items-center gap-3 p-6 text-center"><Upload className="size-8 text-muted-foreground" aria-hidden="true" /><p className="text-lg">{found ? 'Nothing has that in its name' : 'This folder is empty'}</p>{!found && <p className="text-muted-foreground">Drop files or folders here, or choose Upload.</p>}</div>
           ) : <>
             <div className={cn('stick items-center border-b pl-3', view === 'list' ? cn('grid', colsOf(wide)) : 'flex gap-x-5')}>
               <label className="grid size-11 place-items-center"><input type="checkbox" className="size-4 accent-(--to)" aria-label="Choose everything" checked={chosen.length === rows.length} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < rows.length; }} onChange={(e) => (e.target.checked ? all() : clear())} /></label>
               {head('name', 'Name')}{(wide || view !== 'list') && head('bytes', 'Size', view === 'list' && 'text-right')}{(wide || view !== 'list') && head('modified', 'Changed', view === 'list' && 'pl-6')}{view === 'list' && <span />}
             </div>
-            {view === 'grid' ? <Grid {...shared} id={id} cloud={cloud} /> : view === 'compact' ? <Compact {...shared} /> : <List {...shared} wide={wide} />}
+            {view === 'grid' ? <Grid {...shared} id={id} cloud={cloud} /> : view === 'compact' ? <Compact {...shared} id={id} /> : <List {...shared} id={id} wide={wide} />}
             {rows.length > shown && <div className="p-6"><Button variant="outline" onClick={() => setShown(shown + 1000)}>Show more, {num(rows.length - shown)} left</Button></div>}
           </>}
         </div>
