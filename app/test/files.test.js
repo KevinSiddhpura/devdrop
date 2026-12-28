@@ -80,6 +80,43 @@ test('files and whole folders are downloaded, and never on top of something', { 
   assert.ok(!fs.readdirSync(app.downloads, { recursive: true }).some((f) => f.endsWith('.part')));
 });
 
+test('files and folders are copied to another server, and names that are taken are respected', { skip: skipReal }, async () => {
+  const app = await start(2);
+  const [a, b] = app.servers;
+  const large = randomBytes(9_000_000);
+  await put(app, a.id, 'large.bin', large);
+  await put(app, a.id, 'empty.txt', '');
+  await app.ok('files/folder', { id: a.id, path: 'Trip' });
+  await app.ok('files/folder', { id: a.id, path: 'Trip/Day 1' });
+  await put(app, a.id, 'Trip/Day 1/c.txt', 'c');
+  await app.ok('files/folder', { id: b.id, path: 'In' });
+  const items = [{ path: 'large.bin', type: 'file', bytes: large.length }, { path: 'empty.txt', type: 'file', bytes: 0 }, { path: 'Trip', type: 'folder' }];
+  const copy = async (more) => { await app.ok('transfers/clear', {}); await app.ok('transfers/copy', { id: a.id, items, to: b.id, into: 'In', ...more }); return finished(app, 1); };
+  const read = (at, from = b) => fs.readFileSync(path.join(from.files, at));
+  const all = await copy();
+  assert.deepEqual(all.map((t) => [t.kind, t.state, t.id, t.done === t.size]), Array(3).fill(['copy', 'done', b.id, true]), JSON.stringify(all));
+  assert.ok(read('In/large.bin').equals(large));
+  assert.equal(read('In/empty.txt').length, 0);
+  assert.equal(read('In/Trip/Day 1/c.txt').toString(), 'c');
+  assert.ok(read('large.bin', a).equals(large), 'the first one stays');
+  assert.ok(!fs.existsSync(path.join(app.dataDir, 'copying')), 'nothing stays in between');
+  // Taken names.
+  await put(app, a.id, 'empty.txt', 'now with text', { conflict: 'replace' });
+  assert.deepEqual((await copy({ items: [items[1]] })).map((t) => [t.state, t.problem?.title]), [['failed', 'Something with this name is there already']]);
+  assert.equal(read('In/empty.txt').length, 0);
+  await copy({ items: [items[1]], conflict: 'replace' });
+  assert.equal(read('In/empty.txt').toString(), 'now with text');
+  await copy({ items: [items[1], items[2]], conflict: 'keep' });
+  assert.deepEqual(await names(app, b.id, 'In'), ['Trip', 'Trip (1)', 'empty(1).txt', 'empty.txt', 'large.bin']);
+  await app.ok('transfers/clear', {});
+  assert.deepEqual(await app.ok('transfers/copy', { id: a.id, items, to: b.id, into: 'In', conflict: 'skip' }), []);
+  // In the same connection.
+  await copy({ to: a.id, into: '', items: [items[1], items[2]] });
+  assert.deepEqual(await names(app, a.id), ['Trip', 'Trip (1)', 'empty(1).txt', 'empty.txt', 'large.bin']);
+  assert.equal((await app.call('transfers/copy', { id: a.id, items: [items[2]], to: a.id, into: 'Trip/Day 1' })).body.title, 'A folder can\'t be copied into itself');
+  assert.equal((await app.call('transfers/copy', { id: a.id, items: [], to: b.id })).status, 400);
+});
+
 test('computers can be seen and shut out, and removing a connection hands its token back', { skip: skipReal }, async () => {
   const app = await start();
   const [{ id, address, files }] = app.servers;

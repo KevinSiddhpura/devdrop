@@ -1,5 +1,5 @@
 import { Folder } from 'lucide-react';
-import { ending, parent } from '@/lib/files';
+import { ending, opensIn, parent } from '@/lib/files';
 import { num, plural, size, when } from '@/lib/format';
 import { iconOf, isCloud, kindOf } from '@/lib/kinds';
 import { MenuItems } from '@/components/common/right-click';
@@ -24,7 +24,7 @@ export function DetailsPanel({ connection, path, items, chosen, on }) {
         <div className="grid gap-5 p-5">
           <p className="flex items-center gap-3 font-semibold">{path ? <Folder className="size-5 shrink-0 text-to" aria-hidden="true" /> : <Kind className="size-5 shrink-0 text-to" aria-hidden="true" />}<span className="min-w-0 wrap-anywhere">{path ? path.split('/').at(-1) : connection.name}</span></p>
           <Facts facts={[['In this folder', items && counted(items)], ['Size of these files', items && bytes(items) > 0 && size(bytes(items))], ['Where', `${kindOf(connection).name}${cloud ? `, ${connection.account}` : ''}`], ['Used in total', connection.about && `${size(connection.about.size)}${connection.about.limit ? ` of ${size(connection.about.limit)}` : ''}`]]} />
-          <p className="text-sm text-muted-foreground">Click something to see more about it. A double-click opens it.</p>
+          <p className="text-sm text-muted-foreground">A click opens something. Tick it to see more about it here, and then a click anywhere on other things ticks them too.</p>
         </div>
       ) : chosen.length > 1 ? (
         <div className="grid gap-5 p-5"><p className="font-semibold">{num(chosen.length)} chosen</p><Facts facts={[['These are', counted(chosen)], ['Size of the files', bytes(chosen) > 0 && size(bytes(chosen))]]} /></div>
@@ -34,6 +34,7 @@ export function DetailsPanel({ connection, path, items, chosen, on }) {
           <p className="font-semibold wrap-anywhere">{item.name}</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => on.open(item)}>{on.opening(item)}</Button>
+            {opensIn(item) && <Button size="sm" variant="outline" onClick={() => on.look(item)}>Preview</Button>}
             <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="ghost">More</Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={on.menu(item)} /></DropdownMenuContent></DropdownMenu>
           </div>
           <Facts facts={[['Kind', item.online ? `Online document in ${kindOf(connection).name}` : what(item)], ['Size', size(item.bytes)], ['Changed', when(item.modified)], ['Folder', parent(item.path) || 'All files']]} />

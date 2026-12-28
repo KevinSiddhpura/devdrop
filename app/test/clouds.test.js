@@ -241,6 +241,28 @@ test('equal names, slashes, Google\'s own documents and shortcuts in Google Driv
   assert.equal((await app.ok('files/list', { id, path: 'Folder/Back' })).items.length, 4);
 });
 
+test('files are copied from one cloud to another, also Google\'s own documents and names that only Google takes', async () => {
+  const app = await start();
+  const user = person();
+  const [from, to] = [await app.connect('google', user), await app.connect('onedrive', person())];
+  const folder = put(user, { name: 'Folder', folder: true });
+  put(user, { name: 'Budget', type: 'application/vnd.google-apps.spreadsheet', parent: folder.id });
+  put(user, { name: 'what: now?.txt', body: 'text', parent: folder.id });
+  put(user, { name: 'Back', type: 'application/vnd.google-apps.shortcut', target: folder, parent: folder.id });
+  await app.ok('transfers/copy', { id: from, items: [{ path: 'Folder', type: 'folder' }], to });
+  const all = await app.finished(2);
+  assert.deepEqual(all.map((t) => t.state), ['done', 'done'], JSON.stringify(all));
+  assert.deepEqual(await app.names(to, 'Folder'), ['Budget.xlsx', 'what_ now_.txt']);
+  assert.equal(String((await app.open(to, 'Folder/what_ now_.txt')).body), 'text');
+  assert.match(String((await app.open(to, 'Folder/Budget.xlsx')).body), /spreadsheetml/);
+  // And back, where the folder is there already.
+  await app.ok('transfers/clear', {});
+  await app.ok('transfers/copy', { id: to, items: [{ path: 'Folder', type: 'folder' }], to: from, conflict: 'keep' });
+  await app.finished(2);
+  assert.deepEqual(await app.names(from), ['Folder', 'Folder (1)']);
+  assert.deepEqual(await app.names(from, 'Folder (1)'), ['Budget.xlsx', 'what_ now_.txt']);
+});
+
 test('a document of Google comes as a PDF for looking at it', async () => {
   const app = await start();
   const user = person();

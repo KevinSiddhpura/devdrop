@@ -9,7 +9,7 @@ import { openWorkbook, wasm } from '@/lib/workbook';
 // See index.css: the sheet stays white, and everything around it is dark.
 const DARK = { ...darkThemeVariables, '--palette-common-white': '#fff', '--palette-common-black': '#1b1c1f', '--palette-sheet-grid-color': '#e0e0e0', '--palette-sheet-default-text-color': '#1b1c1f', '--palette-sheet-grid-separator-color': '#c4c4c4' };
 
-export function Sheet({ bytes, onReady, onChange, onNote, onError }) {
+export function Sheet({ bytes, onReady, onChange, onNote, onError, readOnly }) {
   const [book, setBook] = useState(null);
   const now = useRef(onChange);
   now.current = onChange;
@@ -19,6 +19,7 @@ export function Sheet({ bytes, onReady, onChange, onNote, onError }) {
     init({ module_or_path: wasm }).then(() => openWorkbook(bytes)).then((opened) => {
       if (!here) return;
       setBook(opened);
+      if (readOnly) return;
       // The engine doesn't say when something changes, so it's asked.
       const look = () => { if (opened.changed()) now.current(); };
       timer = setInterval(look, 250);
@@ -37,7 +38,7 @@ export function Sheet({ bytes, onReady, onChange, onNote, onError }) {
   }, []);
   const dark = isDark();
   // It forgets the clipboard and what's being typed when it's drawn anew, so that only happens for another theme.
-  const screen = useMemo(() => book && <IronCalc model={book.model} themeVariables={dark ? DARK : undefined} />, [book, dark]);
+  const screen = useMemo(() => book && <IronCalc model={book.model} themeVariables={dark ? DARK : undefined} canEdit={!readOnly} />, [book, dark]);
   if (!book) return <p className="flex items-center gap-3 p-6"><Dots />Opening…</p>;
-  return <div className="absolute inset-0">{screen}</div>;
+  return <div data-keys="" className="absolute inset-0">{screen}</div>;
 }
