@@ -1,0 +1,39 @@
+# Publishes a version of the desktop app when a tag such as app-v0.1.0 is pushed. Everyone's DevDrop then offers it.
+name: App release
+on:
+  push:
+    tags: ['app-v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/app.yml
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm run ui:install
+      - run: npm run ui:build
+      - run: npm run pack
+        env:
+          DEVDROP_RELEASE_KEY: ${{ secrets.DEVDROP_RELEASE_KEY }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: app/release
+      - run: node scripts/notes.js > notes.md
+      - name: Publish
+        # Not the "latest" release, because the backend is published from this project too.
+        run: gh release create "$GITHUB_REF_NAME" release/*.tar.gz release/*.tar.gz.sig release/*-windows.zip --verify-tag --latest=false --title "DevDrop app ${GITHUB_REF_NAME#app-v}" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

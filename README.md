@@ -5,6 +5,7 @@
 DevDrop is a small file upload server that you host yourself. Drop a file in the browser, take a screenshot with ShareX, or run one `curl` command, and you get a link to share. Files live in a plain folder, with no database.
 
 - [Quick start](#quick-start)
+- [Desktop app](#desktop-app)
 - [Uploading](#uploading)
 - [Settings](#settings)
 - [API](#api)
@@ -25,6 +26,10 @@ npm start
 ```
 
 `npm run setup` asks for your public address, then creates a `.env` file with random tokens and prints the one you sign in with. Open the address in your browser and paste the token.
+
+## Desktop app
+
+There is also a Windows app that keeps all your DevDrop servers in one window. It is new, and shows how your servers are for now. See [app/README.md](app/README.md).
 
 ## Uploading
 

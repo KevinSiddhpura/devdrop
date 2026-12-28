@@ -1,0 +1,11 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-28",
+    "items": [
+      "New: DevDrop is now an app with its own window. Everything it keeps is in its own folder.",
+      "New: connect as many of your own DevDrop servers as you like, name them and put them in groups.",
+      "New: tokens are encrypted, and only your own Windows account can open them."
+    ]
+  }
+]

@@ -1,0 +1,56 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { after } from 'node:test';
+import { createApp } from '../../src/app.js';
+import { Vault } from '../../src/connections/vault.js';
+
+const made = [];
+after(() => { for (const dir of made) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+export function tempDir() { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devdrop-test-')); made.push(dir); return dir; }
+export async function waitFor(check, what, limit = 10_000) {
+  const end = Date.now() + limit;
+  for (;;) {
+    const found = await check();
+    if (found) return found;
+    if (Date.now() > end) throw new Error(`Waited too long for ${what}`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+export const listen = async (server) => { await new Promise((r) => server.listen(0, '127.0.0.1', r)); return server.address().port; };
+export const freePort = async () => { const s = http.createServer(); const port = await listen(s); await new Promise((r) => s.close(r)); return port; };
+
+/** Stands in for Windows, the Keychain or the keyring, so testing never leaves anything in the real one. */
+export const keeper = () => ({ put: async (_, key) => `kept:${key}`, get: async (_, note) => note.slice(5) });
+export const vault = (dir, keep = keeper()) => new Vault(dir, keep);
+
+export const TOKEN = 'a-token-for-testing-1234567890';
+/** A pretend DevDrop backend. `answer` can replace what it says. */
+export async function backend({ token = TOKEN, files = 12, answer } = {}) {
+  const asked = [];
+  const now = { token, files, answer };
+  const server = http.createServer((req, res) => {
+    asked.push({ url: req.url, authorization: req.headers.authorization });
+    if (now.answer) return now.answer(req, res);
+    res.setHeader('Content-Type', 'application/json');
+    if (req.headers.authorization !== `Bearer ${now.token}`) { res.statusCode = 401; return res.end('{"error":"Unauthorized"}'); }
+    return res.end(JSON.stringify({ totalFiles: now.files, totalSize: 5_452_595, maxFileSize: 52_428_800 }));
+  });
+  const port = await listen(server);
+  after(() => { server.closeAllConnections(); server.close(); });
+  return { address: `http://127.0.0.1:${port}`, port, asked, now, stop: () => { server.closeAllConnections(); return new Promise((r) => server.close(r)); } };
+}
+
+export const SESSION = 'session-for-testing-0123456789-0123456789';
+/** The app without its window. `call` asks like the window's process does. */
+export async function startService(options = {}) {
+  const dataDir = options.dataDir ?? tempDir();
+  const { server, shutdown } = createApp({ session: SESSION, ...options, dataDir });
+  const url = `http://127.0.0.1:${await listen(server)}`;
+  const stop = async () => { await shutdown(); server.closeAllConnections(); server.close(); };
+  after(stop);
+  const ask = (name, { body, headers, ...more } = {}) => fetch(`${url}/${name}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'x-devdrop': '1', Authorization: `Bearer ${SESSION}`, ...headers }, ...more });
+  const call = async (name, body) => { const res = await ask(`api/${name}`, { body }); return { status: res.status, body: await res.json() }; };
+  return { url, dataDir, ask, call, stop };
+}

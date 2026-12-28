@@ -1,0 +1,27 @@
+{
+  "name": "devdrop-app",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Manage your files in Google Drive, OneDrive and on your own servers, from one window.",
+  "type": "module",
+  "scripts": {
+    "start": "npm --prefix desktop exec -- electron desktop/main.js",
+    "test": "node --test --test-timeout=60000 \"test/*.test.js\"",
+    "test:screens": "node --test --test-timeout=120000 test/screens/*.js",
+    "test:packed": "node --test --test-timeout=120000 test/packed/*.js",
+    "ui:install": "npm --prefix ui ci",
+    "ui:build": "npm --prefix ui run build",
+    "desktop:install": "npm --prefix desktop ci",
+    "desktop:pack": "node desktop/pack.js",
+    "pack": "node scripts/pack.js",
+    "key": "node scripts/key.js"
+  },
+  "desktop": 1,
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

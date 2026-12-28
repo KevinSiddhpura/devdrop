@@ -1,0 +1,93 @@
+import { useSyncExternalStore } from 'react';
+
+export async function api(path, body) {
+  const res = await fetch(`/api/${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'x-devdrop': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body && JSON.stringify(body),
+  }).catch(() => { throw { title: 'DevDrop isn\'t running any more', detail: 'It may have been closed.', fix: 'Open DevDrop again. Your connections are kept.' }; });
+  const data = await res.json().catch(() => ({ title: 'Something went wrong', detail: `DevDrop answered with ${res.status}.` }));
+  if (!res.ok) throw data;
+  return data;
+}
+
+let state = { loaded: false, closed: false, desktop: null, update: null, updateOpen: false, newsOpen: false, adding: false, route: 'connections', from: null, saved: [], message: '', dialog: null, toast: null };
+const listeners = new Set();
+export const get = () => state;
+export function set(patch) { state = { ...state, ...patch }; listeners.forEach((f) => f()); }
+export const useApp = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, get);
+/** Where a link to another website goes, for people who can't see that happen. */
+export const opens = () => 'opens in your browser';
+
+// ---------- moving around ----------
+const ROUTES = ['connections', 'help', 'settings'];
+let leaving = null; // The page a button was pressed on, until the next one is open.
+/** Opens another page from a button on this one, which then has a link back. The menu's own links don't leave one. */
+export const go = (route) => { if (route === state.route) return; leaving = state.route; window.location.hash = `/${route}`; };
+/** Goes to the page you came from, without a link back again. */
+export const goBack = () => { window.location.hash = `/${state.from}`; };
+function readRoute(first) {
+  const route = window.location.hash.replace(/^#\/?/, '');
+  set({ route: ROUTES.includes(route) ? route : 'connections', from: leaving });
+  leaving = null;
+  if (first !== true) requestAnimationFrame(() => { document.getElementById('main')?.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+}
+
+// ---------- dialogs ----------
+export const showError = (e) => set({ dialog: { title: e.title ?? 'Something went wrong', text: e.detail ?? e.message ?? '', fix: e.fix } });
+export const ask = (title, text, yes, onYes, danger = false, fix) => set({ dialog: { title, text, yes, onYes, danger, fix } });
+export const say = (message) => set({ message });
+/** Says it, and shows it on screen for a moment. */
+let hide;
+export const tell = (message) => { clearTimeout(hide); set({ message, toast: message }); hide = setTimeout(() => set({ toast: null }), 5000); };
+
+// ---------- connections ----------
+export const loadSaved = () => api('connections').then((saved) => set({ saved }));
+/** Asks one connection whether it still works, or all of them. The rows show that they're busy meanwhile. */
+export async function check(id) {
+  set({ saved: state.saved.map((c) => (!id || c.id === id ? { ...c, busy: true } : c)) });
+  try { set({ saved: await api('connections/check', id ? { id } : {}) }); } catch (e) { await loadSaved().catch(() => {}); throw e; }
+}
+
+// ---------- updates ----------
+let updateTimer;
+let gone = 0; // Since when the app hasn't answered during an update.
+/** Follows an update closely while there is one, and otherwise asks now and then. A new start of the app loads the page again. */
+export async function loadUpdate() {
+  clearTimeout(updateTimer);
+  const before = state.update;
+  try {
+    const next = await api('update');
+    gone = 0;
+    if (before && next && next.id !== before.id) { window.location.reload(); return; }
+    if (next && !before?.work !== !next.work) say(next.work ? 'The update has started' : next.error?.title ?? 'The update was cancelled');
+    set({ update: next, updateOpen: state.updateOpen && Boolean(next?.latest) }); // Nothing left to show, for example after a slow restart.
+  } catch {
+    if (before?.work) {
+      gone ||= Date.now();
+      if (Date.now() - gone < 120_000) set({ update: { ...before, work: { ...before.work, phase: 'restarting' } } });
+      else { set({ update: null, updateOpen: false }); showError({ title: 'DevDrop didn\'t come back', detail: 'It should have started again by now.', fix: 'Close DevDrop and open it again. If that doesn\'t help, right-click its icon next to the clock and choose Show log.' }); }
+    }
+  }
+  clearTimeout(updateTimer); // Another call may have been answered meanwhile.
+  const { update, updateOpen } = state;
+  const starting = update?.on && !update.checkedAt; // The first look at GitHub is a few seconds after the app starts.
+  updateTimer = setTimeout(loadUpdate, update?.work ? (update.work.phase === 'waiting' ? 1000 : 300) : updateOpen ? 2000 : starting ? 5000 : 60_000);
+}
+/** Opens the window about the new version, and keeps what it says is running up to date. */
+export const openUpdate = () => { set({ updateOpen: true }); loadUpdate(); };
+/** Asks GitHub right away, and shows the new version if there is one. */
+export async function checkUpdate() {
+  const update = await api('update/check', {});
+  set({ update });
+  if (update.latest) openUpdate(); else tell(`You have the newest version, ${update.version}`);
+}
+
+export async function begin() {
+  readRoute(true);
+  window.addEventListener('hashchange', readRoute);
+  await Promise.all([loadSaved().catch(showError), loadUpdate(), api('desktop').then((desktop) => set({ desktop }), () => {})]);
+  set({ loaded: true });
+  if (state.saved.length) check().catch(() => {}); // What didn't work is said on its own row.
+  setInterval(() => { if (!state.closed && !document.hidden && state.saved.length && !state.saved.some((c) => c.busy)) check().catch(() => {}); }, 5 * 60_000);
+}
