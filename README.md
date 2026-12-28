@@ -70,6 +70,8 @@ Then start the server. The console shows a connection link to paste into the [de
 | `connect` | Shows a link for one more computer |
 | `stop` | Stops DevDrop |
 
+The console also says what happens on the server, such as a connected computer, a saved file or a refused sign-in. Every request is in the `logs` folder.
+
 To update, choose **Reinstall Server** in the server's settings on the panel. With the DevDrop egg, your files and settings stay. On somebody else's Node.js server, ask first what reinstalling deletes.
 
 - **The link has the wrong address:** DevDrop looks its public address up. In your home network, or when you want to use a domain, set **Address** on the **Startup** page, with the port: `https://192.168.1.20:2031`. On a Node.js server, put `DOMAIN=https://192.168.1.20:2031` in the `.env` file.

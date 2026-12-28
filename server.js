@@ -4,7 +4,7 @@ import https from "node:https";
 import { styleText } from "node:util";
 
 // Loaded after env.js, so that a bad setting can be explained without a stack trace
-const { config, app, usage, formatBytes, watchTrash, ownCertificate, takeCommands } = await load();
+const { config, app, usage, formatBytes, watchTrash, ownCertificate, takeCommands, listDevices } = await load();
 
 const server = config.HTTPS ? https.createServer(ownCertificate(config.UPLOAD_DIR), app) : http.createServer(app);
 // Node ends a request after five minutes, which a large upload can need more than. One that stands still is ended instead.
@@ -17,11 +17,17 @@ server.on("error", (err) => {
 server.listen(config.PORT, config.HOST, async () => {
     const { files, bytes } = await usage();
     watchTrash();
-    console.log(styleText(["green", "bold"], "DevDrop is running"));
-    console.log(`  Address  ${config.DOMAIN}`);
-    console.log(`  Listens  ${config.HOST}:${server.address().port}`);
-    console.log(`  Storage  ${files} files, ${formatBytes(bytes)}`);
-    for (const warning of config.WARNINGS) console.warn(styleText("yellow", `Warning: ${warning}`));
+    const facts = {
+        Address: config.DOMAIN,
+        // On a panel, that's the address inside the container
+        ...(!onPanel && { Listens: `${config.HOST}:${server.address().port}` }),
+        Storage: files ? `${files} ${files === 1 ? "file" : "files"}, ${formatBytes(bytes)}` : "No files yet",
+        Computers: listDevices().map((one) => one.name).join(", ") || "None connected yet"
+    };
+    // The panel looks for these words to know that the start is done
+    console.log(`\n  ${styleText(["green", "bold"], "● DevDrop is running")}\n`);
+    for (const [name, value] of Object.entries(facts)) console.log(`  ${styleText("gray", name.padEnd(11))}${value}`);
+    for (const warning of config.WARNINGS) console.warn(`\n  ${styleText("yellow", `Warning: ${warning}`)}`);
     // Nobody can run a script on a panel, but there is a console
     if (onPanel) takeCommands(shutdown);
 });
@@ -30,7 +36,7 @@ process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
 function shutdown() {
-    console.log("Shutting down...");
+    console.log("\n  Shutting down...");
     server.close(() => process.exit(0));
     // Do not let one slow transfer hold up a restart
     setTimeout(() => process.exit(0), 10_000).unref();
@@ -49,7 +55,8 @@ async function load() {
         const { formatBytes } = await import("./src/utils/helpers.js");
         const { ownCertificate } = await import("./src/services/certificate.js");
         const { takeCommands } = await import("./src/console.js");
-        return { config, app, usage, formatBytes, watchTrash, ownCertificate, takeCommands };
+        const { listDevices } = await import("./src/services/devices.js");
+        return { config, app, usage, formatBytes, watchTrash, ownCertificate, takeCommands, listDevices };
     } catch (err) {
         if (err.name === "ConfigError") fail(err.message);
         throw err;

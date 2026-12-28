@@ -1,4 +1,5 @@
 import path from "node:path";
+import { styleText } from "node:util";
 
 const MAX_NAME_BYTES = 180;
 
@@ -48,9 +49,12 @@ export function formatBytes(bytes) {
 
 /** What is shown with a new connection link, wherever it is asked for. */
 export const howToConnect = (link) => `
-In the DevDrop app, choose "Your own server" and paste this link:
+  ${styleText("bold", "Connect a computer")}
+  1. In the DevDrop app, choose "Your own server".
+  2. Paste this whole link:
 
-  ${link}
+${link}
 
-It works for one computer and for one hour. Do not share it: it gives full access to your files.
+  It works for one computer and for one hour.
+  ${styleText("yellow", "Do not share it: it gives full access to your files.")}
 `;
