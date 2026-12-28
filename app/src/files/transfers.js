@@ -65,7 +65,7 @@ export class Transfers {
 
   // ---------- up ----------
   /** The page sends the file itself, and tries again itself, because only it can read the file. `key` is one the page made up. */
-  async upload(body, { key, id, path: at, conflict, version, quiet }) {
+  async upload(body, { key, id, path: at, conflict = 'fail', version, quiet }) {
     const size = Number(body.headers['content-length']);
     if (!KEY.test(key ?? '') || !Number.isSafeInteger(size) || size < 0 || typeof at !== 'string') throw new Problem('That upload can\'t be done');
     if (['waiting', 'running'].includes(this.#all.get(key)?.state)) throw new Problem('This file is on its way already');

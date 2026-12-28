@@ -21,7 +21,7 @@ async function start(servers = 1, options = {}) {
   return { ...service, ok, downloads, connections, servers: all, dataDir };
 }
 const put = async (app, id, at, body, more = {}) => {
-  const res = await fetch(`${app.url}/api/transfers/upload?${new URLSearchParams({ key: randomUUID(), id, path: at, conflict: 'fail', ...more })}`, { method: 'PUT', body, headers: { 'x-devdrop': '1', Authorization: `Bearer ${SESSION}` } });
+  const res = await fetch(`${app.url}/api/transfers/upload?${new URLSearchParams({ key: randomUUID(), id, path: at, ...more })}`, { method: 'PUT', body, headers: { 'x-devdrop': '1', Authorization: `Bearer ${SESSION}` } });
   return { status: res.status, body: await res.json() };
 };
 const names = async (app, id, at = '') => (await app.ok('files/list', { id, path: at })).items.map((i) => i.name).sort();

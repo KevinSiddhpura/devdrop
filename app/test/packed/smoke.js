@@ -10,17 +10,14 @@ import { KEY, packApp, release } from '../helpers/release.js';
 
 const PACKED = path.resolve(process.env.DEVDROP_PACKED ?? path.join(import.meta.dirname, '../../release/DevDrop'));
 const windows = process.env.SystemRoot ?? 'C:\\Windows';
-const made = [];
 /** What still runs from a folder. */
 const left = (home) => spawnSync(path.join(windows, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-Command', 'Get-Process DevDrop -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:LOOK_FOR } | ForEach-Object { $_.Id }'], { env: { ...process.env, LOOK_FOR: path.join(home, 'DevDrop.exe') }, encoding: 'utf8' }).stdout.split(/\s+/).filter(Boolean).map(Number);
-after(() => { for (const home of made) { for (const id of left(home)) try { process.kill(id); } catch { /* gone */ } } });
 
 /** With a key for testing, because the real one never leaves the maker's hands. */
 function unzipped() {
   const home = path.join(tempDir(), 'My 100% apps é મોંગો & co', 'DevDrop');
   fs.cpSync(PACKED, home, { recursive: true });
   fs.writeFileSync(path.join(home, 'app/src/update/release-key.json'), JSON.stringify({ publicKey: KEY.publicKey }));
-  made.push(home);
   return home;
 }
 async function startApp(home, base = 'http://127.0.0.1:1') {
@@ -29,6 +26,12 @@ async function startApp(home, base = 'http://127.0.0.1:1') {
   const begun = Date.now();
   const child = spawn(path.join(home, 'DevDrop.exe'), [], { env, stdio: 'ignore' });
   const ended = new Promise((r) => child.on('exit', r));
+  // When a test fails, the app is still open. Its folder can't be removed then, and the tests would never end.
+  after(() => waitFor(() => {
+    const ids = left(home);
+    for (const id of ids) try { process.kill(id); } catch { /* gone */ }
+    return ids.length === 0;
+  }, 'DevDrop to close', 20_000));
   const call = (name, body) => fetch(`http://127.0.0.1:${port}/api/${name}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'x-devdrop': '1', Authorization: `Bearer ${SESSION}` } }).then((r) => r.json()).catch(() => null);
   const log = () => { try { return fs.readFileSync(path.join(home, 'data/devdrop.log'), 'utf8'); } catch { return 'no log'; } };
   const up = (f = () => true) => waitFor(async () => { if (child.exitCode !== null) throw new Error('It closed'); const v = await call('update'); return v && f(v); }, 'the app', 45_000).catch((err) => { throw new Error(`${err.message}\n${log()}`); });
@@ -58,7 +61,6 @@ test('it needs no Node.js, keeps everything next to DevDrop.exe also after it wa
   const moved = path.join(tempDir(), 'somewhere else');
   fs.cpSync(home, moved, { recursive: true });
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
-  made.push(moved);
   const next = await startApp(moved);
   const [mine] = await next.call('connections/check', {});
   assert.deepEqual([mine.name, mine.status], ['Mine', 'ok'], 'the token is still there');
@@ -72,7 +74,7 @@ test('files go up to a server and come back, next to DevDrop.exe', { timeout: 12
   const app = await startApp(home);
   const { id } = await app.call('connections/add', { address: s.address, secret: FULL, name: 'Real' });
   const bytes = Buffer.alloc(3_000_000, 'DevDrop ');
-  const res = await fetch(`http://127.0.0.1:${app.port}/api/transfers/upload?${new URLSearchParams({ id, key: crypto.randomUUID(), path: 'મોંગો & co.txt' })}`, { method: 'PUT', body: bytes, headers: { 'x-devdrop': '1', Authorization: `Bearer ${SESSION}` } });
+  const res = await fetch(`http://127.0.0.1:${app.port}/api/transfers/upload?${new URLSearchParams({ id, key: crypto.randomUUID(), path: 'મોંગો & co.txt', conflict: 'fail' })}`, { method: 'PUT', body: bytes, headers: { 'x-devdrop': '1', Authorization: `Bearer ${SESSION}` } });
   assert.equal(res.status, 200, await res.text());
   const { items } = await app.call('files/list', { id, path: '' });
   assert.deepEqual(items.map((i) => [i.name, i.bytes]), [['મોંગો & co.txt', bytes.length]]);
