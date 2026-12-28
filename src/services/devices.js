@@ -56,3 +56,19 @@ export function removeDevice(id) {
     save(devices.filter((one) => one.id !== id));
     return true;
 }
+
+const INVITE_LASTS = HOUR;
+const MAX_INVITES = 20;
+let invites = []; // Kept in memory only, so a restart ends them
+
+/** A code that lets one computer in, once. It is what a connection link ends with. */
+export function invite() {
+    const code = `ddc_${randomBytes(24).toString("base64url")}`;
+    const expires = Date.now() + INVITE_LASTS;
+    invites = [...invites.filter((one) => one.expires > Date.now()), { digest: digest(code), expires }].slice(-MAX_INVITES);
+    return { code, expires: new Date(expires).toISOString() };
+}
+export const isInvite = (code) => invites.some((one) => one.digest === digest(code) && one.expires > Date.now());
+export function useUpInvite(code) {
+    invites = invites.filter((one) => one.digest !== digest(code));
+}

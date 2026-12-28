@@ -48,4 +48,6 @@ console.log(`Created .env
 Your sign-in token (also saved in .env as AUTH_TOKEN):
   ${authToken}
 
-Next: run "npm start", open ${domain} and sign in with the token.`);
+Next:
+  1. Run "npm start". In a browser, open ${domain} and sign in with the token.
+  2. For the DevDrop app, run "npm run connect" while DevDrop is running. It prints a link to paste there.`);

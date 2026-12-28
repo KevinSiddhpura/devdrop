@@ -75,6 +75,8 @@ export class Connections {
   /** Only saved once it works, so a typing mistake never ends up in the list. */
   async add({ kind = 'server', name, group, address: typed, secret: given }) {
     const to = this.#kind(kind);
+    const link = to.parseLink?.(typed);
+    if (link) ({ address: typed, secret: given } = link);
     const address = to.parseAddress(typed);
     const secret = this.#secret(given);
     this.#once(address, this.#read());
@@ -149,6 +151,8 @@ export class Connections {
     const old = this.#find(id);
     const to = this.#kind(old.kind);
     if (to.service) [typed, given] = []; // Those only change by signing in.
+    const link = to.parseLink?.(given) ?? to.parseLink?.(typed);
+    if (link) ({ address: typed, secret: given } = link);
     const address = typed === undefined ? old.address : to.parseAddress(typed);
     const moved = address !== old.address;
     if (moved && !given) throw new Problem('Type the token again', 'It was saved for the old address, so it isn\'t sent to the new one by itself.');

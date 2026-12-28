@@ -16,7 +16,7 @@ const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
 /** Turns what somebody typed into the address that's kept. Without HTTPS, anyone on the way could read the token. */
 export function parseAddress(text) {
   const typed = String(text ?? '').trim();
-  if (!typed) throw new Problem('Fill in the address of your server', '', 'It looks like https://files.example.com');
+  if (!typed) throw new Problem('Paste the connection link of your server', '', 'Your server shows it when it\'s set up. The address and the token work too.');
   const bare = !/^[a-z][a-z0-9+.-]*:\/\//i.test(typed);
   let url;
   try {
@@ -28,6 +28,13 @@ export function parseAddress(text) {
   if (url.protocol === 'http:' && !LOCAL.includes(url.hostname)) throw new Problem('This server needs a secure address', 'Without HTTPS, others on the network could read your token and your files.', 'Set up HTTPS on the server, then use its https:// address. The DevDrop README shows how.');
   return url.origin + url.pathname.replace(/\/+$/, '');
 }
+
+/** A connection link has the address in it, and a code that lets one computer in once. Null for anything else. */
+export function parseLink(text) {
+  const [, address, code] = /^([^\s#]+)#connect=(ddc_[\w-]+)$/.exec(String(text ?? '').trim()) ?? [];
+  return code ? { address, secret: code } : null;
+}
+const isInvite = (secret) => secret.startsWith('ddc_');
 
 const CODES = {
   ENOTFOUND: ['There is no server at this address', 'Check the address for typing mistakes, and your internet connection.'],
@@ -120,6 +127,12 @@ const q = encodeURIComponent;
  * A server that doesn't know that yet keeps being used with the token somebody typed.
  */
 export async function connect({ address, secret }, { name, ...more } = {}) {
+  if (isInvite(secret)) {
+    try {
+      const { token } = await manage({ address, secret }, 'POST', 'devices', { ...more, body: { name } });
+      return { secret: token, about: await inspect({ address, secret: token }, more) };
+    } catch (err) { throw err.code === 'token' ? new Problem('This link doesn\'t work any more', 'A link works once, and only for an hour.', 'Make a new one on your server: run "sudo devdrop connect" there, or open its address in a browser, sign in and choose Connect the app.') : err; }
+  }
   const about = await inspect({ address, secret }, more);
   if (!about.manage) return { secret, about };
   try { return { secret: (await manage({ address, secret }, 'POST', 'devices', { ...more, body: { name } })).token, about }; } catch (err) {

@@ -1,0 +1,266 @@
+#!/usr/bin/env bash
+# Turns a Linux server into a DevDrop server, with HTTPS. Running it again updates DevDrop and keeps everything.
+#
+#   curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install.sh | sudo bash
+#
+# Without a domain, it uses the server's IP address. With one that points to the server:
+#
+#   curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install.sh | sudo bash -s -- files.example.com
+set -euo pipefail
+
+SOURCE=https://codeload.github.com/KevinSiddhpura/devdrop/tar.gz/refs/heads/main
+NODE_LINE=latest-v24.x
+CADDY=2.11.9
+CADDY_SHA512_amd64=0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75
+CADDY_SHA512_arm64=9e5e76d7888542924de2c25353ae87c5f77e2a22c5b1198633cae13688922282e05383d142599205c88d8d80eee5e967d291214d7abce4835329a191b20dd6e0
+
+HOME_DIR=/opt/devdrop
+DATA=/var/lib/devdrop
+WEB=/var/lib/devdrop-web # Keys of the certificates. Only the web server can read them.
+SETTINGS=/etc/devdrop
+PORT=3210
+
+say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+fail() { printf '\n\033[31m%s\033[0m\n' "$1" >&2; shift; for line in "$@"; do echo "$line" >&2; done; exit 1; }
+get() { curl -fsSL --proto '=https' --retry 3 --connect-timeout 20 "$@"; }
+random() { od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; }
+is_ip() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
+is_private() { [[ $1 =~ ^(10|127|0)\. || $1 =~ ^192\.168\. || $1 =~ ^169\.254\. || $1 =~ ^172\.(1[6-9]|2[0-9]|3[01])\. || $1 =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\. ]]; }
+
+check() {
+    [[ $(id -u) == 0 ]] || fail "This has to run as root." 'Put "sudo" in front of "bash", as in the line you copied.'
+    [[ $(uname -s) == Linux && -d /run/systemd/system ]] || fail "This only works on a Linux server with systemd, such as Ubuntu or Debian."
+    case $(uname -m) in
+        x86_64) NODE_ARCH=x64 CADDY_ARCH=amd64 ;;
+        aarch64) NODE_ARCH=arm64 CADDY_ARCH=arm64 ;;
+        *) fail "This kind of processor isn't supported: $(uname -m)" ;;
+    esac
+    local tool
+    for tool in curl tar xz ss sha256sum sha512sum; do
+        command -v "$tool" > /dev/null || fail "\"$tool\" is missing on this server." "On Ubuntu and Debian: apt-get update && apt-get install -y curl tar xz-utils iproute2 coreutils"
+    done
+    # Something else, such as Nginx, may be using the web already. That isn't touched.
+    if ! systemctl is-active --quiet devdrop-web && [[ -n $(ss -Hltn '( sport = :80 or sport = :443 )') ]]; then
+        fail "Another program on this server already uses port 80 or 443, probably Nginx or Apache." "Nothing was changed. Set DevDrop up behind it instead: https://github.com/KevinSiddhpura/devdrop#next-to-an-existing-web-server"
+    fi
+}
+
+# Sets ADDRESS to the domain that was given, the one from last time, or this server's public IP address.
+choose_address() {
+    ADDRESS=${1:-}
+    ADDRESS=${ADDRESS#https://}
+    ADDRESS=${ADDRESS%/}
+    if [[ -z $ADDRESS && -f $SETTINGS/devdrop.env ]]; then ADDRESS=$(sed -n 's|^DOMAIN=https://||p' "$SETTINGS/devdrop.env"); fi
+    if [[ -z $ADDRESS ]]; then
+        ADDRESS=$(ip -4 route get 1.1.1.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)
+        # Many hosts give a server a private address, and only know the public one outside.
+        if [[ -z $ADDRESS ]] || is_private "$ADDRESS"; then ADDRESS=$(get -4 https://api.ipify.org || true); fi
+        is_ip "$ADDRESS" || fail "This server's public address couldn't be found." 'Add a domain that points to it at the end of the line: ... | sudo bash -s -- files.example.com'
+    fi
+    [[ $ADDRESS =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || fail "\"$ADDRESS\" isn't a domain or an IPv4 address."
+}
+
+# Everything is put together next to the old version first, so a failed download changes nothing.
+download() {
+    WORK=$(mktemp -d)
+    trap 'rm -rf "$WORK"' EXIT
+    mkdir -p "$WORK/new/app" "$WORK/new/node"
+
+    say "Downloading DevDrop"
+    if [[ -n ${DEVDROP_SOURCE:-} ]]; then
+        # For trying out a copy that isn't on GitHub yet
+        tar -C "$DEVDROP_SOURCE" --exclude=node_modules --exclude=.git --exclude=./app -cf - . | tar -C "$WORK/new/app" -xf -
+    else
+        get "$SOURCE" -o "$WORK/devdrop.tar.gz"
+        tar -C "$WORK/new/app" --strip-components=1 --exclude='devdrop-*/app' -xzf "$WORK/devdrop.tar.gz"
+    fi
+
+    local sums file
+    sums=$(get "https://nodejs.org/dist/$NODE_LINE/SHASUMS256.txt")
+    file=$(awk -v arch="linux-$NODE_ARCH.tar.xz" 'index($2, arch) { print $2 }' <<< "$sums")
+    get "https://nodejs.org/dist/$NODE_LINE/$file" -o "$WORK/$file"
+    (cd "$WORK" && grep -F "  $file" <<< "$sums" | sha256sum -c --quiet -) || fail "The download of Node.js is damaged." "Try again."
+    tar -C "$WORK/new/node" --strip-components=1 -xJf "$WORK/$file"
+
+    local sum=CADDY_SHA512_$CADDY_ARCH
+    get "https://github.com/caddyserver/caddy/releases/download/v$CADDY/caddy_${CADDY}_linux_$CADDY_ARCH.tar.gz" -o "$WORK/caddy.tar.gz"
+    echo "${!sum}  $WORK/caddy.tar.gz" | sha512sum -c --quiet - || fail "The download of Caddy is damaged." "Try again."
+    tar -C "$WORK/new" -xzf "$WORK/caddy.tar.gz" caddy
+
+    (cd "$WORK/new/app" && PATH="$WORK/new/node/bin:$PATH" npm ci --omit=dev --no-audit --no-fund --loglevel=error)
+    chown -R root:root "$WORK/new"
+    chmod -R u=rwX,go=rX "$WORK/new"
+}
+
+settings() {
+    say "Setting it up for https://$ADDRESS"
+    id devdrop > /dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin devdrop
+    id devdrop-web > /dev/null 2>&1 || useradd --system --home-dir "$WEB" --shell /usr/sbin/nologin devdrop-web
+    install -d -m 755 "$SETTINGS"
+    install -d -m 700 -o devdrop -g devdrop "$DATA" "$DATA/uploads" "$DATA/logs"
+    install -d -m 700 -o devdrop-web -g devdrop-web "$WEB"
+
+    if [[ -f $SETTINGS/devdrop.env ]]; then
+        sed -i "s|^DOMAIN=.*|DOMAIN=https://$ADDRESS|" "$SETTINGS/devdrop.env"
+    else
+        (umask 077 && cat > "$SETTINGS/devdrop.env") << EOF
+# After a change: sudo systemctl restart devdrop
+# What each one does: https://github.com/KevinSiddhpura/devdrop#settings
+DOMAIN=https://$ADDRESS
+AUTH_TOKEN=$(random)
+UPLOAD_TOKEN=$(random)
+RANDOM_NAMES=true
+MAX_FILE_SIZE=10GB
+TRASH_DAYS=30
+HOST=127.0.0.1
+PORT=$PORT
+TRUST_PROXY=1
+UPLOAD_DIR=$DATA/uploads
+LOG_DIR=$DATA/logs
+EOF
+    fi
+
+    # Let's Encrypt only gives certificates for IP addresses that last six days. Caddy renews them by itself.
+    local global="" tls=""
+    if is_ip "$ADDRESS"; then
+        global="default_sni $ADDRESS"
+        is_private "$ADDRESS" || tls=$'tls {\n\t\tissuer acme {\n\t\t\tprofile shortlived\n\t\t}\n\t}'
+    fi
+    cat > "$SETTINGS/Caddyfile" << EOF
+# Made by install.sh, which writes it anew at each update.
+{
+	admin off
+	skip_install_trust
+	$global
+}
+$ADDRESS {
+	$tls
+	reverse_proxy 127.0.0.1:$PORT
+}
+EOF
+    "$WORK/new/caddy" validate --config "$SETTINGS/Caddyfile" --adapter caddyfile > "$WORK/caddy.log" 2>&1 || { cat "$WORK/caddy.log" >&2; fail "The web server doesn't accept its settings."; }
+
+    local shared="Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK"
+    cat > /etc/systemd/system/devdrop.service << EOF
+[Unit]
+Description=DevDrop
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=$HOME_DIR/node/bin/node server.js
+WorkingDirectory=$HOME_DIR/app
+EnvironmentFile=$SETTINGS/devdrop.env
+User=devdrop
+ReadWritePaths=$DATA
+UMask=0077
+CapabilityBoundingSet=
+$shared
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    cat > /etc/systemd/system/devdrop-web.service << EOF
+[Unit]
+Description=HTTPS for DevDrop
+After=network-online.target devdrop.service
+Wants=network-online.target
+
+[Service]
+ExecStart=$HOME_DIR/caddy run --config $SETTINGS/Caddyfile --adapter caddyfile
+User=devdrop-web
+ReadWritePaths=$WEB
+Environment=XDG_DATA_HOME=$WEB XDG_CONFIG_HOME=$WEB HOME=$WEB
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+LimitNOFILE=1048576
+$shared
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    cat > /usr/local/bin/devdrop << 'EOF'
+#!/usr/bin/env bash
+# Made by DevDrop's install.sh
+set -euo pipefail
+[[ $(id -u) == 0 ]] || exec sudo "$0" "$@"
+case ${1:-} in
+    connect) cd /opt/devdrop/app; exec /opt/devdrop/node/bin/node --env-file=/etc/devdrop/devdrop.env scripts/connect.js ;;
+    update) curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install.sh | bash ;;
+    log) exec journalctl -u devdrop -u devdrop-web -n "${2:-100}" --no-pager ;;
+    *) echo 'sudo devdrop connect   a link that connects one more computer
+sudo devdrop update    the newest version
+sudo devdrop log       what went wrong' ;;
+esac
+EOF
+    chmod 755 /usr/local/bin/devdrop
+}
+
+start() {
+    say "Starting DevDrop"
+    mkdir -p "$HOME_DIR"
+    rm -rf "$HOME_DIR.old"
+    mv "$HOME_DIR" "$HOME_DIR.old"
+    mv "$WORK/new" "$HOME_DIR"
+    if command -v ufw > /dev/null && ufw status | grep -q '^Status: active'; then ufw allow 80,443/tcp > /dev/null; fi
+    systemctl daemon-reload
+    systemctl enable --quiet devdrop devdrop-web
+    systemctl restart devdrop devdrop-web
+
+    local try
+    for try in {1..30}; do
+        if curl -fs "http://127.0.0.1:$PORT/" > /dev/null; then rm -rf "$HOME_DIR.old"; return; fi
+        sleep 1
+    done
+    journalctl -u devdrop -n 20 --no-pager >&2 || true
+    if [[ -f $HOME_DIR.old/app/server.js ]]; then
+        rm -rf "$HOME_DIR" && mv "$HOME_DIR.old" "$HOME_DIR"
+        systemctl restart devdrop devdrop-web
+        fail "The new version doesn't start, so the one before is back."
+    fi
+    fail "DevDrop doesn't start. Its last messages are above."
+}
+
+finish() {
+    say "Getting a certificate for HTTPS"
+    local try secure="" trust=()
+    # Caddy makes its own for an address that's only reachable at home or in an office.
+    if is_ip "$ADDRESS" && is_private "$ADDRESS"; then trust=(--cacert "$WEB/caddy/pki/authorities/local/root.crt"); fi
+    for try in {1..45}; do
+        if curl -fs --max-time 5 "${trust[@]}" "https://$ADDRESS/" > /dev/null 2>&1; then secure=yes; break; fi
+        sleep 2
+    done
+    if [[ -z $secure ]]; then
+        fail "DevDrop is running, but https://$ADDRESS can't be reached yet." \
+            "1. Allow ports 80 and 443 in the firewall of your hosting provider. Many have one on their website." \
+            "2. If you use a domain, check that it points to this server." \
+            "Then run: sudo devdrop connect" \
+            "To see what went wrong: sudo devdrop log"
+    fi
+    say "DevDrop is ready"
+    /usr/local/bin/devdrop connect
+    echo 'For another computer, run "sudo devdrop connect" again.'
+}
+
+main() {
+    check
+    choose_address "${1:-}"
+    download
+    settings
+    start
+    finish
+}
+
+# Last, so that a download that was cut off does nothing.
+main "$@"

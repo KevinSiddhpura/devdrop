@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { config } from "../config/index.js";
-import { findDevice } from "../services/devices.js";
+import { findDevice, isInvite } from "../services/devices.js";
 
 const digest = (value) => createHash("sha256").update(value).digest();
 const adminDigest = digest(config.AUTH_TOKEN);
@@ -27,7 +27,7 @@ function roleFor(token) {
 }
 
 /**
- * Sets req.role to "admin", "device", "upload" or null. An address with too many wrong
+ * Sets req.role to "admin", "device", "upload", "invite" or null. An address with too many wrong
  * tokens is refused before its token is checked, so that a blocked client
  * cannot keep guessing and watch for a different answer.
  */
@@ -44,19 +44,23 @@ export async function identify(req, res, next) {
 
     req.role = roleFor(token);
     if (!req.role && (req.device = findDevice(token))) req.role = "device";
+    if (!req.role && isInvite(token)) [req.role, req.invite] = ["invite", token];
     if (req.role) return next();
     return failureLimiter(req, res, next);
 }
 
+const ONLY = { device: "This needs AUTH_TOKEN", invite: "This code can only connect a computer" };
+
 function requireRole(...roles) {
     return (req, res, next) => {
         if (roles.includes(req.role)) return next();
-        if (req.role) return res.status(403).json({ error: req.role === "device" ? "This needs AUTH_TOKEN" : "This token can only upload files" });
+        if (req.role) return res.status(403).json({ error: ONLY[req.role] ?? "This token can only upload files" });
         res.status(401).json({ error: "Unauthorized" });
     };
 }
 
 export const requireAdmin = requireRole("admin");
+export const requireInvited = requireRole("admin", "invite");
 /** Everything except what would hand out other tokens. */
 export const requireOwner = requireRole("admin", "device");
 export const requireUploader = requireRole("admin", "device", "upload");

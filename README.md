@@ -15,6 +15,28 @@ DevDrop is a small file upload server that you host yourself. Drop a file in the
 
 ## Quick start
 
+### On a server
+
+You need a Linux server with Ubuntu or Debian that isn't used for a website yet. Sign in to it and paste this line:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install.sh | sudo bash
+```
+
+It installs everything, sets up HTTPS and prints a link. Paste that link into the [desktop app](#desktop-app) under **Your own server**, and you're connected. If your hosting provider has a firewall, allow ports 80 and 443 there.
+
+You don't need a domain. If you have one that points to the server, add it to the end: `... | sudo bash -s -- files.example.com`
+
+| Command on the server | What it does |
+|---|---|
+| `sudo devdrop connect` | Prints a link for one more computer |
+| `sudo devdrop update` | Installs the newest version. Your files and settings stay |
+| `sudo devdrop log` | Shows what went wrong |
+
+Files are in `/var/lib/devdrop`, and the settings and tokens in `/etc/devdrop/devdrop.env`.
+
+### On your own computer
+
 You need [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
@@ -25,7 +47,7 @@ npm run setup
 npm start
 ```
 
-`npm run setup` asks for your public address, then creates a `.env` file with random tokens and prints the one you sign in with. Open the address in your browser and paste the token.
+`npm run setup` asks for your public address, then creates a `.env` file with random tokens and prints the one you sign in with. Open the address in your browser and paste the token. For the desktop app, run `npm run connect` and paste the link it prints.
 
 ## Desktop app
 
@@ -107,16 +129,17 @@ The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected 
 | `GET /api/trash` | What is in the trash |
 | `POST /api/trash/:id/restore` | Puts an item back |
 | `DELETE /api/trash/:id`, `DELETE /api/trash` | Deletes one item, or everything in the trash, for good |
-| `POST /api/devices` | Gives a computer its own token, for `{"name"}`. Needs `AUTH_TOKEN` |
+| `POST /api/invites` | Makes a connection link. Its code works for one computer and for one hour. Needs `AUTH_TOKEN` |
+| `POST /api/devices` | Gives a computer its own token, for `{"name"}`. Needs `AUTH_TOKEN`, or the code of a connection link |
 | `GET /api/devices`, `DELETE /api/devices/:id` | Lists the connected computers, and disconnects one |
 
 Trash and connected computers are kept in hidden folders inside `UPLOAD_DIR`, so a backup of that folder has everything.
 
 ## Deploying
 
-### Ubuntu server with Nginx
+### Next to an existing web server
 
-Install Node.js with [nvm](https://github.com/nvm-sh/nvm), then DevDrop:
+The line in [Quick start](#on-a-server) needs ports 80 and 443 for itself. If Nginx already uses them, install Node.js with [nvm](https://github.com/nvm-sh/nvm), then DevDrop:
 
 ```bash
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.42.0/install.sh | bash
@@ -192,6 +215,7 @@ On the host, use the Nginx configuration above with `proxy_pass http://SERVER_IP
 - **Use HTTPS**, or your token can be read on the network.
 - **Give scripts and other devices `UPLOAD_TOKEN`**, so that a leaked copy cannot list or delete files. To replace a token, change it in `.env` and restart.
 - **Set `TRUST_PROXY` to the real number of proxies.** If it is too high, visitors can fake their address and avoid the limits.
+- **A connection link gives full access to one computer.** It works once and for one hour. Don't send it to anyone.
 - **Each computer with the desktop app has its own token.** It cannot see the other tokens or let others in. If you lose a computer, remove it in the app under **Computers**.
 - Links to files in folders are public too. A folder's name is part of the link, and cannot be listed without a token.
 - Uploaded web pages and SVG images open with scripts turned off, because they share an address with the dashboard.

@@ -168,3 +168,29 @@ test("each computer has its own token, which can be taken away", async () => {
     assert.equal((await api("GET", "items", as)).status, 401);
     assert.equal((await api("DELETE", "devices/current")).status, 404);
 });
+
+test("a connection link lets one computer in, once, and nothing else", async () => {
+    for (const token of [null, UPLOADER]) assert.ok([401, 403].includes((await api("POST", "invites", { token })).status));
+    const { status, body } = await api("POST", "invites");
+    assert.equal(status, 201);
+    const [, address, code] = /^(.+)\/#connect=(ddc_[\w-]+)$/.exec(body.link);
+    assert.equal(address, "https://files.example.com");
+    for (const [method, url] of [["GET", "items"], ["GET", "devices"], ["POST", "invites"], ["DELETE", "trash"]]) assert.equal((await api(method, url, { token: code })).status, 403, `${method} ${url}`);
+    assert.equal((await put("x.txt", "x", code)).status, 403);
+    assert.equal((await request("/storage", { token: code })).status, 403);
+    const made = await api("POST", "devices", { token: code, json: { name: "Laptop" } });
+    assert.equal(made.status, 201);
+    assert.equal((await api("GET", "items", { token: made.body.token })).status, 200);
+    assert.equal((await api("POST", "invites", { token: made.body.token })).status, 403, "a computer can't let others in");
+    assert.equal((await api("POST", "devices", { token: code, json: { name: "Thief" } })).status, 401);
+});
+
+test("a connection link stops working after an hour", async (t) => {
+    const { invite, isInvite } = await import("../src/services/devices.js");
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const { code } = invite();
+    t.mock.timers.tick(59 * 60 * 1000);
+    assert.ok(isInvite(code));
+    t.mock.timers.tick(60 * 1000);
+    assert.ok(!isInvite(code));
+});

@@ -6,7 +6,7 @@ A Windows app that manages your files in Google Drive, in OneDrive and on your o
 
 1. Unzip `DevDrop-<version>-windows.zip` somewhere you may save files, such as Documents.
 2. Open `DevDrop.exe`. Windows may warn about an unknown publisher, because the app has no paid certificate yet: choose **More info**, then **Run anyway**.
-3. Choose **New connection**. For Google Drive or OneDrive, sign in in your browser. For your own server, fill in its address and `AUTH_TOKEN` from its `.env` file.
+3. Choose **New connection**. For Google Drive or OneDrive, sign in in your browser. For your own server, paste its connection link. The [setup line](../README.md#on-a-server) prints one, and so does `sudo devdrop connect` on the server.
 
 Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move DevDrop, quit it and move the whole folder. On another computer, it asks for each token and sign-in once more.
 
@@ -33,7 +33,7 @@ Saving only changes what you changed. The version before goes to the trash of a 
 
 ## How it's kept safe
 
-- **Your `AUTH_TOKEN`** is only used once, to get a token for this computer. You can take that back under **Computers** if you lose the computer.
+- **A connection link** works once and for an hour. The app trades it, or an `AUTH_TOKEN`, for a token of this computer's own. You can take that back under **Computers** if you lose the computer.
 - **Your Google or Microsoft password** never reaches DevDrop. You sign in in your own browser, and the answer comes back to an address on this computer that only exists meanwhile. PKCE makes that answer useless to other programs.
 - **Tokens and sign-ins** are encrypted with AES-256-GCM. The key is protected by your Windows account (DPAPI), and each token is tied to the address it was saved for.
 - **Servers** need HTTPS, except on the same computer. Redirects aren't followed, so a token never goes anywhere else.

@@ -1,8 +1,8 @@
 // What the DevDrop app uses. Paths are written like "photos/summer.jpg", and "" is the top folder.
 import express from "express";
 import { config } from "../config/index.js";
-import { requireOwner, requireAdmin } from "../middleware/auth.js";
-import { addDevice, listDevices, removeDevice } from "../services/devices.js";
+import { requireAdmin, requireInvited, requireOwner } from "../middleware/auth.js";
+import { addDevice, invite, listDevices, removeDevice, useUpInvite } from "../services/devices.js";
 import { createFolder, FileError, list, listTrash, move, openFile, purge, remove, restore, search, upload } from "../services/files.js";
 import { FileTooLargeError } from "../services/storage.js";
 import { formatBytes } from "../utils/helpers.js";
@@ -15,10 +15,15 @@ router.use((_, res, next) => {
     next();
 });
 
-// Only AUTH_TOKEN can let a new computer in. A computer can be removed from any other one.
-router.post("/devices", requireAdmin, json, (req, res) => {
+// Only AUTH_TOKEN can let a new computer in, right away or with a link that works once. A computer can be removed from any other one.
+router.post("/invites", requireAdmin, (_, res) => {
+    const { code, expires } = invite();
+    res.status(201).json({ link: `${config.DOMAIN}/#connect=${code}`, expires });
+});
+router.post("/devices", requireInvited, json, (req, res) => {
     const device = addDevice(req.body?.name);
     if (!device) return res.status(409).json({ code: "too_many", error: "Too many computers are connected. Remove one first" });
+    if (req.invite) useUpInvite(req.invite);
     res.status(201).json(device);
 });
 

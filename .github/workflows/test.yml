@@ -23,3 +23,21 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
+
+  # A server that's set up with install.sh, then updated with it, and used by the code of the desktop app
+  install:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck install.sh
+      - run: sudo DEVDROP_SOURCE="$PWD" bash install.sh 127.0.0.1
+      - run: sudo NODE_EXTRA_CA_CERTS=/var/lib/devdrop-web/caddy/pki/authorities/local/root.crt "$(command -v node)" test/install/use.js first
+      - run: sudo DEVDROP_SOURCE="$PWD" bash install.sh
+      - run: sudo NODE_EXTRA_CA_CERTS=/var/lib/devdrop-web/caddy/pki/authorities/local/root.crt "$(command -v node)" test/install/use.js again
+      - if: failure()
+        run: sudo devdrop log

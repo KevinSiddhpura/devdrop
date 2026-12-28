@@ -45,14 +45,21 @@ inBrowser('a server is connected, changed and removed', async (page, { open, pic
   await open();
   await picture('empty');
   await page.getByRole('button', { name: /^Your own server/ }).click();
-  const form = page.getByRole('dialog', { name: 'New connection' });
-  await form.getByLabel('Address').fill(s.address);
+  const form = page.getByRole('dialog', { name: 'Connect your own server' });
+  await form.getByLabel('Connection link').waitFor();
+  await picture('server-connect');
+  await button(form, 'I don\'t have a server yet').click();
+  await form.getByText(/^curl .*install\.sh \| sudo bash$/).waitFor();
+  await picture('server-setup');
+  await button(form, 'I don\'t have a server yet').click();
+  await form.getByLabel('Connection link').fill(s.address);
   await form.getByLabel('Token').fill('wrong');
   await button(form, 'Connect').click();
   await form.getByText('The server doesn\'t accept this token').waitFor();
   await picture('new-connection');
   await form.getByLabel('Token').fill(TOKEN);
-  await form.getByLabel('Name (optional)').fill('Home server');
+  await button(form, 'Name and group (optional)').click();
+  await form.getByLabel('Name', { exact: true }).fill('Home server');
   await button(form, 'Connect').click();
   await form.waitFor({ state: 'hidden' });
   await page.getByText('1,284 files, 5.2 MB').waitFor();
@@ -70,6 +77,21 @@ inBrowser('a server is connected, changed and removed', async (page, { open, pic
   await page.getByText('Where do you keep your files?').waitFor();
   assert.deepEqual(links.list(), []);
 });
+
+inBrowser('a connection link is pasted, and nothing else is asked', async (page, { open, picture, links }) => {
+  const real = await realBackend();
+  const { link } = await (await fetch(`${real.address}/api/invites`, { method: 'POST', headers: { Authorization: `Bearer ${FULL}` } })).json();
+  await open();
+  await page.getByRole('button', { name: /^Your own server/ }).click();
+  const form = page.getByRole('dialog', { name: 'Connect your own server' });
+  await form.getByLabel('Connection link').fill(link);
+  assert.equal(await form.getByLabel('Token').count(), 0);
+  await picture('server-link');
+  await button(form, 'Connect').click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByText('This folder is empty').waitFor();
+  assert.equal(links.list()[0].address, `http://localhost:${real.port}`);
+}, { skip: skipReal });
 
 for (const scheme of ['dark', 'light']) inBrowser(`every page and layout can be used, ${scheme}`, async (page, { open, picture, links }) => {
   const some = [['Home server', '', 1284], ['Photos', 'Work', 90], ['Client files', 'Work', 7], ['Old backup box', 'Work', 3]];
@@ -350,10 +372,8 @@ inBrowser('Google Drive and OneDrive are signed in to in the browser, and used l
   await page.getByRole('button', { name: /^Google Drive/ }).and(page.locator(':enabled')).waitFor();
   await picture('clouds-first');
   await page.getByRole('button', { name: /^Google Drive/ }).click();
-  const form = page.getByRole('dialog', { name: 'New connection' });
-  await form.getByRole('radio', { name: /Google Drive/ }).waitFor();
-  await picture('clouds-new-connection');
-  await button(form, 'Sign in with Google').click();
+  // It goes to the sign-in right away.
+  let form = page.getByRole('dialog', { name: 'Connect Google Drive' });
   await form.getByText('Google Drive wasn\'t connected').waitFor();
   more = undefined;
   await button(form, 'Sign in with Google').click();
@@ -361,8 +381,12 @@ inBrowser('Google Drive and OneDrive are signed in to in the browser, and used l
   await page.getByText('This folder is empty').waitFor(); // It goes straight to the files.
   who = 'me@outlook.example';
   await button(page.getByRole('banner'), 'New connection').click();
+  form = page.getByRole('dialog', { name: 'New connection' });
+  await form.getByRole('radio', { name: /OneDrive/ }).waitFor();
+  await picture('clouds-new-connection');
   await form.getByText('OneDrive', { exact: true }).click();
-  await form.getByLabel('Name (optional)').fill('School');
+  await button(form, 'Name and group (optional)').click();
+  await form.getByLabel('Name', { exact: true }).fill('School');
   await button(form, 'Sign in with Microsoft').click();
   await form.waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: 'School' }).and(page.locator('[aria-current=page]')).waitFor();
@@ -442,8 +466,7 @@ inBrowser('a sign-in can be cancelled, and the page opened again', async (page, 
   await page.context().route(/^https:\/\/accounts\.google\.com\//, (route) => { opened++; return route.fulfill({ body: 'Google', contentType: 'text/html' }); });
   await open();
   await page.getByRole('button', { name: /^Google Drive/ }).click();
-  const form = page.getByRole('dialog', { name: 'New connection' });
-  await button(form, 'Sign in with Google').click();
+  const form = page.getByRole('dialog', { name: 'Connect Google Drive' });
   await form.getByText('Finish in your browser').waitFor();
   await picture('clouds-waiting');
   await button(form, 'Open the page again').click();

@@ -53,7 +53,8 @@ function signOut(message = "") {
     sessionStorage.removeItem(TOKEN_KEY);
     $("files").replaceChildren();
     $("uploads").replaceChildren();
-    $("workspace").hidden = $("account").hidden = true;
+    $("link").value = "";
+    $("link-box").hidden = $("workspace").hidden = $("account").hidden = true;
     $("sign-in").hidden = false;
     $("sign-in-error").textContent = message;
     $("token").focus();
@@ -90,6 +91,42 @@ $("sharex").addEventListener("click", async () => {
         say(err.message);
     }
 });
+
+/* Connecting the app */
+
+function showLink(link) {
+    $("link").value = link;
+    $("link-box").hidden = false;
+    $("copy-link").focus();
+}
+$("connect").addEventListener("click", async () => {
+    try {
+        showLink((await (await api("/api/invites", { method: "POST" })).json()).link);
+    } catch (err) {
+        say(err.message);
+    }
+});
+$("copy-link").addEventListener("click", async () => {
+    $("link").select();
+    try {
+        await navigator.clipboard.writeText($("link").value);
+        say("Link copied");
+    } catch {
+        say("Press Ctrl+C to copy the link.");
+    }
+});
+$("close-link").addEventListener("click", () => {
+    $("link").value = "";
+    $("link-box").hidden = true;
+});
+
+// Somebody opened a connection link in the browser. It belongs in the app.
+function takeLink() {
+    if (!location.hash.startsWith("#connect=")) return;
+    showLink(location.href);
+    history.replaceState(null, "", location.pathname);
+}
+addEventListener("hashchange", takeLink);
 
 /* File list */
 
@@ -251,3 +288,4 @@ addEventListener("paste", (event) => {
 
 if (token) open();
 else signOut();
+takeLink();
