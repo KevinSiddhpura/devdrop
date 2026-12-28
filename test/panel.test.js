@@ -119,6 +119,30 @@ test("the certificate is written strictly, and one that the app can't read is re
     assert.equal(ownCertificate(home).fingerprint, next.fingerprint);
 });
 
+test("the console says in words what happened, and leaves the rest to the log file", { timeout: 60_000 }, async () => {
+    const server = await start(() => ({ DOMAIN: "https://files.example.com", AUTH_TOKEN: "b".repeat(64), RANDOM_NAMES: "false" }));
+    await server.waitFor(/DevDrop is running/);
+    const call = (method, target, { token = "b".repeat(64), ...options } = {}) =>
+        fetch(`http://127.0.0.1:${server.port}${target}`, { method, ...options, headers: { Authorization: `Bearer ${token}`, ...options.headers } });
+
+    await call("GET", "/api/items?path=");
+    await call("GET", "/api/items?path=", { token: "wrong" });
+    await call("PUT", `/api/content?path=${encodeURIComponent("a\u001b[31mb.txt")}&conflict=fail`, { body: "hello" });
+    await call("POST", "/upload", { body: "hello", headers: { "x-filename": Buffer.from("résumé.txt").toString("latin1") } });
+    await call("POST", "/api/folders", { body: '{"path":"Holiday"}', headers: { "Content-Type": "application/json" } });
+    await call("DELETE", "/api/items?path=Holiday");
+
+    await server.waitFor(/✓ Moved Holiday to the trash/);
+    const shown = await server.waitFor(/! Refused a wrong[^]*trash/);
+    assert.match(shown[0], /^! Refused a wrong or expired sign-in from 127\.0\.0\.1\n/);
+    assert.match(shown[0], /✓ Saved résumé\.txt \(5 Bytes\)\n/);
+    assert.match(shown[0], /✓ Made the folder Holiday\n/);
+    assert.ok(!shown[0].includes("\u001b[31mb"));
+    assert.ok(!shown[0].includes("GET"));
+    server.type("stop");
+    await server.ended;
+});
+
 test("on a panel behind a web server, DevDrop leaves HTTPS to that", { timeout: 60_000 }, async () => {
     const server = await start(() => ({ DOMAIN: "https://files.example.com" }));
     await server.waitFor(/https:\/\/files\.example\.com\/#connect=ddc_[\w-]+\s/);
