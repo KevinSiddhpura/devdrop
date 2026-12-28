@@ -35,6 +35,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: shellcheck install.sh
+      # GitHub's machines come with web servers, and install.sh wants the ports for itself
+      - run: |
+          sudo ss -ltnp '( sport = :80 or sport = :443 )'
+          sudo systemctl stop nginx apache2 || true
       - run: sudo DEVDROP_SOURCE="$PWD" bash install.sh 127.0.0.1
       - run: sudo NODE_EXTRA_CA_CERTS=/var/lib/devdrop-web/caddy/pki/authorities/local/root.crt "$(command -v node)" test/install/use.js first
       - run: sudo DEVDROP_SOURCE="$PWD" bash install.sh

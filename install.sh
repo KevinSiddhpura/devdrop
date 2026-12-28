@@ -38,8 +38,10 @@ check() {
         command -v "$tool" > /dev/null || fail "\"$tool\" is missing on this server." "On Ubuntu and Debian: apt-get update && apt-get install -y curl tar xz-utils iproute2 coreutils"
     done
     # Something else, such as Nginx, may be using the web already. That isn't touched.
-    if ! systemctl is-active --quiet devdrop-web && [[ -n $(ss -Hltn '( sport = :80 or sport = :443 )') ]]; then
-        fail "Another program on this server already uses port 80 or 443, probably Nginx or Apache." "Nothing was changed. Set DevDrop up behind it instead: https://github.com/KevinSiddhpura/devdrop#next-to-an-existing-web-server"
+    local taken
+    taken=$(ss -Hltnp '( sport = :80 or sport = :443 )')
+    if [[ -n $taken ]] && ! systemctl is-active --quiet devdrop-web; then
+        fail "Another program on this server already uses port 80 or 443: $(grep -o '(("[^"]*' <<< "$taken" | cut -c4- | sort -u | paste -sd ' ' || true)" "Nothing was changed. Set DevDrop up behind it instead: https://github.com/KevinSiddhpura/devdrop#next-to-an-existing-web-server"
     fi
 }
 
