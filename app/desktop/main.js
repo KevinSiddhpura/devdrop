@@ -9,8 +9,9 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { supervise } from '../src/update/supervise.js';
+import { makeCaptures } from './capture.js';
 
-const SHELL = 1;
+const SHELL = 2;
 /** The folder somebody unzipped, or this project while it's being worked on. */
 const HOME = app.isPackaged ? path.dirname(process.execPath) : process.env.DEVDROP_HOME ?? path.join(import.meta.dirname, '..');
 const ROOT = app.isPackaged ? path.join(HOME, 'app') : path.join(import.meta.dirname, '..');
@@ -32,6 +33,7 @@ let asking = false;
 let again = false; // Somebody opened DevDrop while it was closing.
 let wake = []; // Waiting for an update to be over, one way or the other.
 let lines = null;
+let captures = null;
 
 // ---------- small things to remember ----------
 const NOTES = path.join(DATA, 'window.json');
@@ -73,6 +75,8 @@ function start(port) {
   child.on('message', (m) => {
     if (typeof m?.show === 'string') shell.showItemInFolder(m.show);
     if (typeof m?.choose === 'string') pick(m.choose, child);
+    if (m?.capturing) { const refused = captures.apply(m.capturing); if (child.connected) child.send({ refused }, () => {}); }
+    if (['area', 'window', 'screen', 'paste'].includes(m?.capture)) captures.take(m.capture, { away: true }); // From a button in the window.
   });
   child.send({ session: SESSION }, () => {}); // Not in its environment, where other programs could look. If it closed already, that's noticed anyway.
   return child;
@@ -168,6 +172,28 @@ function makeWindow() {
 }
 function remember() { if (win.isVisible() && !win.isMinimized()) note({ bounds: win.getNormalBounds(), maximized: win.isMaximized() }); }
 
+// ---------- pictures of the screen ----------
+/** Sends a picture or a text to the server, which keeps or uploads it. */
+async function hand(name, bytes) {
+  if (!up) throw new Error('DevDrop is still starting. Try again in a moment.');
+  const res = await fetch(`${url}/api/captures/${name}`, { method: 'PUT', body: bytes, headers: { 'x-devdrop': '1', Authorization: `Bearer ${SESSION}` } });
+  const answer = await res.json();
+  if (!res.ok) throw new Error([answer.title, answer.fix].filter(Boolean).join('. '));
+  return answer;
+}
+const say = (title, content) => { if (process.platform === 'win32') tray?.displayBalloon({ title, content: content || ' ', icon: ICON, iconType: 'custom' }); };
+/** Puts the window away while `run` works, so it isn't in the picture. */
+async function hidden(run) {
+  const seen = win.isVisible() && !win.isMinimized();
+  if (seen) win.hide();
+  try { return await run(); } finally { if (seen && !leaving) win.show(); }
+}
+function edit(key) {
+  open();
+  loaded = true;
+  win.loadURL(`${url}/#/capture/${key}`).catch(() => {}); // The page is there already, so only its address changes.
+}
+
 // ---------- closing ----------
 function hide() {
   remember();
@@ -219,7 +245,7 @@ function menus() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomIn', accelerator: 'CommandOrControl+=' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] }]));
   tray = new Tray(ICON);
   tray.setToolTip('DevDrop');
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open DevDrop', click: open }, { label: 'Show log', click: () => shell.openPath(LOG) }, { type: 'separator' }, { label: 'Quit', click: askQuit }]));
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open DevDrop', click: open }, { type: 'separator' }, { label: 'Capture an area', click: () => captures.take('area') }, { label: 'Capture a window', click: () => captures.take('window') }, { label: 'Capture the screen', click: () => captures.take('screen') }, { label: 'Upload what\'s copied', click: () => captures.take('paste') }, { type: 'separator' }, { label: 'Show log', click: () => shell.openPath(LOG) }, { type: 'separator' }, { label: 'Quit', click: askQuit }]));
   tray.on('click', open);
   tray.on('balloon-click', open);
 }
@@ -239,6 +265,7 @@ async function main() {
     const port = await choosePort();
     url = `http://127.0.0.1:${port}`;
     await session.defaultSession.cookies.set({ url, name: 'devdrop-session', value: SESSION, httpOnly: true, sameSite: 'strict' });
+    captures = makeCaptures({ ask: hand, edit, say, hidden, log: write });
     menus();
     makeWindow();
     open();
@@ -248,6 +275,7 @@ async function main() {
     return app.exit(1);
   }
   leaving = true;
+  captures.stop();
   tray?.destroy();
   if (again) app.relaunch({ args: process.argv.slice(1) });
   return app.exit(0);

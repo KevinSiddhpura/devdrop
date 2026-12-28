@@ -20,7 +20,7 @@ export const useApp = () => useSyncExternalStore((f) => { listeners.add(f); retu
 export const opens = () => 'opens in your browser';
 
 // ---------- moving around ----------
-const ROUTES = ['connections', 'files', 'trash', 'open', 'help', 'settings'];
+const ROUTES = ['connections', 'files', 'trash', 'open', 'captures', 'capture', 'help', 'settings'];
 /** Where a folder, a file or a trash is: `files`, `open` or `trash`, the connection, and the path in it. */
 export const at = (route, id, path = '') => `#/${[route, id, ...path.split('/').filter(Boolean)].map(encodeURIComponent).join('/')}`;
 let here = ''; // The address of what's open now.

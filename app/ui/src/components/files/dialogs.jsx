@@ -34,36 +34,70 @@ export function NameDialog({ id, folder, kind, sort, item, onMade, onClose }) {
   );
 }
 
+/** The folders of one connection to walk through, and a choice of connections when there's more than one. */
+function Walk({ id, at, again = 0, connections, closed = () => false, onGo, onConnection, onError }) {
+  const [folders, setFolders] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let mine = true;
+    setFolders(null); setFailed(false); onError(null);
+    api('files/list', { id, path: at }).then((r) => mine && setFolders(r.items.filter((i) => i.type === 'folder').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))), (e) => { if (mine) { setFailed(true); onError(e); } });
+    return () => { mine = false; };
+  }, [id, at, again]);
+  const row = 'flex min-h-11 w-full items-center gap-3 px-4 text-left hover:bg-raised disabled:opacity-50';
+  return (
+    <>
+      {connections?.length > 1 && <div role="group" aria-label="Connection" className="flex max-h-32 flex-wrap gap-2 overflow-y-auto">{connections.map((c) => { const Kind = iconOf(c); return <Button key={c.id} type="button" size="sm" variant={c.id === id ? 'default' : 'outline'} aria-pressed={c.id === id} onClick={() => onConnection(c.id)}><Kind aria-hidden="true" />{c.name}</Button>; })}</div>}
+      <ul className="max-h-[45vh] min-h-32 overflow-y-auto border">
+        {at && <li><button type="button" className={row} onClick={() => onGo(parent(at))}><ChevronRight className="size-4 -rotate-90 text-muted-foreground" aria-hidden="true" />One folder up</button></li>}
+        {folders?.map((f) => <li key={f.path} className="border-t first:border-t-0"><button type="button" disabled={closed(f.path)} className={row} onClick={() => onGo(f.path)}><Folder className="size-4 shrink-0 text-to" aria-hidden="true" /><span className="min-w-0 flex-1 break-words">{f.name}</span><ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" /></button></li>)}
+        {folders?.length === 0 && <li className="border-t px-4 py-3 text-muted-foreground first:border-t-0">No folders in here</li>}
+        {!folders && !failed && <li className="p-4"><Dots /></li>}
+      </ul>
+    </>
+  );
+}
+/** Chooses a connection and a folder in it. `folder` is offered in a connection that doesn't have it yet too, and is made when it's used. */
+export function PlaceDialog({ title, yes, id: first, folder = '', onChoose, onClose }) {
+  const { saved } = useApp();
+  const [id, setId] = useState(first ?? (saved.find((c) => c.kind === 'server' && c.status === 'ok') ?? saved[0])?.id);
+  const [at, setAt] = useState(first ? folder : '');
+  const [own, setOwn] = useState(!first && Boolean(folder)); // Whether it's the folder that DevDrop makes itself.
+  const [error, setError] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [again, setAgain] = useState(0);
+  if (!id) return <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent><DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>Connect a place with files first. Your capture is kept until then.</DialogDescription></DialogHeader></DialogContent></Dialog>;
+  const missing = error?.code === 'not_found'; // It's made when something is sent there.
+  const to = own ? folder : at;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{own ? `A folder named ${folder}, which DevDrop makes for you` : at ? at.split('/').join(' / ') : 'The top folder'}</DialogDescription></DialogHeader>
+        <Walk id={id} at={at} again={again} connections={saved} onError={setError} onGo={(path) => { setOwn(false); setAt(path); }} onConnection={(next) => { setId(next); setAt(''); setOwn(Boolean(folder)); }} />
+        {missing ? <p className="text-muted-foreground">This folder isn't there yet. DevDrop makes it for you.</p> : <ErrorNote error={error} />}
+        <Row className="justify-between"><Button type="button" variant="ghost" onClick={() => setAdding(true)}><FolderPlus aria-hidden="true" />New folder</Button><Row><Button type="button" variant="outline" onClick={onClose}>Go back</Button><Button disabled={Boolean(error) && !missing} onClick={() => { onClose(); Promise.resolve(onChoose(id, to)).catch(showError); }}>{yes}</Button></Row></Row>
+        {adding && <NameDialog id={id} folder={at} kind="folder" onClose={() => setAdding(false)} onMade={(f) => { setAgain((n) => n + 1); setOwn(false); setAt(join(at, f.name)); }} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** Walks through the folders to choose one. It does what dragging does, for everybody who doesn't drag. With `copy`, the things stay where
  *  they are, and can go to another connection. */
 export function MoveDialog({ id: from, items, copy, onClose, onMoved }) {
   const { saved } = useApp();
   const [id, setId] = useState(from);
   const [at, setAt] = useState(parent(items[0].path));
-  const [folders, setFolders] = useState(null);
   const [error, setError] = useState(null);
   const [adding, setAdding] = useState(false);
   const [again, setAgain] = useState(0);
-  useEffect(() => {
-    let mine = true;
-    setFolders(null); setError(null);
-    api('files/list', { id, path: at }).then((r) => mine && setFolders(r.items.filter((i) => i.type === 'folder').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))), (e) => mine && setError(e));
-    return () => { mine = false; };
-  }, [id, at, again]);
   const inside = (path) => id === from && items.some((i) => i.type === 'folder' && (path === i.path || path.startsWith(`${i.path}/`)));
   const already = !copy && items.every((i) => parent(i.path) === at);
-  const row = 'flex min-h-11 w-full items-center gap-3 px-4 text-left hover:bg-raised disabled:opacity-50';
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader><DialogTitle className="break-words">{copy ? 'Copy' : 'Move'} {items.length === 1 ? items[0].name : `${items.length} things`}</DialogTitle><DialogDescription>To {at ? at.split('/').join(' / ') : 'the top folder'}</DialogDescription></DialogHeader>
-        {copy && saved.length > 1 && <div role="group" aria-label="Connection" className="flex max-h-32 flex-wrap gap-2 overflow-y-auto">{saved.map((c) => { const Kind = iconOf(c); return <Button key={c.id} type="button" size="sm" variant={c.id === id ? 'default' : 'outline'} aria-pressed={c.id === id} onClick={() => { setId(c.id); setAt(c.id === from ? parent(items[0].path) : ''); }}><Kind aria-hidden="true" />{c.name}</Button>; })}</div>}
-        <ul className="max-h-[45vh] min-h-32 overflow-y-auto border">
-          {at && <li><button type="button" className={row} onClick={() => setAt(parent(at))}><ChevronRight className="size-4 -rotate-90 text-muted-foreground" aria-hidden="true" />One folder up</button></li>}
-          {folders?.map((f) => <li key={f.path} className="border-t first:border-t-0"><button type="button" disabled={inside(f.path)} className={row} onClick={() => setAt(f.path)}><Folder className="size-4 shrink-0 text-to" aria-hidden="true" /><span className="min-w-0 flex-1 break-words">{f.name}</span><ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" /></button></li>)}
-          {folders?.length === 0 && <li className="border-t px-4 py-3 text-muted-foreground first:border-t-0">No folders in here</li>}
-          {!folders && !error && <li className="p-4"><Dots /></li>}
-        </ul>
+        <Walk id={id} at={at} again={again} connections={copy ? saved : undefined} closed={inside} onGo={setAt} onError={setError} onConnection={(next) => { setId(next); setAt(next === from ? parent(items[0].path) : ''); }} />
         <ErrorNote error={error} />
         <Row className="justify-between"><Button type="button" variant="ghost" onClick={() => setAdding(true)}><FolderPlus aria-hidden="true" />New folder</Button><Row><Button type="button" variant="outline" onClick={onClose}>Go back</Button><Button disabled={already || inside(at) || Boolean(error)} onClick={() => { onClose(); onMoved?.(); Promise.resolve(copy ? copyTo(from, items, id, at) : moveTo(id, items, at)).catch(showError); }}>{copy ? 'Copy' : 'Move'} here</Button></Row></Row>
         {adding && <NameDialog id={id} folder={at} kind="folder" onClose={() => setAdding(false)} onMade={(f) => { setAgain((n) => n + 1); setAt(join(at, f.name)); }} />}

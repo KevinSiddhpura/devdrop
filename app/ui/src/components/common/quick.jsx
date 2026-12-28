@@ -1,6 +1,6 @@
 // Finds anything from anywhere: files in every connection, what was starred or opened lately, connections and pages. Ctrl+K opens it.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CircleHelp, Search, Server, Settings, Star } from 'lucide-react';
+import { Camera, CircleHelp, Search, Server, Settings, Star } from 'lucide-react';
 import { cn } from 'cn';
 import { api, at, get, set, useApp, visit } from '@/lib/store';
 import { parent } from '@/lib/files';
@@ -10,7 +10,7 @@ import { Dots } from '@/components/common/pixels';
 import { iconFor } from '@/components/files/items';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
-const PAGES = [['connections', 'Connections', Server], ['settings', 'Settings', Settings], ['help', 'Help', CircleHelp]];
+const PAGES = [['connections', 'Connections', Server], ['captures', 'Captures', Camera], ['settings', 'Settings', Settings], ['help', 'Help', CircleHelp]];
 const EACH = 12; // How many files of one connection are shown.
 
 export function QuickSearch() {

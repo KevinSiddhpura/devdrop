@@ -1,0 +1,123 @@
+// Pictures of the screen: the keys that take one, where they go, the ones that aren't sent yet, and the links of those that are.
+// Taking the picture itself is the window's work, because only it can see the screen.
+import { randomBytes, randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { replaceFile } from './shared/list-file.js';
+import { Problem } from './shared/problem.js';
+
+export const WAYS = ['area', 'window', 'screen', 'paste'];
+const USUAL = { on: false, keys: { area: 'Control+PrintScreen', window: 'Control+Alt+PrintScreen', screen: 'Control+Shift+PrintScreen', paste: 'Control+Alt+V' }, after: 'edit', id: null, folder: 'Screenshots' };
+const [DRAFTS, SENT] = [10, 100];
+/** The largest picture or text that's taken. A picture of several large screens is far below it. */
+export const LARGEST = 100 * 1024 * 1024;
+const KEY = /^[0-9a-f]{32}$/;
+/** At least one of these has to be held, or a letter couldn't be typed any more in any program. */
+const HELD = ['Control', 'Alt', 'Shift', 'Super'];
+const ALONE = /^(PrintScreen|F([1-9]|1\d|2[0-4]))$/;
+const PRESSED = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|PrintScreen|Insert|Home|End|PageUp|PageDown)$/;
+/** Whether something is a shortcut, such as Control+PrintScreen. An empty one is off. */
+export function isShortcut(text) {
+  if (text === '') return true;
+  if (typeof text !== 'string') return false;
+  const held = text.split('+');
+  const key = held.pop();
+  if (!PRESSED.test(key) || held.some((h) => !HELD.includes(h)) || new Set(held).size !== held.length) return false;
+  return ALONE.test(key) || held.some((h) => h !== 'Shift');
+}
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const isPicture = (bytes) => bytes.subarray(0, 8).equals(PNG);
+
+export class Captures {
+  #state;
+  #taken = []; // The ways whose shortcut belongs to another program.
+  /** `window` is what only the window's process can do. Without it, nothing can be taken. */
+  constructor({ links, transfers, dataDir, window = {}, log = () => {} }) {
+    Object.assign(this, { links, transfers, window, log, file: path.join(dataDir, 'captures.json'), drafts: path.join(dataDir, 'captures') });
+    let kept = {};
+    try { kept = JSON.parse(fs.readFileSync(this.file, 'utf8')) ?? {}; } catch { /* The first time. */ }
+    this.#state = { ...USUAL, ...kept, keys: { ...USUAL.keys, ...kept.keys }, sent: Array.isArray(kept.sent) ? kept.sent : [] };
+  }
+
+  #save(patch) { this.#state = { ...this.#state, ...patch }; replaceFile(this.file, JSON.stringify(this.#state)); }
+  /** What the window has to know. Called at the start, and whenever it changes. */
+  tell() { const { on, keys, after } = this.#state; this.window.capturing?.({ keys: on ? keys : {}, after: this.#ready() ? after : 'edit' }); }
+  /** The window says which shortcuts it couldn't get. */
+  refused(ways) { this.#taken = WAYS.filter((w) => Array.isArray(ways) && ways.includes(w)); }
+  #ready() { return this.links.list().some((c) => c.id === this.#state.id); }
+
+  view() {
+    const { sent, ...settings } = this.#state;
+    return { ...settings, id: this.#ready() ? settings.id : null, can: Boolean(this.window.capture), taken: this.#taken, sent, drafts: this.#waiting() };
+  }
+  change({ on, keys, after, id, folder }) {
+    const patch = {};
+    if (on !== undefined) patch.on = on === true;
+    if (after !== undefined) { if (!['edit', 'send'].includes(after)) throw new Problem('That can\'t be chosen'); patch.after = after; }
+    if (id !== undefined) { if (!this.links.list().some((c) => c.id === id)) throw new Problem('This connection isn\'t there any more'); patch.id = id; }
+    if (folder !== undefined) { if (typeof folder !== 'string' || folder.length > 1000) throw new Problem('That folder can\'t be used'); patch.folder = folder; }
+    if (keys !== undefined) {
+      const all = { ...this.#state.keys };
+      for (const way of WAYS) if (keys?.[way] !== undefined) all[way] = keys[way];
+      if (!Object.values(all).every(isShortcut)) throw new Problem('That shortcut can\'t be used', '', 'Hold Ctrl or Alt and press a letter, a number, a function key or Print Screen.');
+      const used = Object.values(all).filter(Boolean);
+      if (new Set(used).size !== used.length) throw new Problem('Something else here has that shortcut already', '', 'Choose another one.');
+      patch.keys = all;
+    }
+    this.#save(patch);
+    this.tell();
+  }
+  /** Starts taking one, for the buttons on the page. */
+  take(way) {
+    if (!WAYS.includes(way) || !this.window.capture) throw new Problem('That only works in the DevDrop app');
+    this.window.capture(way);
+  }
+
+  // ---------- not sent yet ----------
+  #place(key) { if (!KEY.test(key ?? '')) throw new Problem('That picture isn\'t there any more'); return path.join(this.drafts, `${key}.png`); }
+  #waiting() {
+    let names = [];
+    try { names = fs.readdirSync(this.drafts).filter((n) => KEY.test(n.slice(0, -4)) && n.endsWith('.png')); } catch { /* None yet. */ }
+    return names.map((n) => ({ key: n.slice(0, -4), when: fs.statSync(path.join(this.drafts, n)).mtimeMs })).sort((a, b) => b.when - a.when);
+  }
+  /** Keeps a picture until somebody has looked at it. Only the newest ones stay. */
+  keep(bytes) {
+    if (!isPicture(bytes)) throw new Problem('That isn\'t a picture');
+    fs.mkdirSync(this.drafts, { recursive: true });
+    const key = randomBytes(16).toString('hex');
+    fs.writeFileSync(this.#place(key), bytes, { mode: 0o600 });
+    for (const old of this.#waiting().slice(DRAFTS)) this.discard(old.key);
+    return { key };
+  }
+  open(key) { try { return fs.readFileSync(this.#place(key)); } catch (err) { if (err instanceof Problem || err.code === 'ENOENT') throw new Problem('That picture isn\'t there any more', '', 'Take it again.'); throw err; } }
+  discard(key) { fs.rmSync(this.#place(key), { force: true }); }
+
+  // ---------- sending ----------
+  /** Uploads a picture or a text, and gives its link. The name can't be guessed, because on your own server the link is all somebody needs. */
+  async send(bytes, { key, kind = 'picture' } = {}) {
+    if (!bytes.length) throw new Problem('There is nothing to send');
+    if (kind === 'picture' && !isPicture(bytes)) throw new Problem('That isn\'t a picture');
+    if (!['picture', 'text'].includes(kind)) throw new Problem('That can\'t be sent');
+    if (!this.#ready()) throw new Problem('Choose where captures go first', '', 'Open Captures in DevDrop and choose a connection.');
+    const { id, folder } = this.#state;
+    const now = new Date();
+    const two = (n) => String(n).padStart(2, '0');
+    const name = `${kind === 'text' ? 'Text' : 'Screenshot'} ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}-${two(now.getMinutes())}-${two(now.getSeconds())} ${randomBytes(8).toString('hex')}.${kind === 'text' ? 'txt' : 'png'}`;
+    if (folder) await this.#folder(id, folder);
+    const body = Object.assign(Readable.from([bytes]), { headers: { 'content-length': String(bytes.length) } });
+    const made = await this.transfers.upload(body, { key: randomUUID(), id, path: folder ? `${folder}/${name}` : name, conflict: 'keep', quiet: true });
+    const url = made.url ?? made.web ?? null;
+    const one = { id, path: made.path, name: made.name ?? name, type: 'file', bytes: bytes.length, modified: now.toISOString(), url, open: Boolean(made.url) };
+    this.#save({ sent: [one, ...this.#state.sent].slice(0, SENT) });
+    if (key) this.discard(key);
+    return one;
+  }
+  /** Makes the folder with everything above it, if it isn't there. */
+  async #folder(id, folder) {
+    const parts = folder.split('/');
+    for (let n = 1; n <= parts.length; n++) await this.links.use(id, (kind, to) => kind.createFolder(to, parts.slice(0, n).join('/'))).catch((err) => { if (err.code !== 'exists') throw err; });
+  }
+  /** Takes one off the list, or all of them. The files stay where they are. */
+  forget(one) { this.#save({ sent: one ? this.#state.sent.filter((s) => !(s.id === one.id && s.path === one.path)) : [] }); }
+}

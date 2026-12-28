@@ -519,6 +519,88 @@ inBrowser('folders unfold, files are starred, filtered and found from anywhere',
   await page.waitForURL((u) => u.hash.includes(office) && u.hash.includes('roadmap.md'));
 });
 
+inBrowser('a capture is marked, cropped, sent, and its link copied', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { origin } = new URL(await open().then(() => page.url()));
+  // A picture of a screen: white, with red where nobody should look, from 100, 100 to 300, 200.
+  const made = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(800, 500);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 800, 500);
+    for (let x = 100; x < 300; x += 4) { ctx.fillStyle = '#f00'; ctx.fillRect(x, 100, 2, 100); }
+    ctx.fillStyle = '#000'; ctx.font = '28px sans-serif'; ctx.fillText('Quarterly report', 340, 90);
+    const res = await fetch('/api/captures/keep', { method: 'PUT', headers: { 'x-devdrop': '1' }, body: await canvas.convertToBlob({ type: 'image/png' }) });
+    return res.json();
+  });
+  await open('#/captures');
+  await page.getByRole('switch', { name: 'Keyboard shortcuts' }).click();
+  await button(page, 'Shortcut for An area: Ctrl+Print Screen').click();
+  await page.getByRole('dialog').getByRole('textbox').press('Control+Shift+7');
+  await button(page.getByRole('dialog'), 'Save').click();
+  await button(page, 'Shortcut for An area: Ctrl+Shift+7').waitFor();
+  await picture('captures-start');
+  await button(page.getByRole('region', { name: 'Not sent yet' }), 'Edit').click();
+  await page.waitForURL(`${origin}/#/capture/${made.key}`);
+  const canvas = page.getByRole('img', { name: 'Your capture' });
+  const box = await canvas.boundingBox();
+  const drag = async (x1, y1, x2, y2) => {
+    const scale = box.width / 800;
+    await page.mouse.move(box.x + x1 * scale, box.y + y1 * scale);
+    await page.mouse.down();
+    await page.mouse.move(box.x + x2 * scale, box.y + y2 * scale, { steps: 4 });
+    await page.mouse.up();
+  };
+  await button(page, 'Hide private details').click();
+  await drag(90, 90, 310, 210);
+  await button(page, 'Highlight').click();
+  await button(page, 'Yellow').click();
+  await drag(335, 60, 565, 100);
+  await button(page, 'Red').click();
+  await button(page, 'Box').click();
+  await drag(330, 55, 570, 105);
+  await button(page, 'Arrow').click();
+  await drag(600, 300, 460, 120);
+  await button(page, 'Text').click();
+  await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.62);
+  await page.keyboard.type('Look here');
+  await page.keyboard.press('Enter');
+  await picture('captures-editor');
+  // What's taken back is gone from the picture, and comes again.
+  await page.keyboard.press('Control+z');
+  await button(page, 'Redo').click();
+  await button(page, 'Crop').click();
+  await drag(0, 0, 720, 400);
+  await button(page, 'Copy picture').click();
+  await page.getByText('The picture is copied').first().waitFor();
+  assert.deepEqual(await page.evaluate(async () => (await navigator.clipboard.read())[0].types), ['image/png']);
+  await button(page, 'Send and copy link').click();
+  const where = page.getByRole('dialog', { name: 'Where do captures go?' });
+  await where.getByText('A folder named Screenshots').waitFor();
+  await picture('captures-where');
+  await button(where, 'Send there').click();
+  await page.getByText('The link is copied').first().waitFor();
+  await page.waitForURL(`${origin}/#/captures`);
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  assert.equal(new URL(link).port, String(s.port));
+  // The file that was sent: cropped, and without what was hidden.
+  const seen = await page.evaluate(async (bytes) => {
+    const p = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+    const c = new OffscreenCanvas(p.width, p.height);
+    const ctx = c.getContext('2d');
+    ctx.drawImage(p, 0, 0);
+    const colors = new Set();
+    for (let x = 110; x < 290; x++) colors.add([...ctx.getImageData(x, 150, 1, 1).data].join());
+    return { size: [p.width, p.height], colors: colors.size, corner: [...ctx.getImageData(5, 5, 1, 1).data] };
+  }, [...Buffer.from(await (await fetch(link)).arrayBuffer())]);
+  assert.ok(Math.abs(seen.size[0] - 720) < 4 && Math.abs(seen.size[1] - 400) < 4, seen.size.join());
+  assert.ok(seen.colors <= 8, `${seen.colors} colours are left where the stripes were`);
+  assert.deepEqual(seen.corner, [255, 255, 255, 255]);
+  await page.getByRole('region', { name: 'Sent' }).getByText(/^Screenshot /).waitFor();
+  await soon(() => page.locator('[data-thumb]').count(), 'its small picture');
+  await picture('captures-sent');
+});
+
 inBrowser('the details on the right can be dragged wider', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   await open(`#/files/${s.id}`);
