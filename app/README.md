@@ -14,9 +14,9 @@ Choose **Files** next to a connection to browse it. A click opens something. Onc
 
 ### Captures
 
-**Captures** takes a picture of an area, a window or the whole screen. Before it's sent, you can crop it, draw arrows, boxes and lines, write on it, highlight parts and hide private details. **Send and copy link** uploads it to the connection and folder you chose. Captures can also be sent right away.
+**Captures** takes a picture of an area, a window or the whole screen. Before it's sent, you can crop it, draw arrows, boxes and lines, write on it, highlight parts and hide private details. **Send and copy link** uploads it to the connection and folder you chose. With **Share automatically** turned on, every capture and recording is uploaded by itself and its link is copied. The switch is also in the menu of the icon next to the clock.
 
-**Record the screen** makes a video of an area or the whole screen, for up to an hour and without sound. A bar with the time and a **Stop** button lies next to it, and the shortcut stops it as well. Before it's sent, the first minute can be turned into a GIF. **Copy text or a QR code** reads the text in an area, or what a QR code there says, and copies it. Pictures you open have a button for the same. The reading happens on this computer, for English and other languages in Latin letters.
+Drag over an area, or choose **Whole screen** at the top. **Record the screen** makes a video of an area or the whole screen in the same way, for up to an hour and without sound. A bar with the time and a **Stop** button lies next to it, and the shortcut stops it as well. Before it's sent, the first minute can be turned into a GIF. **Copy text or a QR code** reads the text in an area, or what a QR code there says, and copies it. Pictures you open have a button for the same. The reading happens on this computer, for English and other languages in Latin letters.
 
 **Pin to the screen** keeps a part of the screen on top of all windows. Drag it to move it, turn the mouse wheel to change its size, and double-click or press Esc to close it. Pinned pictures are gone when DevDrop quits. **Pick a colour** shows the dots around the pointer in large and copies the colour you click, such as `#2E6FE9`.
 

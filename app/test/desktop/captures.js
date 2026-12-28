@@ -1,14 +1,14 @@
 // The real window around the page, taking pictures of a real screen. Run "npm run ui:build" and "npm run desktop:install" first,
 // then "npm run test:desktop". On Linux, it needs a screen, such as the one of xvfb-run.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { _electron } from 'playwright-core';
-import { freePort, waitFor } from '../helpers/harness.js';
+import { FULL, freePort, realBackend, skipReal, waitFor } from '../helpers/harness.js';
 
 const root = path.join(import.meta.dirname, '../..');
 const electron = createRequire(path.join(root, 'desktop/package.json'))('electron');
@@ -22,6 +22,7 @@ before(async () => {
     env: { ...process.env, DEVDROP_HOME: home, PORT: String(await freePort()) },
   });
   page = await app.firstWindow();
+  page.setDefaultTimeout(15_000);
   await page.waitForURL(/127\.0\.0\.1/);
   // A window of a known size and colour to look at.
   await app.evaluate(async ({ BrowserWindow }) => {
@@ -58,6 +59,36 @@ test('the whole screen is captured in its real size', { timeout: 60_000 }, async
   const real = await display();
   assert.deepEqual([width, height], [real.width, real.height]);
   assert.ok(green > 0.02, 'the green window is in it');
+});
+
+test('the whole screen can be chosen where an area is, and sharing by itself uploads it and copies its link', { timeout: 60_000, skip: skipReal }, async (t) => {
+  if (process.platform === 'linux' && spawnSync('secret-tool').error) return t.skip('There is no keyring here to keep the sign-in');
+  const s = await realBackend();
+  const call = (name, body) => page.evaluate(([n, b]) => fetch(`/api/${n}`, { method: 'POST', body: JSON.stringify(b), headers: { 'x-devdrop': '1' } }).then((r) => r.json()), [name, body]);
+  const { id } = await call('connections/add', { address: s.address, secret: FULL, name: 'Mine' });
+  assert.ok(id, fs.readFileSync(path.join(home, 'data/devdrop.log'), 'utf8'));
+  await call('captures/change', { id, folder: 'Screens' });
+  await page.reload();
+  await page.evaluate(() => { window.location.hash = '#/captures'; });
+  await page.getByText('Mine, in Screens').waitFor();
+  const toggle = page.getByRole('switch', { name: 'Share automatically' });
+  await toggle.click();
+  await page.getByText('On. Every capture and recording is uploaded').waitFor();
+  if (process.env.SCREENS) await page.screenshot({ path: path.join(process.env.SCREENS, 'desktop-share.png') });
+  await app.evaluate(({ clipboard }) => clipboard.writeText('before'));
+  const coming = app.waitForEvent('window');
+  await begin('An area');
+  const over = await coming;
+  await over.locator('#area').waitFor();
+  if (process.env.SCREENS) await over.screenshot({ path: path.join(process.env.SCREENS, 'desktop-area.png') });
+  await over.getByRole('button', { name: 'Whole screen' }).click().catch(() => {}); // It closes at that moment.
+  let link;
+  await waitFor(async () => /^http/.test(link = await app.evaluate(({ clipboard }) => clipboard.readText())), 'the copied link');
+  const res = await fetch(link);
+  assert.deepEqual([res.status, res.headers.get('content-type')], [200, 'image/png']);
+  await toggle.click();
+  await page.getByText('Off. You can edit a capture first').waitFor();
+  return undefined;
 });
 
 test('an area is chosen by dragging, and Esc cancels', { timeout: 60_000 }, async () => {

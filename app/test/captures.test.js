@@ -33,6 +33,7 @@ test('captures are kept until they are sent, and get a link that can\'t be guess
 
   await s.call('captures/change', { id, folder: 'Pictures/Screen', after: 'send', on: true });
   assert.deepEqual([told.at(-1).after, told.at(-1).keys.area], ['send', 'Control+PrintScreen']);
+  assert.equal(told.at(-1).ready, true);
   const { body: one } = await put(s, `send?${new URLSearchParams({ key, kind: 'picture' })}`, PNG);
   assert.match(one.name, /^Screenshot \d{4}-\d\d-\d\d \d\d-\d\d-\d\d [0-9a-f]{16}\.png$/);
   assert.ok(fs.readFileSync(path.join(real.files, one.path)).equals(PNG));

@@ -6,11 +6,11 @@ window.addEventListener('contextmenu', (e) => { e.preventDefault(); cancel(); })
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') cancel(); });
 
 const HINTS = {
-  area: 'Drag over what you want to capture. Enter takes the whole screen, Esc cancels.',
+  area: 'Drag over the part you want to capture. Esc cancels.',
   text: 'Drag over the text or the QR code. Esc cancels.',
   pin: 'Drag over what should stay on the screen. Esc cancels.',
   color: 'Click the colour you want. The arrow keys move by one dot, Enter takes it, Esc cancels.',
-  record: 'Drag over what you want to record. Enter records the whole screen, Esc cancels.',
+  record: 'Drag over the part you want to record. Esc cancels.',
 };
 function chooseArea({ way, picture }) {
   const [area, cut, size] = [$('area'), $('cut'), $('size')];
@@ -19,7 +19,7 @@ function chooseArea({ way, picture }) {
     const [x, y] = [Math.min(Math.max(e.clientX, 0), innerWidth), Math.min(Math.max(e.clientY, 0), innerHeight)];
     return { x: Math.min(start.x, x), y: Math.min(start.y, y), width: Math.abs(x - start.x), height: Math.abs(y - start.y) };
   };
-  area.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; start = { x: e.clientX, y: e.clientY }; area.setPointerCapture(e.pointerId); });
+  area.addEventListener('pointerdown', (e) => { if (e.button !== 0 || e.target === $('all')) return; start = { x: e.clientX, y: e.clientY }; area.setPointerCapture(e.pointerId); });
   area.addEventListener('pointermove', (e) => {
     if (!start) return;
     const b = box(e);
@@ -37,9 +37,12 @@ function chooseArea({ way, picture }) {
     if (b.width < 4 || b.height < 4) { area.classList.remove('on'); cut.hidden = size.hidden = true; return; }
     main.choose(b);
   });
-  window.addEventListener('keydown', (e) => { if (e.key === 'Enter') main.choose({ x: 0, y: 0, width: innerWidth, height: innerHeight }); });
+  const whole = () => main.choose({ x: 0, y: 0, width: innerWidth, height: innerHeight });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); whole(); } });
+  $('all').addEventListener('click', whole);
+  $('all').hidden = !['area', 'record'].includes(way);
   const screen = $('screen');
-  $('hint').textContent = HINTS[way];
+  $('hint').firstElementChild.textContent = HINTS[way];
   screen.hidden = area.hidden = false;
   screen.src = picture;
   return screen.decode().catch(() => {});
@@ -49,7 +52,7 @@ function chooseArea({ way, picture }) {
 async function chooseColor({ way, picture }) {
   const [AROUND, LARGE] = [9, 8]; // Dots on each side of the middle one, and how large each is shown.
   const [area, screen, lens] = [$('area'), $('screen'), $('lens')];
-  $('hint').textContent = HINTS[way];
+  $('hint').firstElementChild.textContent = HINTS[way];
   area.classList.add('color');
   screen.hidden = area.hidden = false;
   screen.src = picture;

@@ -54,7 +54,7 @@ export class Captures {
 
   #save(patch) { this.#state = { ...this.#state, ...patch }; replaceFile(this.file, JSON.stringify(this.#state)); }
   /** What the window has to know. Called at the start, and whenever it changes. */
-  tell() { const { on, keys, after } = this.#state; this.window.capturing?.({ keys: on ? keys : {}, after: this.#ready() ? after : 'edit' }); }
+  tell() { const { on, keys, after } = this.#state; this.window.capturing?.({ keys: on ? keys : {}, after: this.#ready() ? after : 'edit', ready: this.#ready() }); }
   /** The window says which shortcuts it couldn't get. */
   refused(ways) { this.#taken = WAYS.filter((w) => Array.isArray(ways) && ways.includes(w)); }
   #ready() { return this.links.list().some((c) => c.id === this.#state.id); }
