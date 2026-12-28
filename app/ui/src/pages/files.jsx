@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Download, Ellipsis, File, FileText, Folder, FolderInput, FolderPlus, Image, Pencil, FilePlus, SquarePen, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUpRight, Cloud, Download, Ellipsis, File, FileText, Folder, FolderInput, FolderPlus, Image, Pencil, FilePlus, SquarePen, Trash2, Upload, X } from 'lucide-react';
 import { cn } from 'cn';
 import { api, at, go, showError, useApp, visit } from '@/lib/store';
 import { askRemove, download, fromPicker, moveTo, opensIn, parent, unpackDrop, upload } from '@/lib/files';
 import { day, num, plural, size } from '@/lib/format';
+import { kindOf, webOf } from '@/lib/kinds';
 import { ErrorNote, Panes, Row, Screen, Section, useWide } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
 import { copyItem, MenuItems, offer } from '@/components/common/right-click';
@@ -32,12 +33,14 @@ export function FilesPage() {
   return (
     <Screen><Panes cols="18rem 1fr">
       <div><Places id={place.id} /></div>
-      <div>{chosen ? <Browser key={chosen.id} connection={chosen} path={place.path} /> : !saved.length && <Section title="Files"><p className="text-lg">Connect a server first. Its files are shown here.</p><div><AddButton>Connect a server</AddButton></div></Section>}</div>
+      <div>{chosen ? <Browser key={chosen.id} connection={chosen} path={place.path} /> : !saved.length && <Section title="Files"><p className="text-lg">Connect a place with files first. They're shown here.</p><div><AddButton>Connect your files</AddButton></div></Section>}</div>
     </Panes></Screen>
   );
 }
 
-function Browser({ connection: { id, name }, path }) {
+function Browser({ connection, path }) {
+  const { id, name } = connection;
+  const its = kindOf(connection);
   const { touched } = useApp();
   const wide = useWide(76);
   const [items, setItems] = useState(null);
@@ -76,6 +79,7 @@ function Browser({ connection: { id, name }, path }) {
 
   const open = (item) => {
     if (item.type === 'folder') visit(at('files', id, item.path));
+    else if (item.online) window.open(item.web ?? webOf(connection), '_blank', 'noopener');
     else if (opensIn(item)) visit(at('open', id, item.path));
     else download(id, [item]).catch(showError);
   };
@@ -117,9 +121,11 @@ function Browser({ connection: { id, name }, path }) {
     return [
       one && item.type === 'folder' && { label: 'Open', Icon: Folder, run: () => open(item) },
       one && opensIn(item) && { label: opensIn(item) === 'picture' ? 'Look at it' : 'Open and edit', Icon: opensIn(item) === 'picture' ? Image : SquarePen, run: () => open(item) },
-      { label: one ? 'Download' : `Download ${all.length} things`, Icon: Download, run: () => download(id, all) },
+      one && item.online && { label: `Open in ${its.name}`, Icon: ArrowUpRight, run: () => open(item) },
+      (!one || !item.online || (item.saveAs && item.saveAs !== item.name)) && { label: one ? (item.online ? `Download as ${item.saveAs.split('.').at(-1).toUpperCase()}` : 'Download') : `Download ${all.length} things`, Icon: Download, run: () => download(id, all) },
       one && item.url && copyItem('Copy link', item.url, 'Link copied. Anyone who has it can open the file'),
       one && item.url && { label: 'Open link in browser', Icon: ArrowUpRight, run: () => window.open(item.url) },
+      one && item.web && !item.online && { label: `Show in ${its.name}`, Icon: ArrowUpRight, run: () => window.open(item.web, '_blank', 'noopener') },
       null,
       one && { label: 'Rename', Icon: Pencil, run: () => setNaming({ kind: 'rename', item }) },
       { label: 'Move to…', Icon: FolderInput, run: () => setMoving(all) },
@@ -166,13 +172,13 @@ function Browser({ connection: { id, name }, path }) {
             {head('name', 'Name')}{wide && head('bytes', 'Size', 'text-right')}{wide && head('modified', 'Changed', 'pl-6')}<span />
           </div>
           <ul>{rows.slice(0, shown).map((item) => {
-            const Icon = item.type === 'folder' ? Folder : ICON[opensIn(item)] ?? File;
+            const Icon = item.type === 'folder' ? Folder : item.online ? Cloud : ICON[opensIn(item)] ?? File;
             const isOver = item.type === 'folder' && over === item.path;
             return (
               <li key={item.path} {...source(item)} {...(item.type === 'folder' ? target(item.path) : {})} onContextMenu={offer(() => menu(item))} onKeyDown={(e) => { if (e.target.closest('[data-open]')) { if (e.key === 'Delete') askRemove(id, [item], clear); if (e.key === 'F2') setNaming({ kind: 'rename', item }); } }}
                 className={cn('grid min-h-11 items-center border-b pl-3', cols, isOver ? 'bg-to text-on-badge [&_*]:text-on-badge' : picked.has(item.path) ? 'bg-accent' : 'hover:bg-raised')}>
                 <label className="grid size-11 place-items-center"><input type="checkbox" className={box} aria-label={`Choose ${item.name}`} checked={picked.has(item.path)} onChange={(e) => tick(item, e)} /></label>
-                <button type="button" data-open="" title={item.type === 'file' && !opensIn(item) ? `Download ${item.name}` : item.name} className="flex min-h-11 min-w-0 items-center gap-3 text-left" onClick={() => open(item)}>
+                <button type="button" data-open="" title={item.online ? `Open ${item.name} in ${its.name}` : item.type === 'file' && !opensIn(item) ? `Download ${item.name}` : item.name} className="flex min-h-11 min-w-0 items-center gap-3 text-left" onClick={() => open(item)}>
                   <Icon className={cn('size-4 shrink-0', isOver ? '' : item.type === 'folder' ? 'text-to' : 'text-muted-foreground')} aria-hidden="true" />
                   <span className="min-w-0"><span className="block truncate">{item.name}</span>{(found || !wide) && <span className="block truncate text-sm text-muted-foreground">{found ? parent(item.path) || 'All files' : [size(item.bytes), day(item.modified)].filter(Boolean).join(', ')}</span>}</span>
                 </button>

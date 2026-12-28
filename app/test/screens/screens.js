@@ -10,6 +10,7 @@ import { chromium } from 'playwright-core';
 import { COOKIE } from '../../src/app.js';
 import { Connections } from '../../src/connections/connections.js';
 import { Desktop } from '../../src/desktop.js';
+import { allow, begin, now, put } from '../helpers/clouds.js';
 import { backend, FULL, realBackend, SESSION, skipReal, startService, tempDir, TOKEN, vault } from '../helpers/harness.js';
 
 let browser;
@@ -43,7 +44,7 @@ inBrowser('a server is connected, changed and removed', async (page, { open, pic
   const s = await backend({ files: 1284 });
   await open();
   await picture('empty');
-  await button(page, 'Connect a server').click();
+  await button(page, 'Connect your files').click();
   const form = page.getByRole('dialog', { name: 'New connection' });
   await form.getByLabel('Address').fill(s.address);
   await form.getByLabel('Token').fill('wrong');
@@ -66,7 +67,7 @@ inBrowser('a server is connected, changed and removed', async (page, { open, pic
   await button(page, 'More for Home server').click();
   await page.getByRole('menuitem', { name: 'Remove' }).click();
   await button(page.getByRole('alertdialog'), 'Remove').click();
-  await button(page, 'Connect a server').waitFor();
+  await button(page, 'Connect your files').waitFor();
   assert.deepEqual(links.list(), []);
 });
 
@@ -328,3 +329,103 @@ inBrowser('new Word and Excel files open, and damaged ones are explained', async
     await page.getByText(text).waitFor();
   }
 }, { skip: skipReal });
+
+/** Stands in for the page of Google or Microsoft: it says yes for `user`, or no. */
+const consent = (page, user, more) => page.context().route(/^https:\/\/(accounts\.google|login\.microsoftonline)\.com\//, async (route) => { const { back, host } = await allow(route.request().url(), user(), more?.()); await route.fulfill({ status: 302, headers: { Location: back.replace(new URL(back).host, host) } }); });
+
+inBrowser('Google Drive and OneDrive are signed in to in the browser, and used like a server', async (page, { open, picture, links, dataDir }) => {
+  begin();
+  let [who, more] = ['me@example.com', { error: 'access_denied' }];
+  // Somebody closes the tab when it says so. With it in front, this page would hardly move.
+  page.on('popup', (tab) => tab.waitForSelector('h1').then(() => tab.close()).catch(() => {}));
+  await consent(page, () => who, () => more);
+  await open();
+  await button(page, 'Connect your files').click();
+  const form = page.getByRole('dialog', { name: 'New connection' });
+  await form.getByRole('radio', { name: /Google Drive/ }).waitFor();
+  await picture('clouds-new-connection');
+  await button(form, 'Sign in with Google').click();
+  await form.getByText('Google Drive wasn\'t connected').waitFor();
+  more = undefined;
+  await button(form, 'Sign in with Google').click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByText('me@example.com').first().waitFor();
+  who = 'me@outlook.example';
+  await button(page, 'New connection').click();
+  await form.getByText('OneDrive', { exact: true }).click();
+  await form.getByLabel('Name (optional)').fill('School');
+  await button(form, 'Sign in with Microsoft').click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByText('OneDrive, me@outlook.example').waitFor();
+  await picture('clouds-connections');
+
+  const files = fs.readFileSync(path.join(import.meta.dirname, 'files', 'document.docx'));
+  const folder = put('me@example.com', { name: 'Holiday', folder: true });
+  put('me@example.com', { name: 'Budget 2027', type: 'application/vnd.google-apps.spreadsheet' });
+  put('me@example.com', { name: 'Letter.docx', body: files });
+  put('me@example.com', { name: 'notes.txt', body: 'Tickets are booked' });
+  await page.getByRole('link', { name: 'Files of me@example.com' }).click();
+  await page.getByText('Budget 2027').waitFor();
+  await picture('clouds-files');
+  await page.getByText('Budget 2027').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open in Google Drive' }).waitFor();
+  await page.getByRole('menuitem', { name: 'Download as XLSX' }).click();
+  await page.waitForFunction(() => document.body.innerText.includes('1 file done'));
+  assert.ok(fs.existsSync(path.join(dataDir, 'downloads', 'Budget 2027.xlsx')));
+  // Editing.
+  await page.getByText('notes.txt').click();
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(', and paid');
+  await button(page, 'Save').click();
+  await page.getByText('Saved', { exact: true }).first().waitFor();
+  const [google, onedrive] = links.list();
+  const list = await links.use(google.id, (kind, to) => kind.list(to, ''));
+  assert.equal(list.items.find((i) => i.name === 'notes.txt').bytes, 'Tickets are booked, and paid'.length);
+  // Trash, and moving into a folder.
+  await open(`#/files/${google.id}`);
+  await page.getByText('notes.txt').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await page.getByText('You can get it back from the trash of Google Drive.').waitFor();
+  await button(page.getByRole('alertdialog'), 'Delete').click();
+  await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
+  await page.getByText('notes.txt').waitFor({ state: 'hidden' });
+  await page.getByRole('link', { name: 'Trash' }).click();
+  await button(page, 'Put back notes.txt').waitFor();
+  assert.ok(!(await page.content()).includes('1970'));
+  await picture('clouds-trash');
+  assert.ok(folder.id);
+  // OneDrive has its bin on the web, and no list of computers.
+  await open(`#/files/${onedrive.id}`);
+  await page.getByText('This folder is empty').waitFor();
+  assert.equal(await page.getByRole('link', { name: /Recycle bin/ }).getAttribute('href'), 'https://onedrive.live.com/');
+  assert.equal(await button(page, 'Computers').count(), 0);
+  // The access was taken away.
+  now.access.clear(); now.refresh.clear();
+  await open('#/connections');
+  await page.reload();
+  who = 'me@example.com';
+  await button(page, 'Sign in to me@example.com').click();
+  await picture('clouds-sign-in-again');
+  await button(page.getByRole('dialog'), 'Sign in with Google').click();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  await page.getByRole('link', { name: 'Files of me@example.com' }).waitFor();
+});
+
+inBrowser('a sign-in can be cancelled, and the page opened again', async (page, { open, picture }) => {
+  begin();
+  let opened = 0;
+  await page.context().route(/^https:\/\/accounts\.google\.com\//, (route) => { opened++; return route.fulfill({ body: 'Google', contentType: 'text/html' }); });
+  await open();
+  await button(page, 'Connect your files').click();
+  const form = page.getByRole('dialog', { name: 'New connection' });
+  await button(form, 'Sign in with Google').click();
+  await form.getByText('Finish in your browser').waitFor();
+  await picture('clouds-waiting');
+  await button(form, 'Open the page again').click();
+  for (let n = 0; opened < 2 && n < 100; n++) await page.waitForTimeout(50);
+  assert.equal(opened, 2);
+  await button(form, 'Cancel').click();
+  await form.waitFor({ state: 'hidden' });
+  await button(page, 'Connect your files').waitFor();
+});

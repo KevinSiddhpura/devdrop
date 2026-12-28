@@ -19,6 +19,8 @@ const cleaned = (text, most) => String(text ?? '').replace(/[\s\p{Cc}\p{Cf}]+/gu
 const same = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0;
 
 const plain = (err) => { const { title = 'Something went wrong', detail = err.message, fix = '' } = err instanceof Problem ? err : {}; return { title, detail, fix }; };
+/** On its own row, a connection already has the button that a sign-in needs. */
+const refused = (kind, err) => ({ status: 'locked', about: null, problem: { ...plain(err), ...(kind.service && { fix: '' }) }, at: Date.now() });
 
 export class Connections {
   #live = new Map(); // id -> { status, about, problem, at }
@@ -198,7 +200,7 @@ export class Connections {
     const secret = await this.vault.load(id, address);
     if (secret === null) throw this.#shut(entry);
     try { return await run(this.kinds[kind], this.#to(entry, secret)); } catch (err) {
-      if (err.code === 'token' && this.#live.get(id)) this.#live.set(id, { status: 'locked', about: null, problem: plain(err), at: Date.now() });
+      if (err.code === 'token' && this.#live.get(id)) this.#live.set(id, refused(this.kinds[kind], err));
       throw err;
     }
   }
@@ -221,7 +223,7 @@ export class Connections {
       if (secret === null) next = { status: 'locked', about: null, problem: { ...plain(this.#shut(entry)), fix: '' } };
       else next = { status: 'ok', about: await this.kinds[kind].inspect(this.#to(entry, secret), { signal }), problem: null };
     } catch (err) {
-      next = err.code === 'token' ? { status: 'locked', about: null, problem: plain(err) } : { status: 'problem', about: this.#live.get(id)?.about ?? null, problem: plain(err) };
+      next = err.code === 'token' ? refused(this.kinds[kind], err) : { status: 'problem', about: this.#live.get(id)?.about ?? null, problem: plain(err) };
     }
     if (signal.aborted) return; // It was removed or changed meanwhile, so this says nothing about it any more.
     const before = this.#live.get(id)?.status;

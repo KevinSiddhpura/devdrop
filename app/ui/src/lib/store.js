@@ -65,6 +65,20 @@ export async function check(id) {
   try { set({ saved: await api('connections/check', id ? { id } : {}) }); } catch (e) { await loadSaved().catch(() => {}); throw e; }
 }
 
+/**
+ * Signs in to Google or Microsoft in the browser, and waits until that's over. `body` says what for.
+ * `onPage` gets the address, to open it once more, and a way to stop waiting.
+ */
+export async function signIn(body, onPage) {
+  const { key, url } = await api('connections/sign-in', body);
+  const open = () => window.open(url, '_blank', 'noopener');
+  onPage({ open, stop: () => api('connections/sign-in/cancel', { key }).catch(() => {}) });
+  open();
+  const made = await api('connections/sign-in/wait', { key });
+  await loadSaved();
+  return made;
+}
+
 // ---------- updates ----------
 let updateTimer;
 let gone = 0; // Since when the app hasn't answered during an update.

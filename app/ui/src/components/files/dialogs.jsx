@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, Folder, FolderPlus, Laptop, Trash2 } from 'lucide-react';
-import { api, ask, showError, tell } from '@/lib/store';
+import { api, ask, showError, tell, useApp } from '@/lib/store';
+import { isCloud } from '@/lib/kinds';
 import { base, join, makeFile, makeFolder, moveTo, parent, rename } from '@/lib/files';
 import { day } from '@/lib/format';
 import { FormDialog } from '@/components/connections/dialogs';
@@ -12,11 +13,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 /** `kind` is 'folder', 'file' or 'rename'. `onMade` gets what was made. */
 export function NameDialog({ id, folder, kind, item, onMade, onClose }) {
   const [name, setName] = useState(item?.name ?? (kind === 'file' ? 'New file.txt' : ''));
+  const { saved } = useApp();
+  const cloud = isCloud(saved.find((c) => c.id === id));
   const title = { folder: 'New folder', file: 'New file', rename: `Rename ${item?.name}` }[kind];
   // Only the part before the ending is selected, because that's what people want to change.
   const select = (e) => { const dot = name.lastIndexOf('.'); e.target.setSelectionRange(0, dot > 0 && item?.type !== 'folder' ? dot : name.length); };
   return (
-    <FormDialog title={title} about={kind === 'rename' ? 'Links to it change along with the name.' : kind === 'file' ? 'The ending says what it is: .docx for a Word document, .xlsx for a spreadsheet, .md or .txt for text.' : folder ? `In ${base(folder)}.` : 'In the top folder.'} yes={kind === 'rename' ? 'Rename' : 'Make'} ready={Boolean(name.trim()) && name !== item?.name} onClose={onClose}
+    <FormDialog title={title} about={kind === 'rename' ? (cloud ? 'Links to it keep working.' : 'Links to it change along with the name.') : kind === 'file' ? 'The ending says what it is: .docx for a Word document, .xlsx for a spreadsheet, .md or .txt for text.' : folder ? `In ${base(folder)}.` : 'In the top folder.'} yes={kind === 'rename' ? 'Rename' : 'Make'} ready={Boolean(name.trim()) && name !== item?.name} onClose={onClose}
       onSave={async () => { if (kind === 'rename') await rename(id, item, name); else onMade?.(await (kind === 'file' ? makeFile : makeFolder)(id, folder, name)); }}>
       <Field label="Name" autoFocus maxLength={180} value={name} onFocus={select} onChange={(e) => setName(e.target.value)} />
     </FormDialog>

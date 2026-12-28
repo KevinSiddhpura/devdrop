@@ -58,6 +58,12 @@ jobs:
       - run: npm run ui:build
       - run: npm test
       - run: npm run desktop:install
+      - name: Fill in how DevDrop is registered with Google and Microsoft
+        run: npm run clients
+        env:
+          DEVDROP_GOOGLE_CLIENT_ID: ${{ secrets.DEVDROP_GOOGLE_CLIENT_ID }}
+          DEVDROP_GOOGLE_CLIENT_SECRET: ${{ secrets.DEVDROP_GOOGLE_CLIENT_SECRET }}
+          DEVDROP_MICROSOFT_CLIENT_ID: ${{ secrets.DEVDROP_MICROSOFT_CLIENT_ID }}
       - run: npm run desktop:pack
       - name: Try out what was packed
         run: npm run test:packed

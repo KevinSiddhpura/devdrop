@@ -1,12 +1,14 @@
 // Files on their way, and what the files page and the editor ask for. The page sends uploads itself, because only it can read what was dropped on it.
 import { api, ask, get, set, showError, tell } from '@/lib/store';
 import { num, plural } from '@/lib/format';
+import { isCloud, kindOf } from '@/lib/kinds';
 
 export const join = (folder, name) => (folder ? `${folder}/${name}` : name);
 export const parent = (path) => path.split('/').slice(0, -1).join('/');
 export const base = (path) => path.split('/').at(-1);
 
 set({ transfers: [], uploads: [], touched: 0 });
+const connection = (id) => get().saved.find((c) => c.id === id);
 /** Something in a connection changed, so an open list looks again. */
 const touch = () => set({ touched: get().touched + 1 });
 
@@ -29,7 +31,7 @@ export async function loadTransfers() {
   quick = busy;
   if (busy) timer = setTimeout(loadTransfers, 400);
 }
-export const download = async (id, items) => { set({ transfers: await api('transfers/download', { id, items: items.map(({ path, type, bytes }) => ({ path, type, bytes })) }) }); tell(items.length === 1 ? `Downloading ${items[0].name}` : `Downloading ${num(items.length)} things`); loadTransfers(); };
+export const download = async (id, items) => { set({ transfers: await api('transfers/download', { id, items: items.map(({ path, type, bytes, saveAs }) => ({ path, type, bytes, saveAs })) }) }); tell(items.length === 1 ? `Downloading ${items[0].name}` : `Downloading ${num(items.length)} things`); loadTransfers(); };
 
 // ---------- up ----------
 const AT_ONCE = 3;
@@ -100,7 +102,8 @@ export async function upload(id, folder, { found, folders }) {
   if (!found.length && !folders.length) return;
   const { items } = await api('files/list', { id, path: folder });
   const there = new Map(items.map((i) => [i.name.toLowerCase(), i]));
-  const largest = get().saved.find((c) => c.id === id)?.about?.largest;
+  const to = connection(id);
+  const largest = to?.about?.largest;
   const start = async (conflict) => {
     for (const path of folders) await api('files/folder', { id, path: join(folder, path) }).catch((err) => { if (err.code !== 'exists') throw err; });
     const uploads = [];
@@ -121,7 +124,7 @@ export async function upload(id, folder, { found, folders }) {
   if (!same.length) return start();
   set({ dialog: {
     title: same.length === 1 ? `${same[0].path} is there already` : `${num(same.length)} of these files are there already`,
-    text: 'Replacing moves the old one to the trash, so you can get it back.',
+    text: to?.does.versions ? `Replacing makes a new version. ${kindOf(to).name} keeps the one before for a while.` : 'Replacing moves the old one to the trash, so you can get it back.',
     choices: [['Replace', () => start('replace')], ['Keep both', () => start('keep')], ...(same.length < found.length ? [['Skip', () => start('skip')]] : [])],
   } });
 }
@@ -164,7 +167,7 @@ export const moveTo = (id, items, folder) => {
   const moving = items.filter((i) => parent(i.path) !== folder && i.path !== folder);
   return moving.length ? each(moving, (i) => api('files/move', { id, from: i.path, into: join(folder, i.name) }), `Moved to ${folder ? base(folder) : 'the top folder'}`) : undefined;
 };
-export const askRemove = (id, items, then) => ask(items.length === 1 ? `Delete ${items[0].name}?` : `Delete ${num(items.length)} things?`, `${items.length === 1 && items[0].type === 'folder' ? 'Everything in it goes along. ' : ''}You can get it back from the trash. Links to it stop working right away.`, 'Delete', async () => { then?.(); await each(items, (i) => api('files/remove', { id, path: i.path }), 'Moved to the trash'); }, true);
+export const askRemove = (id, items, then) => ask(items.length === 1 ? `Delete ${items[0].name}?` : `Delete ${num(items.length)} things?`, `${items.length === 1 && items[0].type === 'folder' ? 'Everything in it goes along. ' : ''}${isCloud(connection(id)) ? `You can get it back from ${kindOf(connection(id)).bin}.` : 'You can get it back from the trash. Links to it stop working right away.'}`, 'Delete', async () => { then?.(); await each(items, (i) => api('files/remove', { id, path: i.path }), 'Moved to the trash'); }, true);
 export const restore = (id, items) => each(items, (i) => api('files/restore', { id, item: i.id }), items.length === 1 ? `${items[0].name} is back where it was` : 'They\'re back where they were');
 export const purge = (id, items) => each(items, (i) => api('files/purge', { id, item: i.id }), 'Deleted for good');
 export const emptyTrash = async (id) => { await api('files/purge', { id, all: true }); touch(); tell('The trash is empty'); };
@@ -177,8 +180,8 @@ const MOST = { text: 5 * 1024 * 1024, picture: 50 * 1024 * 1024, word: 25 * 1024
 export const ending = (name) => { const i = name.lastIndexOf('.'); return (i < 0 ? name : name.slice(i + 1)).toLowerCase(); };
 export const pictureType = (name) => PICTURE[ending(name)];
 /** What a file opens in here: 'text', 'picture', 'word', 'sheet' or null. */
-export function opensIn({ name, type, bytes }) {
-  if (type === 'folder') return null;
+export function opensIn({ name, type, bytes, online }) {
+  if (type === 'folder' || online) return null;
   const kind = OFFICE[ending(name)] ?? (PICTURE[ending(name)] ? 'picture' : TEXT.has(ending(name)) ? 'text' : null);
   return kind && !(bytes > MOST[kind]) ? kind : null;
 }

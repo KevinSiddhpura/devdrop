@@ -1,16 +1,24 @@
 # The DevDrop app
 
-A Windows app that manages the files on your own DevDrop servers from one window. Google Drive and OneDrive come in a later version.
+A Windows app that manages your files in Google Drive, in OneDrive and on your own DevDrop servers from one window. You can connect as many accounts and servers as you like.
 
 ## Using it
 
 1. Unzip `DevDrop-<version>-windows.zip` somewhere you may save files, such as Documents.
 2. Open `DevDrop.exe`. Windows may warn about an unknown publisher, because the app has no paid certificate yet: choose **More info**, then **Run anyway**.
-3. Choose **New connection**, and fill in the address of your server and `AUTH_TOKEN` from its `.env` file.
+3. Choose **New connection**. For Google Drive or OneDrive, sign in in your browser. For your own server, fill in its address and `AUTH_TOKEN` from its `.env` file.
 
-Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move DevDrop, quit it and move the whole folder. On another computer, it asks for each token once more.
+Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move DevDrop, quit it and move the whole folder. On another computer, it asks for each token and sign-in once more.
 
 Choose **Files** next to a connection to browse it. You can drag files and folders in from your computer, and drag them from one folder to another. What you delete goes to the trash of the server, for 30 days unless its `TRASH_DAYS` says otherwise. The server has to run the version that belongs to this app, or a newer one.
+
+### Google Drive and OneDrive
+
+- Google Docs, Sheets and Slides open in your browser. Right-click one to download it as an Office file.
+- Saving or replacing a file makes a new version of it, and the service keeps the one before for a while.
+- Files you delete go to the trash of the service. Microsoft doesn't let apps look into OneDrive's recycle bin, so DevDrop links to it on the web.
+- When two things in a Google Drive folder have the same name, DevDrop shows the second one as `name (2)`. Its real name stays as it is.
+- Only your own drive is shown for now, not **Shared with me** or shared drives.
 
 ### Editing
 
@@ -21,12 +29,13 @@ Choose **Files** next to a connection to browse it. You can drag files and folde
 | Excel: `.xlsx`, `.xlsm`, `.xltx`, up to 25 MB | Edit and save. Charts, pictures and comments aren't shown, but stay in the file |
 | Pictures | Look at them |
 
-Saving only changes what you changed, and the version before goes to the trash. If somebody else saved the file meanwhile, yours becomes a copy. The same happens when a change can't be combined with something else in the file, such as a new row in a workbook with charts: DevDrop says what a copy would be without, and leaves the original alone.
+Saving only changes what you changed. The version before goes to the trash of a server, or stays an earlier version in Google Drive and OneDrive. If somebody else saved the file meanwhile, yours becomes a copy. The same happens when a change can't be combined with something else in the file, such as a new row in a workbook with charts: DevDrop says what a copy would be without, and leaves the original alone.
 
 ## How it's kept safe
 
 - **Your `AUTH_TOKEN`** is only used once, to get a token for this computer. You can take that back under **Computers** if you lose the computer.
-- **Tokens** are encrypted with AES-256-GCM. The key is protected by your Windows account (DPAPI), and each token is tied to the address it was saved for.
+- **Your Google or Microsoft password** never reaches DevDrop. You sign in in your own browser, and the answer comes back to an address on this computer that only exists meanwhile. PKCE makes that answer useless to other programs.
+- **Tokens and sign-ins** are encrypted with AES-256-GCM. The key is protected by your Windows account (DPAPI), and each token is tied to the address it was saved for.
 - **Servers** need HTTPS, except on the same computer. Redirects aren't followed, so a token never goes anywhere else.
 - **The local service** only listens on `127.0.0.1`, and only answers the window, with a secret that's new at every start.
 - **Documents** never leave the app: the editors are part of it, and the page can't reach anything but the local service.
@@ -50,6 +59,7 @@ npm start
 |---|---|
 | `npm test` | Tests everything behind the page |
 | `npm run test:screens` | Uses every page in a real browser. Set `BROWSER` to a Chromium to use that one |
+| `npm run clients` | Fills in how DevDrop is registered with Google and Microsoft. See [the guide](docs/register.md) |
 | `npm run desktop:pack` | Makes the Windows app in `release/`, on Windows only |
 | `npm run test:packed` | Tries out what was packed |
 

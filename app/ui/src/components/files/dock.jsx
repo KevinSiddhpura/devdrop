@@ -15,7 +15,7 @@ function Item({ t }) {
     <li className="relative flex min-h-11 items-center gap-3 border-t px-6 py-1.5 first:border-t-0">
       <Way className={`size-4 shrink-0 ${t.state === 'failed' ? 'text-destructive' : t.state === 'done' ? 'text-good' : 'text-muted-foreground'}`} aria-hidden="true" />
       <div className="min-w-0 flex-1"><p className="truncate" title={t.path}>{t.name}</p>{t.problem && <p className="text-sm text-muted-foreground">{t.problem.title}. {t.problem.fix || t.problem.detail}</p>}</div>
-      <span className="text-sm text-muted-foreground tabular-nums">{t.state === 'running' ? `${t.again ? 'Trying again, ' : ''}${size(t.done)} of ${size(t.size)}` : `${STATE[t.state]}${t.state === 'done' ? `, ${size(t.size)}` : ''}`}</span>
+      <span className="text-sm text-muted-foreground tabular-nums">{t.state === 'running' ? `${t.again ? 'Trying again, ' : ''}${size(t.done)}${t.size ? ` of ${size(t.size)}` : ''}` : `${STATE[t.state]}${t.state === 'done' ? `, ${size(t.size)}` : ''}`}</span>
       {['waiting', 'running'].includes(t.state) && <Button size="icon" variant="ghost" className="size-9" aria-label={`Cancel ${t.name}`} title="Cancel" onClick={act(cancel)}><X aria-hidden="true" /></Button>}
       {canRetry(t) && <Button size="icon" variant="ghost" className="size-9" aria-label={`Try ${t.name} again`} title="Try again" onClick={act(retry)}><RotateCw aria-hidden="true" /></Button>}
       {t.kind === 'download' && t.state === 'done' && <Button size="icon" variant="ghost" className="size-9" aria-label={`Show ${t.name} in its folder`} title="Show in folder" onClick={act(show)}><FolderOpen aria-hidden="true" /></Button>}

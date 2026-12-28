@@ -1,13 +1,14 @@
 import { Fragment, useState } from 'react';
-import { ArrowUpRight, ChevronRight, ChevronsDownUp, ChevronsUpDown, Ellipsis, FolderOpen, Laptop, Pencil, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Cloud, ChevronsDownUp, ChevronsUpDown, Ellipsis, FolderOpen, Laptop, Pencil, RefreshCw, Server, Trash2 } from 'lucide-react';
 import { cn } from 'cn';
 import { change, useSettings } from '@/lib/settings';
 import { api, ask, at, check, loadSaved, showError, tell, useApp, visit } from '@/lib/store';
 import { num, plural, size } from '@/lib/format';
+import { isCloud, kindOf, webOf } from '@/lib/kinds';
 import { Act, Note, Row, Segments } from '@/components/common/bits';
 import { Dots, Stream } from '@/components/common/pixels';
 import { copyItem, MenuItems, offer } from '@/components/common/right-click';
-import { EditDialog, GroupDialog } from '@/components/connections/dialogs';
+import { EditDialog, GroupDialog, SignInDialog } from '@/components/connections/dialogs';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
@@ -20,17 +21,18 @@ export function byGroup(list) {
 const STATUS = { ok: ['Connected', 'text-good', 'border-good bg-good'], problem: ['Not connected', 'text-destructive', 'border-destructive'], locked: ['Needs its token', 'text-warn', 'border-warn'], unknown: ['Not checked yet', 'text-muted-foreground', 'border-input'] };
 /** How a connection is, as a small square. The words are always next to it. */
 const Mark = ({ c, className }) => <span aria-hidden="true" className={cn('size-2 shrink-0 border', STATUS[c.status][2], className)} />;
-const Status = ({ c, className }) => <span className={cn('text-sm', STATUS[c.status][1], className)}>{STATUS[c.status][0]}</span>;
-const short = (c) => c.address.replace(/^https?:\/\//, '');
-const kindOf = (c) => (/^http:/.test(c.address) ? Laptop : Server);
-const held = (c) => c.about && `${plural(c.about.files, 'file')}, ${size(c.about.size)}`;
+const said = (c) => (c.status === 'locked' && isCloud(c) ? 'Needs a sign-in' : STATUS[c.status][0]);
+const Status = ({ c, className }) => <span className={cn('text-sm', STATUS[c.status][1], className)}>{said(c)}</span>;
+const short = (c) => (isCloud(c) ? `${kindOf(c).name}${c.account === c.name ? '' : `, ${c.account}`}` : c.address.replace(/^https?:\/\//, ''));
+export const iconOf = (c) => (isCloud(c) ? Cloud : /^http:/.test(c.address) ? Laptop : Server);
+const held = (c) => c.about && (isCloud(c) ? `${size(c.about.size)}${c.about.limit ? ` of ${size(c.about.limit)}` : ''}` : `${plural(c.about.files, 'file')}, ${size(c.about.size)}`);
 
 /** What can be done with a connection. */
 const itemsFor = (c, on) => [
   { label: 'Open its files', Icon: FolderOpen, run: () => visit(at('files', c.id)) },
   { label: 'Check again', Icon: RefreshCw, run: () => on.check(c) },
-  { label: 'Open its web page', Icon: ArrowUpRight, run: () => window.open(c.address) },
-  copyItem('Copy address', c.address, 'Address copied'),
+  { label: isCloud(c) ? `Open ${kindOf(c).name} in the browser` : 'Open its web page', Icon: ArrowUpRight, run: () => window.open(webOf(c)) },
+  isCloud(c) ? copyItem('Copy account', c.account, 'Account copied') : copyItem('Copy address', c.address, 'Address copied'),
   { label: 'Edit', Icon: Pencil, run: () => on.edit(c) },
   null, { label: 'Remove', Icon: Trash2, danger: true, run: () => on.remove(c) },
 ];
@@ -43,7 +45,8 @@ const More = ({ c, on, className }) => (
 );
 /** Fixing a connection comes first when there's something to fix. */
 const Main = ({ c, on, variant = 'outline' }) => (c.status === 'locked'
-  ? <Button size="sm" variant={variant} aria-label={`Type the token of ${c.name}`} onClick={() => on.edit(c)}>Type token</Button>
+  ? isCloud(c) ? <Button size="sm" variant={variant} aria-label={`Sign in to ${c.name}`} onClick={() => on.signIn(c)}>Sign in</Button>
+    : <Button size="sm" variant={variant} aria-label={`Type the token of ${c.name}`} onClick={() => on.edit(c)}>Type token</Button>
   : c.status === 'problem' ? <Act size="sm" variant={variant} busy="Checking…" aria-label={`Check ${c.name}`} onError={showError} onAct={() => on.check(c)}>Check</Act>
     : <Button asChild size="sm" variant={variant}><a href={at('files', c.id)} aria-label={`Files of ${c.name}`}>Files</a></Button>);
 
@@ -68,7 +71,7 @@ function Rows({ list, on }) {
 function Tiles({ list, on }) {
   return (
     <ul className="cells" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 17rem), 1fr))' }}>{list.map((c) => {
-      const Kind = kindOf(c);
+      const Kind = iconOf(c);
       return (
         <li key={c.id} onContextMenu={rightClick(c, on)} className="relative grid grid-rows-[auto_1fr_auto] gap-5 bg-background p-4 hover:bg-raised" style={c.status === 'ok' ? { '--mark': 'inset 0 2px 0 var(--good)' } : undefined}>
           <div className="flex items-start justify-between"><Kind className="mt-1 size-5 text-muted-foreground" aria-hidden="true" /><More c={c} on={on} className="-mt-2 -mr-2" /></div>
@@ -82,22 +85,23 @@ function Tiles({ list, on }) {
 
 const Fact = ({ name, children }) => <div className="grid gap-x-6 border-t py-2.5 first:border-t-0 @md:grid-cols-[9rem_minmax(0,1fr)]"><dt className="text-muted-foreground">{name}</dt><dd className="wrap-anywhere">{children}</dd></div>;
 function About({ c, on }) {
-  const Kind = kindOf(c);
+  const Kind = iconOf(c);
   return (
     <section aria-label={`About ${c.name}`} onContextMenu={rightClick(c, on)} className="@container relative grid content-start gap-5 p-5">
       <div className="flex items-start gap-4"><Kind className="mt-1.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" /><div className="min-w-0"><h3 className="display text-2xl break-words">{c.name}</h3><p className="mt-1.5 flex items-center gap-2"><Mark c={c} /><Status c={c} /></p></div></div>
       {c.problem && <Note kind="warn" title={c.problem.title} detail={c.problem.detail} fix={c.problem.fix} />}
       <dl className="border-y">
-        <Fact name="Address">{c.address}</Fact>
-        {c.about && <><Fact name="Files">{num(c.about.files)}</Fact><Fact name="Space used">{size(c.about.size)}</Fact>{c.about.largest && <Fact name="Largest upload">{size(c.about.largest)}</Fact>}</>}
-        <Fact name="Token">{c.status === 'locked' ? 'Has to be typed again' : 'Encrypted on this computer'}</Fact>
+        {isCloud(c) ? <Fact name="Account">{c.account}</Fact> : <Fact name="Address">{c.address}</Fact>}
+        {c.about && isCloud(c) && <Fact name="Space used">{held(c)}</Fact>}
+        {c.about && !isCloud(c) && <><Fact name="Files">{num(c.about.files)}</Fact><Fact name="Space used">{size(c.about.size)}</Fact>{c.about.largest && <Fact name="Largest upload">{size(c.about.largest)}</Fact>}</>}
+        <Fact name={isCloud(c) ? 'Sign-in' : 'Token'}>{c.status === 'locked' ? (isCloud(c) ? 'Has to be done again' : 'Has to be typed again') : 'Encrypted on this computer'}</Fact>
         <Fact name="Group">{c.group || 'None'}</Fact>
         <Fact name="Last checked">{c.at ? new Date(c.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not yet'}</Fact>
       </dl>
       <Row className="gap-2">
         <Main c={c} on={on} variant="default" />
         <Button size="sm" variant="outline" aria-label={`Edit ${c.name}`} onClick={() => on.edit(c)}>Edit</Button>
-        <Button asChild size="sm" variant="outline"><a href={c.address} target="_blank" rel="noreferrer">Web page<ArrowUpRight aria-hidden="true" /></a></Button>
+        <Button asChild size="sm" variant="outline"><a href={webOf(c)} target="_blank" rel="noreferrer">Web page<ArrowUpRight aria-hidden="true" /></a></Button>
         <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" aria-label={`Remove ${c.name}`} onClick={() => on.remove(c)}>Remove</Button>
       </Row>
       {c.busy && <Stream />}
@@ -114,7 +118,7 @@ function Details({ items, on }) {
       <div className="min-w-0 border-b @3xl:border-r @3xl:border-b-0">
         <Groups items={items} on={on} tight>{(list) => <ul>{list.map((c) => (
           <li key={c.id} onContextMenu={rightClick(c, on)} className="border-t first:border-t-0"><button type="button" aria-current={c.id === chosen.id || undefined} className={cn('flex min-h-(--control) w-full items-center gap-3 px-4 py-2 text-left', c.id === chosen.id ? 'bg-accent' : 'hover:bg-raised')} onClick={() => setId(c.id)}>
-            <Mark c={c} /><span className="min-w-0 flex-1 font-medium break-words">{c.name}</span><span className="sr-only">{STATUS[c.status][0]}</span><ChevronRight className={cn('size-4 shrink-0 text-muted-foreground', c.id !== chosen.id && 'invisible')} aria-hidden="true" />
+            <Mark c={c} /><span className="min-w-0 flex-1 font-medium break-words">{c.name}</span><span className="sr-only">{said(c)}</span><ChevronRight className={cn('size-4 shrink-0 text-muted-foreground', c.id !== chosen.id && 'invisible')} aria-hidden="true" />
           </button></li>))}</ul>}</Groups>
       </div>
       {/* Stays in view next to a long list. */}
@@ -157,15 +161,17 @@ export function ConnectionList() {
   const { connections: layout } = useSettings();
   const [editing, setEditing] = useState(null);
   const [group, setGroup] = useState(null);
+  const [signing, setSigning] = useState(null);
   const on = {
-    check: (c) => check(c.id), edit: setEditing, renameGroup: setGroup,
-    remove: (c) => ask(`Remove ${c.name} from the list?`, 'Its name, address and token are removed from this computer. The server and the files on it aren\'t touched.', 'Remove', async () => { await api('connections/remove', { id: c.id }); await loadSaved(); tell('Connection removed'); }, true),
+    check: (c) => check(c.id), edit: setEditing, signIn: setSigning, renameGroup: setGroup,
+    remove: (c) => ask(`Remove ${c.name} from the list?`, isCloud(c) ? `Its sign-in is deleted from this computer. The files stay in ${kindOf(c).name}. ${c.kind === 'google' ? 'Google also ends the access of DevDrop on your other computers, so sign in there again if you use it there.' : 'To end the access at Microsoft too, remove DevDrop on the privacy page of your account.'}` : 'Its name, address and token are removed from this computer. The server and the files on it aren\'t touched.', 'Remove', async () => { await api('connections/remove', { id: c.id }); await loadSaved(); tell('Connection removed'); }, true),
   };
   const Layout = layout === 'tiles' ? Tiles : Rows;
   return (
     <>
       {layout === 'details' ? <Details items={saved} on={on} /> : <Groups items={saved} on={on}>{(some) => <Layout list={some} on={on} />}</Groups>}
       {editing && <EditDialog entry={editing} onClose={() => setEditing(null)} />}
+      {signing && <SignInDialog entry={signing} onClose={() => setSigning(null)} />}
       {group && <GroupDialog group={group} onClose={() => setGroup(null)} />}
     </>
   );
