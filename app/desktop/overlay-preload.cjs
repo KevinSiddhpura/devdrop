@@ -1,4 +1,4 @@
-// The only things the page over the screen and the recorder's bar can do.
+// The only things the page over the screen, the recorder's bar and a pinned picture can do.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('devdrop', {
@@ -8,5 +8,7 @@ contextBridge.exposeInMainWorld('devdrop', {
   recorder: () => ipcRenderer.invoke('recorder'),
   recorded: (bytes) => ipcRenderer.send('recorded', bytes),
   recordEnd: (problem) => ipcRenderer.send('record-end', problem),
+  pinned: () => ipcRenderer.invoke('pinned'),
+  pin: (what, how) => ipcRenderer.send('pin', what, how),
   onStop: (run) => ipcRenderer.on('stop', () => run()),
 });

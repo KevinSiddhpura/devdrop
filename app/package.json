@@ -19,7 +19,7 @@
     "pack": "node scripts/pack.js",
     "key": "node scripts/key.js"
   },
-  "desktop": 3,
+  "desktop": 4,
   "engines": {
     "node": ">=22"
   },

@@ -170,7 +170,7 @@ test('text on the screen is copied', { timeout: 90_000 }, async () => {
     await w.loadURL('data:text/html,<title>Some text</title><body style="font:16px sans-serif;background:white;color:black;padding:60px 40px">The invoice 7391 is due on Friday.');
   });
   const coming = app.waitForEvent('window');
-  await begin('Copy text from the screen');
+  await begin('Copy text or a QR code');
   const over = await coming;
   await over.locator('#area').waitFor();
   await over.mouse.move(50, 90);
@@ -184,6 +184,56 @@ test('text on the screen is copied', { timeout: 90_000 }, async () => {
   await page.keyboard.press('Escape');
 });
 
+test('a part of the screen is pinned on top, moved, made larger and closed', { timeout: 60_000 }, async () => {
+  let coming = app.waitForEvent('window');
+  await begin('Pin to the screen');
+  const over = await coming;
+  await over.locator('#area').waitFor();
+  coming = app.waitForEvent('window', { predicate: (w) => w.waitForURL(/pin\.html$/, { timeout: 5000 }).then(() => true, () => false) });
+  await over.mouse.move(60, 100);
+  await over.mouse.down();
+  await over.mouse.move(360, 300, { steps: 4 });
+  await over.mouse.up().catch(() => {}); // It closes at that moment.
+  const pin = await coming;
+  const about = () => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL().endsWith('pin.html')); return w && { ...w.getBounds(), top: w.isAlwaysOnTop(), seen: w.isVisible() }; });
+  await waitFor(async () => (await about())?.seen, 'the pinned picture');
+  assert.deepEqual(await about(), { x: 60, y: 100, width: 300, height: 200, top: true, seen: true });
+  await pin.keyboard.press('ArrowRight');
+  await waitFor(async () => (await about()).x === 70, 'it to move');
+  await pin.mouse.move(100, 120);
+  await pin.mouse.wheel(0, -100);
+  await waitFor(async () => (await about()).width === 330, 'it to grow');
+  assert.equal((await about()).height, 220);
+  if (process.env.SCREENS) await pin.screenshot({ path: path.join(process.env.SCREENS, 'desktop-pin.png') });
+  await app.evaluate(({ clipboard }) => clipboard.writeText(''));
+  await pin.getByRole('button', { name: 'Copy' }).click();
+  await waitFor(() => app.evaluate(({ clipboard }) => clipboard.has('image/png')), 'the copied picture');
+  const gone = pin.waitForEvent('close');
+  await pin.keyboard.press('Escape').catch(() => {}); // It closes at that moment.
+  await gone;
+  assert.equal(await about(), undefined);
+});
+
+test('the colour of a dot is copied', { timeout: 60_000 }, async () => {
+  await app.evaluate(async ({ BrowserWindow }) => {
+    const w = new BrowserWindow({ x: 40, y: 40, width: 420, height: 320, title: 'One colour', autoHideMenuBar: true });
+    await w.loadURL('data:text/html,<title>One colour</title><body style="background:rgb(46,111,233)">');
+  });
+  const coming = app.waitForEvent('window');
+  await begin('Pick a colour');
+  const over = await coming;
+  await over.locator('#area.color').waitFor();
+  await over.mouse.move(200, 220);
+  await over.locator('#code').waitFor();
+  const shown = await over.locator('#code').textContent();
+  if (process.env.SCREENS) await over.screenshot({ path: path.join(process.env.SCREENS, 'desktop-color.png') });
+  await over.mouse.down();
+  await over.mouse.up().catch(() => {}); // It closes at that moment.
+  await waitFor(async () => await app.evaluate(({ clipboard }) => clipboard.readText()) === shown, 'the copied colour');
+  const [r, g, b] = [1, 3, 5].map((n) => parseInt(shown.slice(n, n + 2), 16));
+  assert.ok(Math.abs(r - 46) < 6 && Math.abs(g - 111) < 6 && Math.abs(b - 233) < 6, shown); // A screen can have colours of its own.
+});
+
 test('shortcuts are only taken once they are turned on', { timeout: 60_000 }, async () => {
   const held = () => app.evaluate(({ globalShortcut }) => ['Control+Shift+F9', 'Control+Alt+V'].map((k) => globalShortcut.isRegistered(k)));
   const change = (body) => page.evaluate((b) => fetch('/api/captures/change', { method: 'POST', body: JSON.stringify(b), headers: { 'x-devdrop': '1' } }).then((r) => r.status), body);
@@ -191,6 +241,7 @@ test('shortcuts are only taken once they are turned on', { timeout: 60_000 }, as
   assert.equal(await change({ on: true, keys: { area: 'Control+Shift+F9' } }), 200);
   await page.waitForTimeout(500);
   assert.deepEqual(await held(), [true, true]);
+  if (process.env.SCREENS) { await page.waitForTimeout(500); await page.screenshot({ path: path.join(process.env.SCREENS, 'desktop-captures.png') }); }
   assert.equal(await change({ on: false }), 200);
   await page.waitForTimeout(500);
   assert.deepEqual(await held(), [false, false]);

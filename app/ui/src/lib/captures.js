@@ -1,7 +1,7 @@
 // Pictures of the screen, as the service keeps them.
 import { api, get, setUnsaved, showError, tell, visit } from '@/lib/store';
 
-export const WAYS = { area: 'An area', window: 'A window', screen: 'The whole screen', record: 'Record the screen', text: 'Copy text from the screen', paste: 'Upload what\'s copied' };
+export const WAYS = { area: 'An area', window: 'A window', screen: 'The whole screen', record: 'Record the screen', text: 'Copy text or a QR code', pin: 'Pin to the screen', color: 'Pick a colour', paste: 'Upload what\'s copied' };
 const NAMES = { Control: 'Ctrl', Super: 'Win', PrintScreen: 'Print Screen', PageUp: 'Page Up', PageDown: 'Page Down' };
 export const shown = (key) => (key ? key.split('+').map((k) => NAMES[k] ?? k).join('+') : 'Off');
 

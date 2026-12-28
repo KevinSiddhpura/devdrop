@@ -1,10 +1,13 @@
 // Takes pictures and films of the screen: the shortcuts, choosing an area or a window, and what happens with the picture then.
-import { BrowserWindow, clipboard, desktopCapturer, globalShortcut, ipcMain, nativeImage, screen, session } from 'electron';
+import { BrowserWindow, clipboard, ClipboardItem, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, screen, session } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const PAGE = path.join(import.meta.dirname, 'overlay.html');
+const PIN = path.join(import.meta.dirname, 'pin.html');
 const RECORDER = path.join(import.meta.dirname, 'recorder.html');
+/** How small a pinned picture may get, and how many there can be. Each one is a window of its own. */
+const [SMALLEST, PINS] = [24, 20];
 /** The size of the bar with the time and the buttons, and how thick the frame around what's recorded is. */
 const [BAR, FRAME] = [{ width: 320, height: 56 }, 3];
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
@@ -19,6 +22,7 @@ export function makeCaptures({ ask, edit, say, hidden, log, part }) {
   let busy = false;
   let shown = []; // The windows that lie over the screens now.
   let answer = null; // What waits for a choice in them.
+  const pins = new Set();
   let recording = null; // The bar while something is recorded.
 
   // ---------- choosing ----------
@@ -66,12 +70,12 @@ export function makeCaptures({ ask, edit, say, hidden, log, part }) {
     if (!one || one.thumbnail.isEmpty()) throw new Error('The screen can\'t be read.');
     return one.thumbnail;
   }
-  /** Lets somebody choose a part of a screen, over a still picture of it. `way` says what it's for. */
+  /** Lets somebody choose a part of a screen, over a still picture of it. `way` says what it's for. A colour has to be exact, so its picture is too. */
   async function drag(way) {
     const now = under();
     const all = [];
     for (const display of screen.getAllDisplays()) all.push({ display, image: await look(display), first: display.id === now.id });
-    const chosen = await choose(all.map(({ display, image, first }) => ({ display, first, about: { way, picture: `data:image/jpeg;base64,${image.toJPEG(92).toString('base64')}` } })));
+    const chosen = await choose(all.map(({ display, image, first }) => ({ display, first, about: { way, picture: way === 'color' ? image.toDataURL() : `data:image/jpeg;base64,${image.toJPEG(92).toString('base64')}` } })));
     return chosen && { ...all.find((a) => a.display.id === chosen.display.id), part: chosen };
   }
   function cut(chosen) {
@@ -98,6 +102,64 @@ export function makeCaptures({ ask, edit, say, hidden, log, part }) {
       return image.toPNG();
     },
   };
+
+  // ---------- pinning ----------
+  const pinOf = (e) => [...pins].find((w) => !w.isDestroyed() && w.webContents === e.sender);
+  const copyPicture = (bytes) => clipboard.write([new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })]);
+  const PINNED = {
+    ready: (w) => { w.show(); },
+    close: (w) => w.destroy(),
+    copy: (w) => { copyPicture(w.picture).catch((err) => say('The picture wasn\'t copied', err.message)); },
+    hold(w) { w.held = w.getBounds(); },
+    move(w, by) {
+      if (!w.held || !Number.isFinite(by?.x) || !Number.isFinite(by?.y)) return;
+      // With its size, because Windows changes that on the way to a screen with another scale.
+      w.setBounds({ ...w.held, x: Math.round(w.held.x + by.x), y: Math.round(w.held.y + by.y) });
+    },
+    /** Grows from its middle, in the shape it has. */
+    size(w, by) {
+      if (!(by > 0.5 && by < 2)) return;
+      const now = w.getBounds();
+      const { width, height } = w.whole;
+      const scale = Math.min(4, Math.max(Math.min(1, SMALLEST / Math.min(width, height)), w.scale * by));
+      w.scale = scale;
+      const next = { width: Math.round(width * scale), height: Math.round(height * scale) };
+      w.setBounds({ ...next, x: Math.round(now.x + (now.width - next.width) / 2), y: Math.round(now.y + (now.height - next.height) / 2) });
+    },
+    menu(w) {
+      Menu.buildFromTemplate([
+        { label: 'Copy', click: () => PINNED.copy(w) }, { label: 'Edit or send', click: () => ask('keep', w.picture).then(({ key }) => { if (!w.isDestroyed()) w.destroy(); edit(key); }).catch((err) => say('It couldn\'t be opened', err.message)) },
+        { type: 'separator' }, { label: 'Close', click: () => w.destroy() }, { label: 'Close all pinned pictures', visible: pins.size > 1, click: unpin },
+      ]).popup({ window: w });
+    },
+  };
+  ipcMain.handle('pinned', (e) => { const w = pinOf(e); return w ? `data:image/png;base64,${w.picture.toString('base64')}` : null; });
+  ipcMain.on('pin', (e, what, how) => { const w = pinOf(e); if (w && Object.hasOwn(PINNED, what)) PINNED[what](w, how); });
+  function unpin() { for (const w of pins) if (!w.isDestroyed()) w.destroy(); }
+  /** Keeps a part of the screen where it is, on top of everything. It's only in memory, and gone when DevDrop is closed. */
+  function pin(chosen, picture) {
+    if (pins.size >= PINS) throw new Error(`${PINS} pictures are pinned already. Close one first.`);
+    const { display: { bounds }, part: box } = chosen;
+    const whole = { width: Math.max(1, Math.round(box.width)), height: Math.max(1, Math.round(box.height)) };
+    const w = new BrowserWindow({
+      ...whole, x: Math.round(bounds.x + box.x), y: Math.round(bounds.y + box.y), minWidth: 1, minHeight: 1, show: false, frame: false, thickFrame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, enableLargerThanScreen: true, backgroundColor: '#12151b', title: 'Pinned picture',
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, session: own(), preload: path.join(import.meta.dirname, 'overlay-preload.cjs') },
+    });
+    Object.assign(w, { picture, whole, scale: 1 });
+    pins.add(w);
+    w.on('closed', () => pins.delete(w));
+    w.setAlwaysOnTop(true, 'floating');
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', (e) => e.preventDefault());
+    w.loadFile(PIN);
+  }
+  async function pickColor() {
+    const chosen = await drag('color');
+    if (!/^#[0-9A-F]{6}$/.test(chosen?.part.color)) return;
+    const { color } = chosen.part;
+    await clipboard.writeText(color);
+    say(`${color} is copied`, `In red, green and blue: ${[1, 3, 5].map((n) => parseInt(color.slice(n, n + 2), 16)).join(', ')}`);
+  }
 
   // ---------- recording ----------
   ipcMain.handle('recorder', (e) => (recording?.webContents === e.sender ? recording.about : null));
@@ -176,6 +238,7 @@ export function makeCaptures({ ask, edit, say, hidden, log, part }) {
     return say('There is nothing to send', 'Copy a picture or a text first. Copied files can be pasted into a folder in DevDrop.');
   }
 
+  const ELSE = { record, color: pickColor, async pin() { const chosen = await drag('pin'); if (chosen) pin(chosen, cut(chosen)); } };
   async function take(way, { away = false } = {}) {
     if (way === 'record' && recording) { recording.webContents.send('stop'); return; } // The same shortcut ends it.
     if (busy) return;
@@ -183,12 +246,12 @@ export function makeCaptures({ ask, edit, say, hidden, log, part }) {
     try {
       if (way === 'paste') await paste();
       else {
-        const run = async () => { if (away) await wait(300); return way === 'record' ? record() : WAYS[way](); }; // Windows fades our window out.
+        const run = async () => { if (away) await wait(300); return (ELSE[way] ?? WAYS[way])(); }; // Windows fades our window out.
         const bytes = await (away ? hidden(run) : run());
         if (bytes && way === 'text') edit(`${(await ask('keep', bytes)).key}/text`);
         else if (bytes) await deliver(bytes);
       }
-    } catch (err) { say(way === 'paste' ? 'It wasn\'t sent' : way === 'record' ? 'The screen wasn\'t recorded' : 'The screen wasn\'t captured', err.message); } finally { busy = false; }
+    } catch (err) { say({ paste: 'It wasn\'t sent', record: 'The screen wasn\'t recorded', pin: 'It wasn\'t pinned', color: 'No colour was copied' }[way] ?? 'The screen wasn\'t captured', err.message); } finally { busy = false; }
   }
   /** Sets the shortcuts, and returns the ways whose shortcut another program has. */
   function apply({ keys = {}, after: next }) {
@@ -196,5 +259,5 @@ export function makeCaptures({ ask, edit, say, hidden, log, part }) {
     globalShortcut.unregisterAll();
     return Object.entries(keys).filter(([way, key]) => { if (!key) return false; try { return !globalShortcut.register(key, () => take(way)); } catch { return true; } }).map(([way]) => way);
   }
-  return { take, apply, stop: () => { globalShortcut.unregisterAll(); answer?.(null); } };
+  return { take, apply, can: (way) => way === 'paste' || Object.hasOwn(ELSE, way) || Object.hasOwn(WAYS, way), stop: () => { globalShortcut.unregisterAll(); answer?.(null); unpin(); } };
 }

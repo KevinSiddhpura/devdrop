@@ -16,9 +16,13 @@ Choose **Files** next to a connection to browse it. A click opens something. Onc
 
 **Captures** takes a picture of an area, a window or the whole screen. Before it's sent, you can crop it, draw arrows, boxes and lines, write on it, highlight parts and hide private details. **Send and copy link** uploads it to the connection and folder you chose. Captures can also be sent right away.
 
-**Record the screen** makes a video of an area or the whole screen, for up to an hour and without sound. A bar with the time and a **Stop** button lies next to it, and the shortcut stops it as well. Before it's sent, the first minute can be turned into a GIF. **Copy text from the screen** reads the text in an area and copies it, and pictures you open have a button for the same. The reading happens on this computer, for English and other languages in Latin letters.
+**Record the screen** makes a video of an area or the whole screen, for up to an hour and without sound. A bar with the time and a **Stop** button lies next to it, and the shortcut stops it as well. Before it's sent, the first minute can be turned into a GIF. **Copy text or a QR code** reads the text in an area, or what a QR code there says, and copies it. Pictures you open have a button for the same. The reading happens on this computer, for English and other languages in Latin letters.
 
-- The keyboard shortcuts are off until you turn them on. They then work in every program while DevDrop is running, and each one can be changed: Ctrl+Print Screen for an area, Ctrl+Alt+Print Screen for a window, Ctrl+Shift+Print Screen for the whole screen, Shift+Print Screen to record, Ctrl+Alt+T to copy text, and Ctrl+Alt+V to upload a copied picture or text.
+**Pin to the screen** keeps a part of the screen on top of all windows. Drag it to move it, turn the mouse wheel to change its size, and double-click or press Esc to close it. Pinned pictures are gone when DevDrop quits. **Pick a colour** shows the dots around the pointer in large and copies the colour you click, such as `#2E6FE9`.
+
+A link can be shown as a QR code, so that a phone can open it: right-click the file, or use the button next to a capture that was sent.
+
+- The keyboard shortcuts are off until you turn them on. They then work in every program while DevDrop is running, and each one can be changed: Ctrl+Print Screen for an area, Ctrl+Alt+Print Screen for a window, Ctrl+Shift+Print Screen for the whole screen, Shift+Print Screen to record, Ctrl+Alt+T to copy text, and Ctrl+Alt+V to upload a copied picture or text. Pinning and picking a colour have none until you choose one.
 - What's hidden or cropped away isn't in the file that's sent.
 - On your own server, anybody with the link can open a capture, and its name can't be guessed. **When their links end** makes the links of new captures stop after a day, a week or a month. Links to Google Drive and OneDrive only open for people who can already open the file there.
 - Captures that aren't sent yet stay in the `data` folder, the newest 10 of them. The list of the last 100 that were sent is kept there too.

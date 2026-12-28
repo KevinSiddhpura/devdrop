@@ -3,7 +3,7 @@
     "version": "0.1.0",
     "date": "2026-12-28",
     "items": [
-      "New: capture an area, a window or the whole screen, mark it or hide parts of it, and get a link to paste. Record the screen as a video or a GIF, and copy the text out of any picture.",
+      "New: capture an area, a window or the whole screen, mark it or hide parts of it, and get a link to paste. Record it as a video or a GIF, copy text, QR codes and colours from it, and pin a part of it on top.",
       "New: DevDrop is now an app with its own window. Everything it keeps is in its own folder.",
       "New: connect as many Google Drive and OneDrive accounts and DevDrop servers of your own as you like, name them and put them in groups.",
       "New: connect a server by pasting one link. One line sets up a new server, with HTTPS and without a domain.",

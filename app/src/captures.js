@@ -7,8 +7,8 @@ import { Readable } from 'node:stream';
 import { replaceFile } from './shared/list-file.js';
 import { Problem } from './shared/problem.js';
 
-export const WAYS = ['area', 'window', 'screen', 'record', 'text', 'paste'];
-const USUAL = { on: false, keys: { area: 'Control+PrintScreen', window: 'Control+Alt+PrintScreen', screen: 'Control+Shift+PrintScreen', record: 'Shift+PrintScreen', text: 'Control+Alt+T', paste: 'Control+Alt+V' }, after: 'edit', ends: null, id: null, folder: 'Screenshots' };
+export const WAYS = ['area', 'window', 'screen', 'record', 'text', 'pin', 'color', 'paste'];
+const USUAL = { on: false, keys: { area: 'Control+PrintScreen', window: 'Control+Alt+PrintScreen', screen: 'Control+Shift+PrintScreen', record: 'Shift+PrintScreen', text: 'Control+Alt+T', pin: '', color: '', paste: 'Control+Alt+V' }, after: 'edit', ends: null, id: null, folder: 'Screenshots' };
 const [DRAFTS, SENT] = [10, 100];
 /** The largest picture or text that's taken. A picture of several large screens is far below it. */
 export const LARGEST = 100 * 1024 * 1024;

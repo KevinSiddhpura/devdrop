@@ -1,6 +1,6 @@
 // Pictures and films of the screen: how to take one, where they go, and the links of those that were sent.
 import { useCallback, useEffect, useState } from 'react';
-import { AppWindow, ClipboardPaste, Copy, Crop, Film, ImageOff, Monitor, Pencil, Play, ScanText, Trash2, Video, X } from 'lucide-react';
+import { AppWindow, ClipboardPaste, Copy, Crop, Film, ImageOff, Monitor, Pencil, Pin, Pipette, Play, QrCode, ScanText, Trash2, Video, X } from 'lucide-react';
 import { api, ask, at, showError, tell, useApp, visit } from '@/lib/store';
 import { copyLink, openCapture, pressed, shown, takeOne, WAYS } from '@/lib/captures';
 import { when } from '@/lib/format';
@@ -10,11 +10,12 @@ import { Act, Field, Intro, Note, Panes, Screen, Section, Segments } from '@/com
 import { offer } from '@/components/common/right-click';
 import { Setting, SwitchSetting } from '@/components/common/setting';
 import { PlaceDialog } from '@/components/files/dialogs';
+import { QrDialog } from '@/components/files/qr-dialog';
 import { Thumb } from '@/components/files/items';
 import { FormDialog } from '@/components/connections/dialogs';
 import { Button } from '@/components/ui/button';
 
-const ICONS = { area: Crop, window: AppWindow, screen: Monitor, record: Video, text: ScanText, paste: ClipboardPaste };
+const ICONS = { area: Crop, window: AppWindow, screen: Monitor, record: Video, text: ScanText, pin: Pin, color: Pipette, paste: ClipboardPaste };
 
 export function CapturesPage() {
   const { saved } = useApp();
@@ -29,7 +30,7 @@ export function CapturesPage() {
   const target = saved.find((c) => c.id === all?.id);
   return (
     <Screen>
-      <Intro title={<>Capture and <span className="text-to">share</span></>} action={all?.can && <div className="flex flex-wrap gap-2">{['area', 'window', 'screen', 'record', 'text'].map((way) => { const Icon = ICONS[way]; return <Button key={way} size="sm" variant={way === 'area' ? 'default' : 'outline'} onClick={() => takeOne(way)}><Icon aria-hidden="true" />{WAYS[way]}</Button>; })}</div>}>Take a picture or a video of your screen, mark what matters, and get a link to paste anywhere. Text on the screen can be copied too.</Intro>
+      <Intro title={<>Capture and <span className="text-to">share</span></>} action={all?.can && <div className="grid gap-2">{[['area', 'window', 'screen', 'record'], ['text', 'pin', 'color']].map((row) => <div key={row[0]} className="flex flex-wrap gap-2">{row.map((way) => { const Icon = ICONS[way]; return <Button key={way} size="sm" variant={way === 'area' ? 'default' : 'outline'} onClick={() => takeOne(way)}><Icon aria-hidden="true" />{WAYS[way]}</Button>; })}</div>)}</div>}>Take a picture or a video of your screen, mark what matters, and get a link to paste anywhere. Text, QR codes and colours can be copied, and what you need to see can stay on top.</Intro>
       {all && <Panes cols="1fr 1.2fr">
         <Section title="How it works" className="gap-0 py-2">
           <Setting title={<p className="font-medium">Where captures go</p>} text={target ? `${target.name}${all.folder ? `, in ${all.folder}` : ''}` : 'Not chosen yet. You\'re asked the first time you send one.'}><Button size="sm" variant="outline" disabled={!saved.length} onClick={() => setChoosing(true)}>{target ? 'Change' : 'Choose'}</Button></Setting>
@@ -86,14 +87,17 @@ function Draft({ one, onGone }) {
   );
 }
 function Sent({ one, from, onGone }) {
+  const [code, setCode] = useState(false);
   const forget = async () => { onGone(await api('captures/forget', { item: { id: one.id, path: one.path } })); tell('Taken off the list'); };
   const open = () => visit(at('open', one.id, one.path));
   return (
-    <li className="flex items-center gap-4 border-b px-6 py-3" onContextMenu={offer(() => [one.url && { label: 'Copy link', Icon: Copy, run: () => copyLink(one) }, from && { label: 'Open', run: open }, null, { label: 'Take it off this list', Icon: X, run: forget }].filter((x) => x !== '' && x !== undefined))}>
+    <li className="flex items-center gap-4 border-b px-6 py-3" onContextMenu={offer(() => [one.url && { label: 'Copy link', Icon: Copy, run: () => copyLink(one) }, one.url && { label: 'Show as a QR code', Icon: QrCode, run: () => setCode(true) }, from && { label: 'Open', run: open }, null, { label: 'Take it off this list', Icon: X, run: forget }].filter((x) => x !== '' && x !== undefined))}>
       {from ? <button type="button" className="h-14 w-20 shrink-0" aria-label={`Open ${one.name}`} onClick={open}><Thumb id={one.id} item={one} cloud={isCloud(from)} className="size-full" /></button> : <span className="grid h-14 w-20 shrink-0 place-items-center bg-muted"><ImageOff className="size-5 text-muted-foreground" aria-hidden="true" /></span>}
       <div className="min-w-0 flex-1"><p className="truncate" title={one.name}>{one.name}</p><p className="text-sm text-muted-foreground">{when(one.modified)}, {from ? from.name : 'a connection that was removed'}</p></div>
       {one.url && <Act size="sm" variant="outline" onError={showError} onAct={() => copyLink(one)}><Copy aria-hidden="true" />Copy link</Act>}
+      {one.url && <Button size="icon" variant="ghost" aria-label={`QR code for ${one.name}`} title="Show as a QR code" onClick={() => setCode(true)}><QrCode aria-hidden="true" /></Button>}
       <Act size="icon" variant="ghost" busy="" aria-label={`Take ${one.name} off this list`} title="Take it off this list" onError={showError} onAct={forget}><X aria-hidden="true" /></Act>
+      {code && <QrDialog name={one.name} url={one.url} about={one.open ? '' : 'It only opens for people who can open the file in your drive.'} onClose={() => setCode(false)} />}
     </li>
   );
 }
