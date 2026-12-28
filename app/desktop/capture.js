@@ -24,7 +24,7 @@ export function makeCaptures({ ask, edit, say, hidden, log }) {
 
   function own() {
     const mine = session.fromPartition('capture'); // Kept in memory. What's allowed here isn't allowed for the main window.
-    mine.setPermissionRequestHandler((page, permission, done) => done(permission === 'media' && page.getURL().startsWith('file:')));
+    mine.setPermissionRequestHandler((page, permission, done) => done(permission === 'display-capture' && page.getURL().startsWith('file:')));
     mine.setPermissionCheckHandler((page, permission) => permission === 'media' && Boolean(page?.getURL().startsWith('file:')));
     return mine;
   }
