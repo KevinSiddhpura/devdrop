@@ -265,7 +265,7 @@ async function main() {
     const port = await choosePort();
     url = `http://127.0.0.1:${port}`;
     await session.defaultSession.cookies.set({ url, name: 'devdrop-session', value: SESSION, httpOnly: true, sameSite: 'strict' });
-    captures = makeCaptures({ ask: hand, edit, say, hidden });
+    captures = makeCaptures({ ask: hand, edit, say, hidden, log: write });
     menus();
     makeWindow();
     open();

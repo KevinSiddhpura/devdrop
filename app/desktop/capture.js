@@ -7,9 +7,9 @@ const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
 /**
  * `ask(name, bytes)` sends something to the service and gives its answer. `edit(key)` shows a picture in the main window, `say` shows a
- * message next to the clock, and `hidden(run)` puts the main window away while `run` works.
+ * message next to the clock, `hidden(run)` puts the main window away while `run` works, and `log` writes a line for the log.
  */
-export function makeCaptures({ ask, edit, say, hidden }) {
+export function makeCaptures({ ask, edit, say, hidden, log }) {
   let after = 'edit';
   let busy = false;
   let shown = []; // The windows that lie over the screens now.
@@ -80,6 +80,7 @@ export function makeCaptures({ ask, edit, say, hidden }) {
       if (!all.length) throw new Error('No window is open, or all of them are minimized.');
       const chosen = await choose([{ display: under(), first: true, about: { way: 'window', windows: all.map((s) => ({ id: s.id, name: s.name, picture: s.thumbnail.toDataURL() })) } }]);
       if (!chosen) return null;
+      if (chosen.failed) log(`A window couldn't be captured. ${chosen.failed}`);
       const image = nativeImage.createFromBuffer(Buffer.from(chosen.bytes ?? []));
       if (image.isEmpty()) throw new Error('That window can\'t be read.');
       return image.toPNG();

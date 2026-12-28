@@ -37,12 +37,14 @@ function chooseArea(picture) {
   return screen.decode().catch(() => {});
 }
 
+/** Some windows never give a picture. Nobody should have to wait for one. */
+const within = (work, what) => Promise.race([work, new Promise((_, no) => { setTimeout(() => no(new Error(what)), 8000); })]);
 /** One picture of a window, in its real size. */
 async function take(id) {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: 16384, maxHeight: 16384 } } });
+  const stream = await within(navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: 16384, maxHeight: 16384 } } }), 'it never opened');
   try {
     const video = Object.assign(document.createElement('video'), { srcObject: stream, muted: true });
-    await video.play();
+    await within(video.play(), 'no picture of it came');
     const canvas = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
     canvas.getContext('2d').drawImage(video, 0, 0);
     const blob = await new Promise((done) => { canvas.toBlob(done, 'image/png'); });
@@ -60,7 +62,7 @@ function chooseWindow(all) {
     button.addEventListener('click', async () => {
       if (going) return;
       going = true;
-      main.choose({ bytes: await take(id).catch(() => null) });
+      main.choose(await take(id).then((bytes) => ({ bytes }), (err) => ({ failed: `${err.name}: ${err.message}` })));
     });
     $('list').append(button);
   }
