@@ -1,0 +1,90 @@
+import { useEffect, useState } from 'react';
+import { ChevronRight, FileSpreadsheet, FileText, FileType, NotebookPen, Folder, FolderPlus, Laptop, Trash2 } from 'lucide-react';
+import { api, ask, showError, tell, useApp } from '@/lib/store';
+import { isCloud } from '@/lib/kinds';
+import { base, join, makeFile, makeFolder, moveTo, parent, rename } from '@/lib/files';
+import { day } from '@/lib/format';
+import { FormDialog } from '@/components/connections/dialogs';
+import { ErrorNote, Field, Row } from '@/components/common/bits';
+import { Dots } from '@/components/common/pixels';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+
+/** What a new file can be. */
+export const SORTS = [
+  { label: 'Word document', name: 'New document', ending: '.docx', Icon: FileText },
+  { label: 'Excel workbook', name: 'New workbook', ending: '.xlsx', Icon: FileSpreadsheet },
+  { label: 'text file', name: 'New text', ending: '.txt', Icon: FileType },
+  { label: 'Markdown note', name: 'New note', ending: '.md', Icon: NotebookPen },
+];
+/** `kind` is 'folder', 'file' or 'rename'. A file of a certain `sort`, one of SORTS, gets its ending by itself. `onMade` gets what was made. */
+export function NameDialog({ id, folder, kind, sort, item, onMade, onClose }) {
+  const [name, setName] = useState(item?.name ?? (sort ? sort.name : kind === 'file' ? 'New file.txt' : ''));
+  const whole = sort && !name.trim().toLowerCase().endsWith(sort.ending) ? `${name.trim()}${sort.ending}` : name;
+  const { saved } = useApp();
+  const cloud = isCloud(saved.find((c) => c.id === id));
+  const title = { folder: 'New folder', file: sort ? `New ${sort.label}` : 'New file', rename: `Rename ${item?.name}` }[kind];
+  // Only the part before the ending is selected, because that's what people want to change.
+  const select = (e) => { const dot = name.lastIndexOf('.'); e.target.setSelectionRange(0, dot > 0 && item?.type !== 'folder' ? dot : name.length); };
+  return (
+    <FormDialog title={title} about={kind === 'rename' ? (cloud ? 'Links to it keep working.' : 'Links to it change along with the name.') : sort ? 'It opens right away, so you can begin.' : kind === 'file' ? 'The ending says what it is: .docx for a Word document, .xlsx for a spreadsheet, .md or .txt for text.' : folder ? `In ${base(folder)}.` : 'In the top folder.'} yes={kind === 'rename' ? 'Rename' : 'Make'} ready={Boolean(name.trim()) && name !== item?.name} onClose={onClose}
+      onSave={async () => { if (kind === 'rename') await rename(id, item, name); else onMade?.(await (kind === 'file' ? makeFile : makeFolder)(id, folder, whole)); }}>
+      <Field label="Name" autoFocus maxLength={180} hint={sort && name.trim() ? `Saved as ${whole}` : undefined} value={name} onFocus={select} onChange={(e) => setName(e.target.value)} />
+    </FormDialog>
+  );
+}
+
+/** Walks through the folders to choose one. It does what dragging does, for everybody who doesn't drag. */
+export function MoveDialog({ id, items, onClose, onMoved }) {
+  const [at, setAt] = useState(parent(items[0].path));
+  const [folders, setFolders] = useState(null);
+  const [error, setError] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    let mine = true;
+    setFolders(null); setError(null);
+    api('files/list', { id, path: at }).then((r) => mine && setFolders(r.items.filter((i) => i.type === 'folder').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))), (e) => mine && setError(e));
+    return () => { mine = false; };
+  }, [id, at, again]);
+  const inside = (path) => items.some((i) => i.type === 'folder' && (path === i.path || path.startsWith(`${i.path}/`)));
+  const already = items.every((i) => parent(i.path) === at);
+  const row = 'flex min-h-11 w-full items-center gap-3 px-4 text-left hover:bg-raised disabled:opacity-50';
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle className="break-words">Move {items.length === 1 ? items[0].name : `${items.length} things`}</DialogTitle><DialogDescription>To {at ? at.split('/').join(' / ') : 'the top folder'}</DialogDescription></DialogHeader>
+        <ul className="max-h-[45vh] min-h-32 overflow-y-auto border">
+          {at && <li><button type="button" className={row} onClick={() => setAt(parent(at))}><ChevronRight className="size-4 -rotate-90 text-muted-foreground" aria-hidden="true" />One folder up</button></li>}
+          {folders?.map((f) => <li key={f.path} className="border-t first:border-t-0"><button type="button" disabled={inside(f.path)} className={row} onClick={() => setAt(f.path)}><Folder className="size-4 shrink-0 text-to" aria-hidden="true" /><span className="min-w-0 flex-1 break-words">{f.name}</span><ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" /></button></li>)}
+          {folders?.length === 0 && <li className="border-t px-4 py-3 text-muted-foreground first:border-t-0">No folders in here</li>}
+          {!folders && !error && <li className="p-4"><Dots /></li>}
+        </ul>
+        <ErrorNote error={error} />
+        <Row className="justify-between"><Button type="button" variant="ghost" onClick={() => setAdding(true)}><FolderPlus aria-hidden="true" />New folder</Button><Row><Button type="button" variant="outline" onClick={onClose}>Go back</Button><Button disabled={already || inside(at) || Boolean(error)} onClick={() => { onClose(); onMoved?.(); Promise.resolve(moveTo(id, items, at)).catch(showError); }}>Move here</Button></Row></Row>
+        {adding && <NameDialog id={id} folder={at} kind="folder" onClose={() => setAdding(false)} onMade={(f) => { setAgain((n) => n + 1); setAt(join(at, f.name)); }} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Which computers a server lets in. A lost one can be shut out from here. */
+export function ComputersDialog({ id, name, onClose }) {
+  const [list, setList] = useState(null);
+  const [error, setError] = useState(null);
+  const load = () => api('computers/list', { id }).then(setList, setError);
+  useEffect(() => { load(); }, [id]);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle className="break-words">Computers on {name}</DialogTitle><DialogDescription>Each computer that you connect gets its own token. Remove one that you lost or don't use any more, and it's shut out right away.</DialogDescription></DialogHeader>
+        <ErrorNote error={error} />
+        {!list && !error && <Dots />}
+        {list && <ul className="border">{list.items.map((c) => (
+          <li key={c.id} className="flex items-center gap-3 border-t py-2 pr-2 pl-4 first:border-t-0"><Laptop className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /><div className="min-w-0 flex-1"><p className="break-words">{c.name}{c.id === list.current && <span className="text-good"> (this one)</span>}</p><p className="text-sm text-muted-foreground">Connected on {day(c.added)}{c.used && `, last used on ${day(c.used)}`}</p></div>
+            {c.id !== list.current && <Button size="icon" variant="ghost" aria-label={`Remove ${c.name}`} title="Remove" onClick={() => ask(`Shut out ${c.name}?`, 'It can\'t reach this server any more, until somebody types AUTH_TOKEN there again.', 'Remove', async () => { await api('computers/remove', { id, computer: c.id }); tell('Computer removed'); await load(); }, true)}><Trash2 aria-hidden="true" /></Button>}
+          </li>))}{!list.items.length && <li className="px-4 py-3 text-muted-foreground">None have their own token yet.</li>}</ul>}
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,0 +1,9 @@
+# Built from ui/ for every release.
+/public/
+/release/
+/notes.md
+
+# What somebody keeps while trying the app from this folder.
+/data/
+/downloads/
+/.update/

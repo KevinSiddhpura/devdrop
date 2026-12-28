@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+*.sh text eol=lf
+# The script in it runs on Linux
+pterodactyl/*.json text eol=lf

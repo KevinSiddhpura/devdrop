@@ -1,8 +1,9 @@
 import path from "node:path";
 import express from "express";
 import { config } from "../config/index.js";
-import { requireAdmin } from "../middleware/auth.js";
-import { getStorageStats } from "../services/storage.js";
+import { requireAdmin, requireOwner } from "../middleware/auth.js";
+import { usage } from "../services/files.js";
+import { formatBytes } from "../utils/helpers.js";
 
 const router = express.Router();
 const dashboard = path.join(import.meta.dirname, "../../public/index.html");
@@ -14,8 +15,16 @@ router.get("/", (req, res) => {
     res.json({ status: "OK" });
 });
 
-router.get("/storage", requireAdmin, async (_, res) => {
-    res.json(await getStorageStats());
+router.get("/storage", requireOwner, async (_, res) => {
+    const { files, bytes } = await usage();
+    res.json({
+        totalFiles: files,
+        totalSize: bytes,
+        totalSizeFormatted: formatBytes(bytes),
+        maxFileSize: config.MAX_FILE_SIZE,
+        // Programs can tell from this that /api is there
+        api: 1
+    });
 });
 
 router.get("/config", requireAdmin, (_, res) => {

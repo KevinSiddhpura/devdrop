@@ -26,7 +26,8 @@ export async function startApp(settings = {}) {
     after(() => {
         server.closeAllConnections();
         server.close();
-        fs.rmSync(dir, { recursive: true, force: true });
+        // The last line of the log may still be on its way to the folder
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
 
     const { port } = server.address();

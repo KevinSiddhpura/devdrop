@@ -1,0 +1,39 @@
+import { ArrowUpRight } from 'lucide-react';
+import { AUTHOR } from '@/lib/author';
+import { opens } from '@/lib/store';
+import { Fold, Intro, Panes, Screen, Section } from '@/components/common/bits';
+import { ServerSetup } from '@/components/connections/dialogs';
+import { Button } from '@/components/ui/button';
+
+const QUESTIONS = [
+  ['Can DevDrop see my Google or Microsoft password?', 'No. You sign in on their own page in your browser. DevDrop only gets a key to your files, which is encrypted on this computer.'],
+  ['It asks me to sign in again', 'Google and Microsoft end a sign-in after a password change, or when it wasn\'t used for months. Choose Sign in next to the connection. Your files aren\'t affected.'],
+  ['How do I open and choose files?', 'A click chooses a file, and a double-click opens it. Hold Ctrl to choose more, or Shift for everything in between. The buttons above the list switch between a grid, a list and a compact list, and each folder remembers its own.'],
+  ['How do I put connections in groups?', 'Right-click a connection and choose Move to group, or drag it onto another group. Click the name of a group to fold it up.'],
+  ['How do I open a Google Doc or Sheet?', 'A double-click shows it for reading. To change it, choose Edit in Google Drive, which opens it in your browser. Right-click it to download it as a Word, Excel or PowerPoint file.'],
+  ['How do I connect another computer to my server?', 'Each link works for one computer. For another one, run sudo devdrop connect on the server, type connect in the console of its panel, or open its address in a browser, sign in and choose Connect the app.'],
+  ['The server doesn\'t accept my token', 'Make a new connection link on the server and paste that instead. With a token, use AUTH_TOKEN, not UPLOAD_TOKEN, and copy all of it. After changing it on the server, DevDrop has to be restarted there.'],
+  ['It says the server needs a secure address', 'Over plain http://, anyone on the same network could read your token. Every way to set up a server on this page adds HTTPS by itself. Then use the connection link. Only a server on this very computer may do without.'],
+  ['My browser warns about my server', 'On a port of its own or on a panel, DevDrop makes its own certificate. This app knows it from the connection link, but browsers don\'t, and people you send a file link to see the warning too. A domain with a web server in front solves that. The guide shows how.'],
+  ['It asks for a token again', 'Tokens and sign-ins are locked to your Windows account on this computer. After moving the DevDrop folder to another computer, give each one once more.'],
+  ['I deleted something by mistake', 'Open Files, choose the connection, then Trash, and put it back. It stays there for 30 days. For OneDrive, the link opens its recycle bin on the web.'],
+  ['Who can open my files?', 'Anyone who has the link of a file can open it, but nobody can list your files without a token. On the server, RANDOM_NAMES=true makes links that can\'t be guessed.'],
+  ['I lost a computer', 'Open Files, choose the server, then Computers, and remove it. It\'s shut out right away.'],
+  ['Where is everything kept?', 'In the data folder next to DevDrop.exe. To move DevDrop, quit it and move the whole folder.'],
+  ['How do I quit?', 'Closing the window leaves DevDrop running next to the clock. Use the power button at the top, or right-click the icon and choose Quit. You can change this in Settings.'],
+];
+
+export function Help() {
+  return (
+    <Screen>
+      <Intro title={<>How it <span className="text-to">works</span></>} art="help">DevDrop runs on this computer and talks to your clouds and servers directly. Nothing goes through anyone else.</Intro>
+      <Panes cols="1fr 1fr">
+        <Section title="Set up your own server">
+          <ServerSetup />
+          <div><Button asChild variant="outline"><a href={`${AUTHOR.project}#readme`} target="_blank" rel="noreferrer" aria-label={`Read the guide, ${opens()}`}>Read the guide<ArrowUpRight aria-hidden="true" /></a></Button></div>
+        </Section>
+        <Section title="Questions"><div>{QUESTIONS.map(([q, a]) => <div key={q} className="-mt-px"><Fold title={q}><p>{a}</p></Fold></div>)}</div></Section>
+      </Panes>
+    </Screen>
+  );
+}

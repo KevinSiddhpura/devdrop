@@ -70,6 +70,12 @@ export function loadConfig(source) {
         warnings.push("DOMAIN is still the example value, so the links DevDrop returns will not work.");
     }
 
+    // With "auto", DevDrop does HTTPS itself unless DOMAIN belongs to a web server in front of it, on another port.
+    const auto = env("HTTPS")?.toLowerCase() === "auto";
+    const secure = domain.toLowerCase().startsWith("https:");
+    const ownHttps = auto ? secure && Number(new URL(domain).port || 443) === port : boolean("HTTPS");
+    if (ownHttps && !secure) throw new ConfigError(`With HTTPS=true, DOMAIN must start with https://, but it is "${domain}".`);
+
     const authToken = token("AUTH_TOKEN");
     if (!authToken) {
         throw new ConfigError('AUTH_TOKEN is not set. Run "npm run setup" to create a .env file with a random token.');
@@ -83,15 +89,19 @@ export function loadConfig(source) {
         PORT: port,
         HOST: env("HOST") ?? "0.0.0.0",
         DOMAIN: domain,
+        // True when DevDrop answers with HTTPS itself, using its own certificate
+        HTTPS: ownHttps,
         AUTH_TOKEN: authToken,
         UPLOAD_TOKEN: uploadToken,
         UPLOAD_DIR: path.resolve(env("UPLOAD_DIR") ?? "./uploads"),
         LOG_DIR: path.resolve(env("LOG_DIR") ?? "./logs"),
         MAX_FILE_SIZE: size("MAX_FILE_SIZE", "50MB"),
+        // 0 deletes for good right away
+        TRASH_DAYS: integer("TRASH_DAYS", 30, 0, 3650),
         RANDOM_NAMES: boolean("RANDOM_NAMES"),
 
         // Number of reverse proxies in front of DevDrop (Nginx, Cloudflare, etc.)
-        TRUST_PROXY: integer("TRUST_PROXY", 0, 0),
+        TRUST_PROXY: integer("TRUST_PROXY", auto && secure && !ownHttps ? 1 : 0, 0),
 
         RATE_LIMIT_WINDOW: duration("RATE_LIMIT_WINDOW", "15m"),
         RATE_LIMIT_MAX: integer("RATE_LIMIT_MAX", 100, 1),

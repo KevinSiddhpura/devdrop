@@ -1,0 +1,52 @@
+{
+    "_comment": "DevDrop for Pterodactyl and Pelican. How to use it: https://github.com/KevinSiddhpura/devdrop#on-a-pterodactyl-panel",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "exported_at": "2026-12-28T00:00:00+00:00",
+    "name": "DevDrop",
+    "author": "KevinSiddhpura@users.noreply.github.com",
+    "description": "Your own server for the DevDrop app. Start it, then paste the connection link from the console into the app.",
+    "features": null,
+    "docker_images": {
+        "Node.js 24": "ghcr.io/pterodactyl/yolks:nodejs_24"
+    },
+    "file_denylist": [],
+    "startup": "node server.js",
+    "config": {
+        "files": "{}",
+        "startup": "{\"done\": \"DevDrop is running\"}",
+        "logs": "{}",
+        "stop": "^C"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/bash\n# Puts DevDrop into the server's folder. Reinstalling updates it, and keeps its files and settings.\nset -euo pipefail\n\nSOURCE=${DEVDROP_SOURCE:-https://codeload.github.com/KevinSiddhpura/devdrop/tar.gz/refs/heads/main}\nPARTS=(server.js package.json package-lock.json .env.example README.md public scripts src node_modules)\n\n# Everything is put together elsewhere first, so a failed download changes nothing\nwork=$(mktemp -d)\ncd \"$work\"\necho \"Downloading DevDrop\"\n# shellcheck disable=SC2016 # That's JavaScript\nnode -e 'fetch(process.argv[1]).then(async (res) => { if (!res.ok) throw new Error(`The download answered with ${res.status}`); fs.writeFileSync(\"devdrop.tar.gz\", Buffer.from(await res.arrayBuffer())); })' \"$SOURCE\"\nmkdir new\ntar -xzf devdrop.tar.gz -C new --strip-components=1 --no-same-owner\ncd new\nnpm ci --omit=dev --no-audit --no-fund --loglevel=error\n\nmkdir -p /mnt/server\nfor part in \"${PARTS[@]}\"; do\n    rm -rf \"/mnt/server/$part\"\n    cp -R \"$part\" \"/mnt/server/$part\"\ndone\necho \"DevDrop is installed. Start the server, and it shows a connection link in the console.\"\n",
+            "container": "node:24-trixie-slim",
+            "entrypoint": "bash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Address",
+            "description": "Leave this empty to use the server's own IP address and port. If a web server with HTTPS sits in front, such as Nginx, fill in its address, such as https://files.example.com. For a domain that points straight here, add the port: https://files.example.com:2031",
+            "env_variable": "DOMAIN",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:255",
+            "field_type": "text"
+        },
+        {
+            "name": "Largest file",
+            "description": "Such as 500MB or 10GB.",
+            "env_variable": "MAX_FILE_SIZE",
+            "default_value": "10GB",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:20",
+            "field_type": "text"
+        }
+    ]
+}

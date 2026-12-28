@@ -1,0 +1,161 @@
+// Answers the interface. Only the window that was started together with this process gets an answer.
+import { createHash, timingSafeEqual } from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { Writable } from 'node:stream';
+import { Connections } from './connections/connections.js';
+import { Media } from './files/media.js';
+import { Transfers } from './files/transfers.js';
+import { DOWNLOADS, PUBLIC } from './paths.js';
+import { Problem } from './shared/problem.js';
+import { allNews } from './update/news.js';
+import { SMALL, Updater } from './update/update.js';
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.woff': 'font/woff', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
+/** The window's process knows these words too. */
+const UNSAVED = 'a document with unsaved changes';
+export const COOKIE = 'devdrop-session';
+const digest = (text) => createHash('sha256').update(String(text)).digest();
+/** The largest file that can be opened in the window. */
+const OPENED = 50 * 1024 * 1024;
+const HEADERS = {
+  'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin',
+  'Content-Security-Policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+};
+
+/**
+ * `session` is made new at every start and known only to the window's process, which gives it to the page as a cookie that
+ * scripts can't read. Without it, any program on this computer could use the connections.
+ */
+export function createApp({ dataDir, session, desktop, connections, updates, downloads = DOWNLOADS, window, log = () => {}, onQuit = () => {}, publicDir = PUBLIC }) {
+  if (!session || session.length < 32) throw new Error('A session secret is needed');
+  fs.mkdirSync(dataDir, { recursive: true });
+  const links = connections ?? new Connections({ dataDir, log });
+  const transfers = new Transfers({ links, dataDir, downloads, window, log });
+  const media = new Media({ links, log });
+  const expected = digest(session);
+  const known = (text) => timingSafeEqual(digest(text), expected);
+  let asked = 0; // Requests being answered that an update has to wait for.
+  let leaving = false;
+  let unsaved = false; // Whether something in the window was changed and isn't saved yet.
+  const busy = () => transfers.busy() ?? (unsaved ? UNSAVED : null);
+  const updater = updates && new Updater({ dataDir, log, ...updates, restart: updates.restart && (async () => { leaving = true; await shutdown(); await updates.restart(); }), working: () => busy() ?? (asked ? SMALL : null) });
+  if (updater) updater.watch(updates.first);
+
+  const needUpdater = (run) => (body) => { if (!updater) throw new Problem('This copy can\'t update itself'); return run(body); };
+  /** Something about the files of one connection. */
+  const files = (run) => ({ id, ...body }) => links.use(id, (kind, to) => run(kind, to, body));
+  const routes = {
+    'POST /api/files/list': files((kind, to, { path: at }) => kind.list(to, at ?? '')),
+    'POST /api/files/open': files(async (kind, to, { path: at, preview }) => {
+      const parts = [];
+      let about;
+      await kind.download(to, { path: at, preview: preview === true, sink: () => new Writable({ write(part, _, next) { parts.push(part); next(); } }), onStart: (a) => { if (a.size > OPENED) throw new Problem('This file is too large to open here', '', 'Download it instead.'); about = a; } });
+      return { bytes: Buffer.concat(parts), edition: about.edition };
+    }),
+    // Films and music are played while they come in, however large they are.
+    'POST /api/files/play': ({ id, path: at }) => ({ url: media.add(id, String(at ?? '')) }),
+    // Own servers have none. The page makes them itself then.
+    'POST /api/files/thumbnail': files(async (kind, to, { path: at }) => { const bytes = await kind.thumbnail?.(to, at ?? '').catch(() => null); return bytes ? { bytes } : {}; }),
+    'POST /api/files/search': files((kind, to, { text }) => kind.search(to, text ?? '')),
+    'POST /api/files/folder': files((kind, to, { path: at }) => kind.createFolder(to, at ?? '')),
+    'POST /api/files/move': files((kind, to, { from, into }) => kind.move(to, from, into)),
+    'POST /api/files/remove': files(async (kind, to, { path: at }) => { const trashed = await kind.remove(to, at ?? ''); return typeof trashed === 'string' ? { trashed } : {}; }),
+    'POST /api/files/trash': files((kind, to) => kind.trash(to)),
+    'POST /api/files/restore': files((kind, to, { item }) => kind.restore(to, item)),
+    'POST /api/files/purge': files(async (kind, to, { item, all }) => { if (!item && all !== true) throw new Problem('Choose something to delete'); await kind.purge(to, item); return {}; }),
+    'POST /api/computers/list': files((kind, to) => kind.devices(to)),
+    'POST /api/computers/remove': files(async (kind, to, { computer }) => { await kind.removeDevice(to, computer); return {}; }),
+    'GET /api/transfers': () => transfers.list(),
+    'POST /api/transfers/download': async (body) => { await transfers.download(body); return transfers.list(); },
+    'POST /api/transfers/retry': ({ key }) => { transfers.retry(key); return transfers.list(); },
+    'POST /api/transfers/cancel': ({ key }) => { transfers.cancel(key); return transfers.list(); },
+    'POST /api/transfers/clear': ({ key }) => { transfers.clear(key); return transfers.list(); },
+    'POST /api/transfers/show': ({ key }) => { transfers.show(key); return {}; },
+    'GET /api/downloads': () => ({ folder: transfers.folder }),
+    'POST /api/downloads/choose': () => transfers.choose(),
+    'POST /api/downloads/usual': () => transfers.usual(),
+    'GET /api/connections': () => links.list(),
+    'POST /api/connections/add': async (body) => ({ id: await links.add(body) }),
+    'GET /api/connections/kinds': () => links.ready(),
+    'POST /api/connections/sign-in': (body) => links.signIn(body),
+    'POST /api/connections/sign-in/wait': ({ key }) => links.signedIn(key),
+    'POST /api/connections/sign-in/cancel': ({ key }) => { links.cancelSignIn(key); return {}; },
+    'POST /api/connections/edit': async (body) => { await links.edit(body); return {}; },
+    'POST /api/connections/group': (body) => { links.renameGroup(body); return {}; },
+    'POST /api/connections/remove': async ({ id }) => { await links.remove(id); return {}; },
+    'POST /api/connections/check': async ({ id }) => { await (id ? links.check(id) : links.checkAll()); return links.list(); },
+    'GET /api/update': () => updater?.view() ?? null,
+    'POST /api/update/check': needUpdater(async () => { await updater.check(); return updater.view(); }),
+    'POST /api/update/start': needUpdater(() => { updater.start(); return updater.view(); }),
+    'POST /api/update/cancel': needUpdater(() => { updater.cancel(); return updater.view(); }),
+    'POST /api/update/later': needUpdater(() => { updater.later(); return updater.view(); }),
+    'POST /api/update/turn': needUpdater(({ on }) => { updater.turn(on); return updater.view(); }),
+    'POST /api/update/seen': needUpdater(() => { updater.seen(); return updater.view(); }),
+    'GET /api/news': () => allNews(),
+    'GET /api/desktop': () => ({ tray: desktop?.tray ?? true, busy: busy() }),
+    'POST /api/desktop': ({ tray }) => { desktop?.turn(tray === true); return { tray: desktop?.tray ?? true, busy: busy() }; },
+    'POST /api/unsaved': ({ on }) => { unsaved = on === true; return {}; },
+    'POST /api/quit': () => { setTimeout(async () => { await shutdown(); onQuit(); }, 100); return {}; },
+  };
+
+  async function shutdown() { updater?.stop(); transfers.stop(); links.stop(); }
+
+  function send(res, status, type, body) {
+    res.writeHead(status, { 'Content-Type': type === 'application/wasm' ? type : `${type}; charset=utf-8`, ...HEADERS });
+    res.end(body);
+  }
+  const readBody = async (req) => {
+    let text = '';
+    req.setEncoding('utf8'); // A letter can be split between two chunks.
+    for await (const chunk of req) { text += chunk; if (text.length > 1e6) throw new Problem('That request is too large'); }
+    try { const body = text ? JSON.parse(text) : {}; if (body && typeof body === 'object' && !Array.isArray(body)) return body; } catch { /* handled below */ }
+    throw new Problem('That request couldn\'t be read');
+  };
+  /** The page sends the cookie by itself. The window's process sends the secret in a header. */
+  function allowed(req) {
+    const header = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+    if (header) return known(header);
+    const cookie = (req.headers.cookie ?? '').split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`));
+    return Boolean(cookie) && known(cookie.slice(COOKIE.length + 1));
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const { port } = server.address();
+      // The first check stops websites that pretend to be this address, the second every other program and page.
+      if (req.headers.host !== `127.0.0.1:${port}` || !allowed(req)) return send(res, 403, 'text/plain', 'Forbidden');
+      const url = new URL(req.url, 'http://127.0.0.1');
+      if (url.pathname.startsWith('/api/')) {
+        const name = `${req.method} ${url.pathname}`;
+        const upload = name === 'PUT /api/transfers/upload';
+        if (!upload && !Object.hasOwn(routes, name)) return send(res, 404, 'application/json', '{}');
+        // A page elsewhere can't add this header without being asked first, and that is never allowed.
+        if (req.headers['x-devdrop'] !== '1') return send(res, 403, 'text/plain', 'Forbidden');
+        const counts = !upload && req.method === 'POST' && !url.pathname.startsWith('/api/update/');
+        if (counts) asked++;
+        try {
+          if ((counts || upload) && leaving) throw new Problem('DevDrop is being updated', '', 'Wait a moment, then try again.');
+          if (upload) return send(res, 200, 'application/json', JSON.stringify(await transfers.upload(req, Object.fromEntries(url.searchParams))));
+          const body = req.method === 'POST' ? await readBody(req) : {};
+          const answer = await routes[name](body);
+          if (Buffer.isBuffer(answer?.bytes)) { res.setHeader('X-Version', answer.edition ?? ''); return send(res, 200, 'application/octet-stream', answer.bytes); }
+          return send(res, 200, 'application/json', JSON.stringify(answer));
+        } catch (err) {
+          if (upload) req.resume(); // The page only listens once everything is sent.
+          const { title, detail, fix, code } = err instanceof Problem ? err : { title: 'Something went wrong', detail: err.message, fix: '' };
+          log(`${title}${detail ? `. ${detail}` : ''}`, { bad: true });
+          return send(res, 400, 'application/json', JSON.stringify({ title, detail, fix, code }));
+        } finally { if (counts) asked--; }
+      }
+      if (req.method === 'GET' && url.pathname.startsWith('/media/')) return await media.answer(req, res, url.pathname.slice(7), HEADERS);
+      const file = path.join(publicDir, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
+      if (req.method !== 'GET' || !file.startsWith(publicDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'text/plain', 'Not found');
+      return send(res, 200, TYPES[path.extname(file)] ?? 'application/octet-stream', fs.readFileSync(file));
+    } catch {
+      if (!res.headersSent) send(res, 400, 'text/plain', 'Bad request');
+    }
+  });
+  return { server, shutdown };
+}

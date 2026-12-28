@@ -16,6 +16,13 @@ test("random names keep the original name and extension", async () => {
     assert.match(name, /^shot-[\w-]{12}\.png$/);
 });
 
+test("the app's uploads get random names too, but replacing keeps the link", async () => {
+    const send = async (name, conflict) => (await (await request(`/api/content?path=${encodeURIComponent(name)}&conflict=${conflict}`, { method: "PUT", token: ADMIN, body: "x" })).json()).name;
+    const name = await send("app.png", "fail");
+    assert.match(name, /^app-[\w-]{12}\.png$/);
+    assert.equal(await send(name, "replace"), name);
+});
+
 test("uploads are limited", async () => {
     assert.equal((await put("b.txt", "x")).status, 200);
     assert.equal((await put("c.txt", "x")).status, 429);

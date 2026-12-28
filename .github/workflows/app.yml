@@ -1,0 +1,75 @@
+# Tests the desktop app, and packs it on Windows. The .zip can be downloaded from the run.
+name: App
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            app/package-lock.json
+            app/ui/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: app
+      - run: npm run ui:install && npm run ui:build
+        working-directory: app
+      - run: npm test
+        working-directory: app
+      - run: npx playwright-core install --with-deps --only-shell chromium
+        working-directory: app
+      - run: npm run test:screens
+        working-directory: app
+        env:
+          SCREENS: ${{ runner.temp }}/screens
+      - name: Keep pictures of every page
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: ignore
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: .
+      - run: npm run ui:install
+      - run: npm run ui:build
+      - run: npm test
+      - run: npm run desktop:install
+      - name: Fill in how DevDrop is registered with Google and Microsoft
+        run: npm run clients
+        env:
+          DEVDROP_GOOGLE_CLIENT_ID: ${{ secrets.DEVDROP_GOOGLE_CLIENT_ID }}
+          DEVDROP_GOOGLE_CLIENT_SECRET: ${{ secrets.DEVDROP_GOOGLE_CLIENT_SECRET }}
+          DEVDROP_MICROSOFT_CLIENT_ID: ${{ secrets.DEVDROP_MICROSOFT_CLIENT_ID }}
+      - run: npm run desktop:pack
+      - name: Try out what was packed
+        run: npm run test:packed
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: app/release/*-windows.zip
+          if-no-files-found: error
+          compression-level: 0

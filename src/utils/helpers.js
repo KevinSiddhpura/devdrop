@@ -7,6 +7,9 @@ export function splitExtension(name) {
     return { stem: name.slice(0, name.length - ext.length), ext };
 }
 
+/** The name as it can be stored: no control characters, nothing that Windows refuses, and not too long. */
+export const cleanName = (name) => (/[\\/]/.test(name) ? null : sanitizeFilename(name));
+
 /** Turns a client-supplied name into one that is safe to store, or returns null. */
 export function sanitizeFilename(name) {
     if (typeof name !== "string") return null;
@@ -42,3 +45,12 @@ export function formatBytes(bytes) {
     const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), sizes.length - 1);
     return `${(bytes / 1024 ** i).toFixed(2)} ${sizes[i]}`;
 }
+
+/** What is shown with a new connection link, wherever it is asked for. */
+export const howToConnect = (link) => `
+In the DevDrop app, choose "Your own server" and paste this link:
+
+  ${link}
+
+It works for one computer and for one hour. Do not share it: it gives full access to your files.
+`;

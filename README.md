@@ -5,6 +5,7 @@
 DevDrop is a small file upload server that you host yourself. Drop a file in the browser, take a screenshot with ShareX, or run one `curl` command, and you get a link to share. Files live in a plain folder, with no database.
 
 - [Quick start](#quick-start)
+- [Desktop app](#desktop-app)
 - [Uploading](#uploading)
 - [Settings](#settings)
 - [API](#api)
@@ -13,6 +14,68 @@ DevDrop is a small file upload server that you host yourself. Drop a file in the
 - [Upgrading from version 1](#upgrading-from-version-1)
 
 ## Quick start
+
+### On a server
+
+You need a Linux server with Ubuntu or Debian that isn't used for a website yet. Sign in to it and paste this line:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install.sh | sudo bash
+```
+
+It installs everything, sets up HTTPS and prints a link. Paste that link into the [desktop app](#desktop-app) under **Your own server**, and you're connected. If your hosting provider has a firewall, allow ports 80 and 443 there.
+
+You don't need a domain. If you have one that points to the server, add it to the end: `... | sudo bash -s -- files.example.com`
+
+### On a server that's in use
+
+If the server runs a website already, give DevDrop a port of its own. It doesn't touch the website:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install.sh | sudo bash -s -- --port 8443
+```
+
+Allow that port in the firewall of your hosting provider, if it has one. On a Linux machine at home, put its address in your network in front: `... | sudo bash -s -- 192.168.1.20 --port 8443`
+
+DevDrop then [makes its own certificate](#its-own-certificate). To use a domain and a normal certificate instead, set it up [behind Nginx](#behind-nginx).
+
+### Commands on the server
+
+These work after either of the two lines above.
+
+| Command on the server | What it does |
+|---|---|
+| `sudo devdrop connect` | Prints a link for one more computer |
+| `sudo devdrop update` | Installs the newest version. Your files and settings stay |
+| `sudo devdrop log` | Shows what went wrong |
+
+Files are in `/var/lib/devdrop`, and the settings and tokens in `/etc/devdrop/devdrop.env`.
+
+### On a Pterodactyl panel
+
+This works on Pterodactyl and Pelican. There are no settings to fill in.
+
+**If you manage the panel:**
+
+1. Download [egg-devdrop.json](pterodactyl/egg-devdrop.json).
+2. In the admin area, open **Nests**, choose **Import Egg** and select the file.
+3. Make a server with the DevDrop egg. 512 MB of memory is enough. Its disk space is what your files can use.
+
+**If you rent a server on somebody else's panel:** choose their Node.js server, with Node.js 22 or newer. Set the Git repository to `https://github.com/KevinSiddhpura/devdrop` and the main file to `server.js`.
+
+Then start the server. The console shows a connection link to paste into the [desktop app](#desktop-app).
+
+| In the console | What it does |
+|---|---|
+| `connect` | Shows a link for one more computer |
+| `stop` | Stops DevDrop |
+
+To update, choose **Reinstall Server** in the server's settings on the panel. With the DevDrop egg, your files and settings stay. On somebody else's Node.js server, ask first what reinstalling deletes.
+
+- **The link has the wrong address:** DevDrop looks its public address up. In your home network, or when you want to use a domain, set **Address** on the **Startup** page, with the port: `https://192.168.1.20:2031`. On a Node.js server, put `DOMAIN=https://192.168.1.20:2031` in the `.env` file.
+- **You have a web server with HTTPS in front:** set the address without a port, such as `https://files.example.com`. DevDrop then leaves HTTPS to it. Let it pass everything to the server's IP address and port, as shown under [Behind Nginx](#behind-nginx), and use a firewall so that nothing else can reach that port.
+
+### On your own computer
 
 You need [Node.js](https://nodejs.org) 22 or newer.
 
@@ -24,7 +87,13 @@ npm run setup
 npm start
 ```
 
-`npm run setup` asks for your public address, then creates a `.env` file with random tokens and prints the one you sign in with. Open the address in your browser and paste the token.
+`npm run setup` asks for your public address, then creates a `.env` file with random tokens and prints the one you sign in with. Open the address in your browser and paste the token. For the desktop app, run `npm run connect` and paste the link it prints.
+
+To reach it from other computers in your network, give setup this computer's address with a port, such as `npm run setup -- https://192.168.1.20:3000`. DevDrop then [makes its own certificate](#its-own-certificate).
+
+## Desktop app
+
+There is also a Windows app that keeps all your DevDrop servers, Google Drive and OneDrive accounts in one window. You can manage the files in it, and edit text, Word and Excel files. See [app/README.md](app/README.md).
 
 ## Uploading
 
@@ -49,11 +118,13 @@ Settings come from `.env` or from real environment variables, which win. Restart
 | `AUTH_TOKEN` | required | Full access: the dashboard, uploads, listing and deleting |
 | `UPLOAD_TOKEN` | none | Can only upload. Used in the ShareX file when set, and good for scripts and bots |
 | `DOMAIN` | `http://localhost:PORT` | Public address, used in the links that uploads return |
+| `HTTPS` | `false` | `true` makes DevDrop do HTTPS itself, with [its own certificate](#its-own-certificate). `auto` does so unless `DOMAIN` has another port than DevDrop, which means that a web server is in front |
 | `RANDOM_NAMES` | `false` | Adds random characters to file names so that links cannot be guessed. Setup turns this on |
 | `PORT` | `3000` | Port to listen on. `SERVER_PORT` wins over it, for Pterodactyl |
 | `HOST` | `0.0.0.0` | Network address to listen on |
 | `TRUST_PROXY` | `0` | Number of proxies in front of DevDrop |
 | `MAX_FILE_SIZE` | `50MB` | Largest upload: `500KB`, `50MB`, `2GB`, or a number of bytes |
+| `TRASH_DAYS` | `30` | How long deleted files stay in the trash. `0` deletes them for good right away |
 | `UPLOAD_DIR` | `./uploads` | Where files are stored |
 | `LOG_DIR` | `./logs` | Where daily request logs are written |
 | `RATE_LIMIT_WINDOW` | `15m` | Period for the next two limits |
@@ -73,11 +144,11 @@ Send the token as `Authorization: Bearer YOUR_TOKEN`. Errors look like `{"error"
 | `POST /upload` | either | The same, with the name in an `x-filename` header |
 | `GET /files/:name` | none | The file |
 | `GET /files` | `AUTH_TOKEN` | All files, newest first |
-| `DELETE /files/:name` | `AUTH_TOKEN` | Deletes a file |
+| `DELETE /files/:name` | `AUTH_TOKEN` | Moves a file to the trash. Its link stops working right away |
 | `GET /storage` | `AUTH_TOKEN` | Number of files, space used and the size limit |
 | `GET /config` | `AUTH_TOKEN` | The ShareX file |
 
-The upload body is the raw file, not a multipart form. An upload returns:
+`GET /files` lists the top folder only. The upload body is the raw file, not a multipart form. An upload returns:
 
 ```json
 { "url": "https://files.example.com/files/photo.png", "name": "photo.png" }
@@ -85,9 +156,39 @@ The upload body is the raw file, not a multipart form. An upload returns:
 
 Always use the returned `url` or `name`. The stored name can differ from the one you sent, because DevDrop removes unsafe characters, adds `(1)` when a name is taken, and adds random characters when `RANDOM_NAMES` is on.
 
+### Folders, moving and the trash
+
+The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected computer. Errors also have a `code`, such as `exists`. Paths look like `photos/summer.jpg`, and an empty path is the top folder.
+
+| Request | Result |
+|---|---|
+| `GET /api/items?path=` | What is in a folder |
+| `GET /api/search?q=` | Everything with `q` in its name, in all folders |
+| `POST /api/folders` | Makes the folder in `{"path"}` |
+| `POST /api/move` | Moves or renames `{"from", "to"}`. It never overwrites |
+| `GET /api/content?path=` | Downloads a file |
+| `PUT /api/content?path=&conflict=` | Stores the request body. If the name is taken, `fail` refuses, `keep` picks a free name, and `replace` moves the old file to the trash. With `&version=`, it is only replaced if it is still that version |
+| `DELETE /api/items?path=` | Moves a file or folder to the trash |
+| `GET /api/trash` | What is in the trash |
+| `POST /api/trash/:id/restore` | Puts an item back |
+| `DELETE /api/trash/:id`, `DELETE /api/trash` | Deletes one item, or everything in the trash, for good |
+| `POST /api/invites` | Makes a connection link. Its code works for one computer and for one hour. Needs `AUTH_TOKEN` |
+| `POST /api/devices` | Gives a computer its own token, for `{"name"}`. Needs `AUTH_TOKEN`, or the code of a connection link |
+| `GET /api/devices`, `DELETE /api/devices/:id` | Lists the connected computers, and disconnects one |
+
+Trash and connected computers are kept in hidden folders inside `UPLOAD_DIR`, so a backup of that folder has everything.
+
 ## Deploying
 
-### Ubuntu server with Nginx
+### Its own certificate
+
+A certificate that every browser knows needs port 80 or 443, or a domain. Without those, DevDrop makes its own. The connection is just as well encrypted, and the connection link tells the desktop app which certificate is the right one, so nobody can pretend to be your server.
+
+Browsers don't know that certificate and warn about it. Everyone who opens a link to one of your files sees that warning too. If you share a lot of links, use a domain, with [the first line](#on-a-server) or [behind Nginx](#behind-nginx).
+
+The certificate is in `.devdrop` inside `UPLOAD_DIR`. If it is deleted, DevDrop makes a new one, and every computer needs a new connection link.
+
+### Behind Nginx
 
 Install Node.js with [nvm](https://github.com/nvm-sh/nvm), then DevDrop:
 
@@ -144,27 +245,15 @@ sudo apt install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d files.example.com
 ```
 
-### Pterodactyl
-
-Use a Node.js egg with Node 22 or newer and the startup command `node server.js`. Set these variables, or put them in a `.env` file:
-
-```env
-SERVER_PORT=2031
-DOMAIN=https://files.example.com
-AUTH_TOKEN=<openssl rand -hex 32>
-UPLOAD_TOKEN=<openssl rand -hex 32>
-RANDOM_NAMES=true
-TRUST_PROXY=1
-```
-
-On the host, use the Nginx configuration above with `proxy_pass http://SERVER_IP:SERVER_PORT;`. Keep `HOST` at its default, and use a firewall so that only Nginx can reach the port.
-
 ## Security
 
 - **Anyone with a file's link can open it.** Turn on `RANDOM_NAMES` so that links cannot be guessed, and do not upload secrets.
-- **Use HTTPS**, or your token can be read on the network.
+- **Use HTTPS**, or your token can be read on the network. Every way under [Quick start](#quick-start) sets it up, except on your own computer without an address.
 - **Give scripts and other devices `UPLOAD_TOKEN`**, so that a leaked copy cannot list or delete files. To replace a token, change it in `.env` and restart.
 - **Set `TRUST_PROXY` to the real number of proxies.** If it is too high, visitors can fake their address and avoid the limits.
+- **A connection link gives full access to one computer.** It works once and for one hour. Don't send it to anyone.
+- **Each computer with the desktop app has its own token.** It cannot see the other tokens or let others in. If you lose a computer, remove it in the app under **Computers**.
+- Links to files in folders are public too. A folder's name is part of the link, and cannot be listed without a token.
 - Uploaded web pages and SVG images open with scripts turned off, because they share an address with the dashboard.
 - The dashboard keeps your token only until you close the tab.
 

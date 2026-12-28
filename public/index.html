@@ -13,12 +13,24 @@
 <header>
     <h1>DevDrop</h1>
     <nav id="account" hidden>
+        <button type="button" id="connect">Connect the app</button>
         <button type="button" id="sharex">Get ShareX file</button>
         <button type="button" id="sign-out">Sign out</button>
     </nav>
 </header>
 
 <main>
+    <section id="link-box" hidden aria-labelledby="link-heading">
+        <h2 id="link-heading">Connect the DevDrop app</h2>
+        <p>In the app, choose <strong>Your own server</strong> and paste this link.</p>
+        <div class="field">
+            <input id="link" readonly aria-label="Connection link">
+            <button type="button" class="primary" id="copy-link">Copy link</button>
+        </div>
+        <p class="hint">It works for one computer and for one hour. Don’t share it: it gives full access to your files.</p>
+        <button type="button" id="close-link">Close</button>
+    </section>
+
     <form id="sign-in" hidden>
         <h2>Sign in to upload and manage files</h2>
         <label for="token">Access token</label>

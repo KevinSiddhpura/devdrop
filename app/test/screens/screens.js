@@ -1,0 +1,673 @@
+// Uses the built interface in a real browser, with pretend servers behind it. Run "npm run ui:build" first.
+// With SCREENS set to a folder, it keeps a picture of every page there.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { randomBytes } from 'node:crypto';
+import { strFromU8, unzipSync } from 'fflate';
+import { chromium } from 'playwright-core';
+import { COOKIE } from '../../src/app.js';
+import { Connections } from '../../src/connections/connections.js';
+import { Desktop } from '../../src/desktop.js';
+import { allow, begin, now, put } from '../helpers/clouds.js';
+import { backend, FULL, ownServer, realBackend, SESSION, skipReal, startService, tempDir, TOKEN, vault } from '../helpers/harness.js';
+
+let browser;
+before(async () => { browser = await chromium.launch({ executablePath: process.env.BROWSER || undefined }); });
+after(() => browser?.close());
+
+/** Anything that goes wrong inside the page fails the test, also when nothing on screen shows it. */
+const inBrowser = (name, run, { width = 1280, height = 820, skip = false, ...options } = {}) => test(name, { skip }, async () => {
+  const dataDir = tempDir();
+  const links = new Connections({ dataDir, vault: vault(dataDir) });
+  const { url, stop } = await startService({ dataDir, downloads: path.join(dataDir, 'downloads'), connections: links, desktop: new Desktop(dataDir), ...options });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, reducedMotion: 'reduce' });
+  context.setDefaultTimeout(10_000);
+  await context.addCookies([{ name: COOKIE, value: SESSION, url, httpOnly: true, sameSite: 'Strict' }]);
+  const page = await context.newPage();
+  // The Word editor asks Google for fonts. That would tell which ones a document uses, so the app doesn't let it.
+  const outside = [];
+  page.on('response', (r) => { if (!r.url().startsWith(url) && r.url().startsWith('http')) outside.push(r.url()); });
+  const wrong = [];
+  page.on('pageerror', (err) => wrong.push(err.stack ?? String(err)));
+  page.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource|fonts\.googleapis\.com/.test(m.text())) wrong.push(m.text()); });
+  const picture = async (as) => { if (process.env.SCREENS) { fs.mkdirSync(process.env.SCREENS, { recursive: true }); await page.screenshot({ path: path.join(process.env.SCREENS, `${as}.png`) }); } };
+  try {
+    await run(page, { dataDir, links, picture, open: (route = '') => page.goto(`${url}/${route}`) });
+    assert.deepEqual([wrong, outside], [[], []]);
+  } catch (err) { await picture(`failed-${name.replace(/\W+/g, '-')}`).catch(() => {}); throw err; } finally { await context.close(); await stop(); }
+});
+const button = (within, name) => within.getByRole('button', { name, exact: true });
+
+inBrowser('a server is connected, changed and removed', async (page, { open, picture, links }) => {
+  const s = await backend({ files: 1284 });
+  await open();
+  await picture('empty');
+  await page.getByRole('button', { name: /^Your own server/ }).click();
+  const form = page.getByRole('dialog', { name: 'Connect your own server' });
+  await form.getByLabel('Connection link').waitFor();
+  await picture('server-connect');
+  await button(form, 'I don\'t have a server yet').click();
+  await form.getByText(/^curl .*install\.sh \| sudo bash$/).waitFor();
+  await picture('server-setup');
+  await button(form, 'I don\'t have a server yet').click();
+  await form.getByLabel('Connection link').fill(s.address);
+  await form.getByLabel('Token').fill('wrong');
+  await button(form, 'Connect').click();
+  await form.getByText('The server doesn\'t accept this token').waitFor();
+  await picture('new-connection');
+  await form.getByLabel('Token').fill(TOKEN);
+  await button(form, 'Name and group (optional)').click();
+  await form.getByLabel('Name', { exact: true }).fill('Home server');
+  await button(form, 'Connect').click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByText('1,284 files, 5.2 MB').waitFor();
+  assert.ok(!(await page.content()).includes(TOKEN));
+  // Everything else is one right-click away.
+  await page.getByText('Home server').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit Home server' });
+  await edit.getByLabel('Group (optional)').fill('Home');
+  await button(edit, 'Save').click();
+  await page.getByRole('region', { name: 'Home', exact: true }).getByText('Home server').waitFor();
+  await button(page, 'More for Home server').click();
+  await page.getByRole('menuitem', { name: 'Remove' }).click();
+  await button(page.getByRole('alertdialog'), 'Remove').click();
+  await page.getByText('Where do you keep your files?').waitFor();
+  assert.deepEqual(links.list(), []);
+});
+
+inBrowser('a connection link is pasted, and nothing else is asked', async (page, { open, picture, links }) => {
+  const real = await realBackend();
+  const { link } = await (await fetch(`${real.address}/api/invites`, { method: 'POST', headers: { Authorization: `Bearer ${FULL}` } })).json();
+  await open();
+  await page.getByRole('button', { name: /^Your own server/ }).click();
+  const form = page.getByRole('dialog', { name: 'Connect your own server' });
+  await form.getByLabel('Connection link').fill(link);
+  assert.equal(await form.getByLabel('Token').count(), 0);
+  await picture('server-link');
+  await button(form, 'Connect').click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByText('This folder is empty').waitFor();
+  assert.equal(links.list()[0].address, `http://localhost:${real.port}`);
+}, { skip: skipReal });
+
+for (const scheme of ['dark', 'light']) inBrowser(`every page and layout can be used, ${scheme}`, async (page, { open, picture, links }) => {
+  const some = [['Home server', '', 1284], ['Photos', 'Work', 90], ['Client files', 'Work', 7], ['Old backup box', 'Work', 3]];
+  for (const [name, group, files] of some) { const s = await backend({ files }); await links.add({ address: s.address, secret: TOKEN, name, group }); if (name.startsWith('Old')) await s.stop(); }
+  await open();
+  await page.getByText('Nothing answers at this address').first().waitFor();
+  await page.getByText('4 saved, 3 connected').waitFor();
+  if (scheme === 'light') await button(page, 'Use light colours').click();
+  for (const layout of ['Rows', 'Tiles', 'Details']) { await page.getByRole('radio', { name: layout, exact: true }).or(button(page, layout)).first().click(); await picture(`${scheme}-${layout.toLowerCase()}`); }
+  await button(page, 'Old backup box Not connected').click();
+  await page.getByRole('region', { name: 'About Old backup box' }).waitFor();
+  await open('#/help');
+  await page.getByRole('heading', { name: 'How it works' }).waitFor();
+  await picture(`${scheme}-help`);
+  await open('#/settings');
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await picture(`${scheme}-settings`);
+});
+
+inBrowser('a small window shows everything too', async (page, { open, picture, links }) => {
+  const s = await backend();
+  await links.add({ address: s.address, secret: TOKEN, name: 'Home server' });
+  await open();
+  await page.getByText('Home server').waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'nothing sticks out');
+  await picture('small');
+}, { width: 480, height: 700 });
+
+inBrowser('quitting says so', async (page, { open }) => {
+  await open();
+  await button(page, 'Quit DevDrop').click();
+  await page.getByRole('heading', { name: 'Closing DevDrop…' }).waitFor();
+});
+
+/** A connection to the real backend with a few things in it. */
+async function withFiles(links) {
+  const real = await realBackend();
+  const put = (name, body = 'x') => { const file = path.join(real.files, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body); };
+  put('Photos/Summer/beach.jpg'); put('Invoices/2026-11.pdf', Buffer.alloc(184_000)); put('Designs/logo.fig', Buffer.alloc(2_400_000));
+  put('Notes.md', '# Plans\n\n- **Ship** the app\n- Write the [guide](https://example.com)\n\n<img src=x onerror="document.title=1">\n');
+  put('server.js', 'const port = 3000; // The usual one\r\nconsole.log(`Hello ${port}`);\r\n');
+  put('budget.xlsx', Buffer.alloc(18_000)); put('backup.zip', Buffer.alloc(9_100_000));
+  put('dot.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+  const id = await links.add({ address: real.address, secret: FULL, name: 'Home server' });
+  return { ...real, id, has: (name) => fs.existsSync(path.join(real.files, name)), text: (name) => fs.readFileSync(path.join(real.files, name), 'utf8') };
+}
+const openIt = (page, name) => page.locator('[data-open]', { hasText: name }).dblclick();
+const row = (page, name) => page.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: `Choose ${name}`, exact: true }) });
+const soon = async (check, what) => { for (let i = 0; i < 100; i++) { if (await check()) return; await new Promise((r) => { setTimeout(r, 50); }); } throw new Error(`Waited too long for ${what}`); };
+/** Lets go of files from the computer above something. */
+const dropOn = (place, files) => place.evaluate((el, all) => {
+  const data = new DataTransfer();
+  for (const [name, text] of all) data.items.add(new File([text], name));
+  for (const type of ['dragenter', 'dragover', 'drop']) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }));
+}, files);
+
+inBrowser('files are browsed, uploaded, moved, renamed, deleted and put back', async (page, { open, picture, links, dataDir }) => {
+  const s = await withFiles(links);
+  await open('#/files');
+  await row(page, 'Notes.md').waitFor();
+  await picture('files');
+  // From the computer: into this folder, and onto another one.
+  await dropOn(page.getByText('server.js'), [['dropped.txt', 'one']]);
+  await row(page, 'dropped.txt').waitFor();
+  await dropOn(row(page, 'Photos'), [['in photos.txt', 'two']]);
+  await soon(() => s.has('Photos/in photos.txt'), 'the file in Photos');
+  // A name that's taken is asked about.
+  await page.locator('input[type=file]').setInputFiles([{ name: 'dropped.txt', mimeType: 'text/plain', buffer: Buffer.from('newer') }]);
+  await page.getByRole('alertdialog').getByText('dropped.txt is there already').waitFor();
+  await picture('files-taken');
+  await button(page, 'Replace').click();
+  await soon(() => s.text('dropped.txt') === 'newer', 'the new one');
+  // Inside the app: a row is dragged onto a folder.
+  await row(page, 'dropped.txt').dragTo(row(page, 'Invoices'));
+  await soon(() => s.has('Invoices/dropped.txt') && !s.has('dropped.txt'), 'the move');
+  // The same without dragging.
+  await row(page, 'server.js').getByRole('checkbox').check();
+  await row(page, 'Notes.md').getByRole('checkbox').check();
+  await button(page, 'Move').click();
+  const dialog = page.getByRole('dialog');
+  await button(dialog, 'Photos').click();
+  await button(dialog, 'Summer').click();
+  await picture('files-move');
+  await button(dialog, 'Move here').click();
+  await soon(() => s.has('Photos/Summer/server.js') && s.has('Photos/Summer/Notes.md'), 'both');
+  await row(page, 'backup.zip').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill('old.zip');
+  await button(page.getByRole('dialog'), 'Rename').click();
+  await row(page, 'old.zip').waitFor();
+  await button(page, 'More for old.zip').click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await button(page.getByRole('alertdialog'), 'Delete').click();
+  await button(page, 'Undo').click();
+  await page.locator('[data-open]', { hasText: 'old.zip' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await button(page.getByRole('alertdialog'), 'Delete').click();
+  await soon(() => !s.has('old.zip'), 'the delete');
+  await page.getByRole('link', { name: 'Trash' }).click();
+  await page.getByRole('listitem').getByText('old.zip').waitFor();
+  await picture('trash');
+  await button(page, 'Put back old.zip').click();
+  await soon(() => s.has('old.zip'), 'the way back');
+  await open('#/files');
+  await page.getByRole('searchbox').fill('beach');
+  await row(page, 'beach.jpg').waitFor();
+  assert.equal(await page.getByRole('checkbox').count(), 2);
+  await page.getByRole('searchbox').fill('');
+  await openIt(page, 'Photos');
+  await button(page, 'New folder').click();
+  await page.getByRole('dialog').getByLabel('Name').fill('Winter');
+  await button(page.getByRole('dialog'), 'Make').click();
+  await row(page, 'Winter').waitFor();
+  await page.getByRole('link', { name: 'All files' }).click();
+  await row(page, 'Photos').getByRole('checkbox').check();
+  await button(page, 'Download').click();
+  await soon(() => fs.existsSync(path.join(dataDir, 'downloads/Photos/Summer/server.js')), 'the download');
+  await page.getByRole('region', { name: 'Uploads and downloads' }).getByRole('button', { expanded: false }).click();
+  await picture('files-dock');
+  await button(page, 'Computers').click();
+  await page.getByText('(this one)').waitFor();
+  await picture('computers');
+}, { skip: skipReal });
+
+inBrowser('text is edited, saved exactly, and never lost', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  await open(`#/open/${s.id}/server.js`);
+  const box = page.getByRole('textbox', { name: /The text of server.js/ });
+  await box.click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('// end');
+  await page.getByText('Not saved yet').waitFor();
+  await picture('editor-code');
+  // Leaving has to be confirmed.
+  await page.getByRole('link', { name: 'Help' }).click();
+  await button(page.getByRole('alertdialog'), 'Go back').click();
+  await page.keyboard.press('Control+s');
+  await page.getByText('Saved', { exact: true }).first().waitFor();
+  await soon(() => s.text('server.js').endsWith('// end'), 'the save');
+  assert.equal(s.text('server.js'), 'const port = 3000; // The usual one\r\nconsole.log(`Hello ${port}`);\r\n// end', 'the line ends stay as they were');
+  await button(page, 'Home server').click();
+  await openIt(page, 'Notes.md');
+  await page.getByRole('article').getByRole('heading', { name: 'Plans' }).waitFor();
+  await page.getByRole('article').getByText('<img src=x').waitFor();
+  await picture('editor-markdown');
+  // Somebody else saves it first.
+  fs.writeFileSync(path.join(s.files, 'Notes.md'), 'theirs');
+  await page.getByRole('textbox').click();
+  await page.keyboard.type('mine ');
+  await button(page, 'Save').click();
+  await button(page.getByRole('dialog'), 'Save a copy').click();
+  await page.getByRole('heading', { name: 'Notes (mine).md' }).waitFor();
+  assert.equal(s.text('Notes.md'), 'theirs');
+  assert.match(s.text('Notes (mine).md'), /mine/);
+  await open(`#/open/${s.id}/dot.png`);
+  await page.getByRole('img', { name: 'dot.png' }).waitFor();
+  fs.writeFileSync(path.join(s.files, 'old.txt'), Buffer.from([0xe9, 0x41]));
+  await open(`#/open/${s.id}/old.txt`);
+  await page.getByText('This file can\'t be edited here').waitFor();
+}, { skip: skipReal });
+
+inBrowser('large and empty files go up', async (page, { open, links }) => {
+  const s = await withFiles(links);
+  await open('#/files');
+  await row(page, 'Notes.md').waitFor();
+  await page.locator('input[type=file]').setInputFiles([{ name: 'big.bin', mimeType: '', buffer: randomBytes(30_000_000) }]);
+  await row(page, 'big.bin').waitFor();
+  assert.equal(fs.statSync(path.join(s.files, 'big.bin')).size, 30_000_000);
+  await page.locator('input[type=file]').setInputFiles([{ name: 'too big.bin', mimeType: '', buffer: Buffer.alloc(49_000_000) }, { name: 'ok.txt', mimeType: '', buffer: Buffer.from('') }]);
+  await row(page, 'ok.txt').waitFor();
+  assert.equal(s.has('ok.txt'), true);
+}, { skip: skipReal });
+
+inBrowser('a click chooses, a double-click opens, and folders remember how they are shown', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const drawn = await page.evaluate(async () => { const c = new OffscreenCanvas(1600, 1000); const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#f7b267'); g.addColorStop(0.6, '#f25c54'); g.addColorStop(1, '#355070'); x.fillStyle = g; x.fillRect(0, 0, 1600, 1000); return [...new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())]; });
+  fs.writeFileSync(path.join(s.files, 'sunset.jpg'), Buffer.from(drawn));
+  const face = (name) => page.locator('[data-open]', { hasText: name });
+  const chosen = () => page.locator('[data-open][aria-pressed=true]').allTextContents();
+  const details = page.getByRole('complementary', { name: 'Details' });
+  await open('#/files');
+  await details.getByText('3 folders, 6 files').waitFor();
+  await face('sunset.jpg').click();
+  await details.locator('[data-thumb]').waitFor();
+  await details.getByText('JPG file').waitFor();
+  assert.deepEqual(await chosen(), ['sunset.jpg']);
+  await picture('ui-list');
+  // The keyboard and several at once.
+  await page.keyboard.press('ArrowUp');
+  assert.deepEqual(await chosen(), ['server.js']);
+  await face('budget.xlsx').click();
+  await face('Notes.md').click({ modifiers: ['Shift'] });
+  assert.deepEqual(await chosen(), ['budget.xlsx', 'dot.png', 'Notes.md']);
+  await face('dot.png').click({ modifiers: ['ControlOrMeta'] });
+  assert.deepEqual(await chosen(), ['budget.xlsx', 'Notes.md']);
+  await details.getByText('2 chosen').waitFor();
+  await page.keyboard.press('Control+a');
+  assert.equal((await chosen()).length, 9);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await chosen(), []);
+  // Cut and paste, with the keys and with the menus.
+  await face('budget.xlsx').click();
+  await page.keyboard.press('Control+x');
+  await openIt(page, 'Invoices');
+  await page.getByText('2026-11.pdf').first().waitFor();
+  await page.evaluate(() => document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })));
+  await soon(() => s.has('Invoices/budget.xlsx') && !s.has('budget.xlsx'), 'the paste');
+  await face('budget.xlsx').click({ button: 'right' });
+  assert.deepEqual(await chosen(), ['budget.xlsx']);
+  await page.getByRole('menuitem', { name: 'Cut' }).click();
+  await page.getByRole('link', { name: 'All files' }).click({ button: 'right' });
+  await picture('ui-path-menu');
+  await page.getByRole('menuitem', { name: 'Paste budget.xlsx' }).click();
+  await soon(() => s.has('budget.xlsx'), 'the way back');
+  // Files that were copied in the file manager.
+  await page.evaluate(() => { const data = new DataTransfer(); data.items.add(new File(['x'], 'copied.txt')); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); });
+  await soon(() => s.has('Invoices/copied.txt'), 'the copied file');
+  await page.getByRole('radio', { name: 'Compact list' }).click();
+  await page.getByRole('link', { name: 'All files' }).click();
+  await page.getByRole('radio', { name: 'List', exact: true, checked: true }).waitFor();
+  // The empty space has a menu too.
+  const list = page.locator('.browser-body > div').first();
+  const { height } = await list.boundingBox();
+  await list.click({ button: 'right', position: { x: 300, y: height - 20 } });
+  await page.getByRole('menuitem', { name: 'Show as grid with previews' }).waitFor();
+  await picture('ui-empty-menu');
+  await page.getByRole('menuitem', { name: 'Show as grid with previews' }).click();
+  await list.locator('[data-thumb]').nth(1).waitFor();
+  await face('sunset.jpg').click();
+  await picture('ui-grid');
+  await openIt(page, 'Invoices');
+  await page.getByRole('radio', { name: 'Compact list', checked: true }).waitFor();
+  await picture('ui-compact');
+  await page.keyboard.press('Alt+ArrowUp');
+  await face('Notes.md').waitFor();
+  await button(page, 'Details').click();
+  await details.waitFor({ state: 'hidden' });
+  await page.reload();
+  await face('Photos').focus();
+  await page.keyboard.press('Enter');
+  await face('Summer').waitFor();
+}, { skip: skipReal });
+
+inBrowser('connections are put in groups, and the sidebar can be dragged', async (page, { open, picture, links }) => {
+  for (const name of ['Home server', 'Photos', 'Client files', 'Archive']) await links.add({ address: (await backend()).address, secret: TOKEN, name, group: name === 'Archive' ? 'Old' : '' });
+  await open('#/files');
+  const places = page.getByRole('navigation', { name: 'Places' });
+  await places.getByText('Photos').click({ button: 'right' });
+  await picture('ui-sidebar-menu');
+  await page.getByRole('menuitem', { name: 'Move to group…' }).click();
+  await page.getByRole('dialog').getByText('New group').click();
+  await page.getByRole('dialog').getByLabel('Name of the new group').fill('Work');
+  await button(page.getByRole('dialog'), 'Move').click();
+  const work = places.getByRole('region', { name: 'Work' });
+  await work.getByText('Photos').waitFor();
+  await places.getByText('Client files').dragTo(work);
+  await work.getByText('Client files').waitFor();
+  assert.deepEqual(links.list().map((c) => c.group ?? ''), ['', 'Work', 'Work', 'Old']);
+  // An empty place in the sidebar makes a group of several.
+  const side = page.locator('.split-list');
+  const { x, y, width, height } = await side.boundingBox();
+  await page.mouse.click(x + width / 2, y + height - 10, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'New group' }).click();
+  const form = page.getByRole('dialog', { name: 'New group' });
+  await form.getByLabel('Name', { exact: true }).fill('Mine');
+  await form.getByRole('checkbox', { name: 'Home server' }).check();
+  await picture('ui-new-group');
+  await button(form, 'Make group').click();
+  await places.getByRole('region', { name: 'Mine' }).getByText('Home server').waitFor();
+  await places.getByRole('button', { name: /^Old/ }).first().click();
+  await places.getByText('Archive').waitFor({ state: 'hidden' });
+  const edge = page.getByRole('separator', { name: 'Width of the list of places' });
+  const box = await edge.boundingBox();
+  await page.mouse.move(box.x + 6, 400);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 86, 400, { steps: 4 });
+  await page.mouse.up();
+  const wide = (more) => soon(async () => Math.abs((await side.boundingBox()).width - width - more) < 3, `a width of ${width + more}`);
+  await wide(80);
+  await picture('ui-sidebar');
+  await page.reload();
+  await wide(80); // It's remembered.
+  await edge.dblclick();
+  await wide(0);
+});
+
+inBrowser('PDFs, pictures and sounds open in the app, one after another', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const put = (name, body) => fs.writeFileSync(path.join(s.files, 'Photos', name), body);
+  const paper = await page.context().newPage();
+  await paper.setContent(`<style>body{font:14px sans-serif}section{break-after:page}h1{font-size:34px}</style>${[1, 2, 3, 4, 5].map((n) => `<section><h1>Chapter ${n}</h1><p>The river ran past the old mill.</p>${'<p>Boats came and went all summer, and nobody counted them.</p>'.repeat(12)}<a href="https://example.com/${n}">A link</a></section>`).join('')}`);
+  put('b book.pdf', await paper.pdf({ format: 'A4' }));
+  await paper.close();
+  put('a dot.png', fs.readFileSync(path.join(s.files, 'dot.png')));
+  const sound = Buffer.alloc(44 + 16000);
+  sound.write('RIFF'); sound.writeUInt32LE(36 + 16000, 4); sound.write('WAVEfmt ', 8); sound.writeUInt32LE(16, 16); sound.writeUInt16LE(1, 20); sound.writeUInt16LE(1, 22); sound.writeUInt32LE(8000, 24); sound.writeUInt32LE(8000, 28); sound.writeUInt16LE(1, 32); sound.writeUInt16LE(8, 34); sound.write('data', 36); sound.writeUInt32LE(16000, 40); sound.fill(128, 44);
+  put('c song.wav', sound);
+  put('d broken.pdf', 'not a pdf');
+  await open(`#/files/${s.id}/Photos`);
+  await openIt(page, 'b book.pdf');
+  await page.getByText('of 5', { exact: true }).waitFor();
+  await page.locator('.textLayer').getByText('Chapter 1').waitFor();
+  await page.getByText('2 of 4').waitFor(); // The folder and the picture of nothing that can be opened are left out.
+  // Search goes through every page.
+  await page.keyboard.press('Control+f');
+  await page.keyboard.type('chapter 4');
+  await page.getByText('1 of 1', { exact: true }).waitFor();
+  await soon(async () => await page.getByLabel('Page', { exact: true }).inputValue() === '4', 'the page with the word');
+  await page.locator('.textLayer .highlight').waitFor();
+  await picture('view-pdf');
+  await page.getByRole('searchbox').fill('river');
+  await page.getByText(/of 5$/).nth(1).waitFor();
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Page 2' }).click();
+  await soon(async () => await page.getByLabel('Page', { exact: true }).inputValue() === '2', 'page 2');
+  const zoom = () => page.getByRole('toolbar').getByText(/%$/).textContent();
+  const before = await zoom();
+  await button(page, 'Zoom in').click();
+  await soon(async () => await zoom() !== before, 'the zoom');
+  // The arrows go to the next file.
+  await page.getByRole('document', { name: 'b book.pdf' }).focus();
+  await page.keyboard.press('ArrowRight');
+  const song = page.locator('audio');
+  await soon(() => song.evaluate((el) => el.duration === 2).catch(() => false), 'the sound');
+  await picture('view-sound');
+  await button(page, 'Next file').click();
+  await page.getByText('This PDF can\'t be opened here').waitFor();
+  await page.keyboard.press('Escape');
+  await openIt(page, 'a dot.png');
+  await page.getByRole('img', { name: 'a dot.png' }).waitFor();
+  await page.getByText('1 × 1').waitFor();
+  await button(page, 'Zoom in').click();
+  await page.keyboard.press('ArrowRight');
+  await page.getByRole('heading', { name: 'b book.pdf' }).waitFor();
+}, { skip: skipReal });
+
+/** The parts of a Word or Excel file, as text. */
+const partsOf = (bytes) => Object.fromEntries(Object.entries(unzipSync(new Uint8Array(bytes))).map(([name, data]) => [name, strFromU8(data)]));
+const sample = (name) => fs.readFileSync(path.join(import.meta.dirname, 'files', name));
+const elements = (xml) => { const counts = {}; for (const [, name] of xml.matchAll(/<([\w:]+)/g)) counts[name] = (counts[name] ?? 0) + 1; return counts; };
+
+inBrowser('a workbook keeps everything that the editor doesn\'t know', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const file = path.join(s.files, 'workbook.xlsx');
+  fs.writeFileSync(file, sample('workbook.xlsx'));
+  const before = partsOf(sample('workbook.xlsx'));
+  await open(`#/open/${s.id}/workbook.xlsx`);
+  await page.getByText(/This workbook has charts, pictures and comments/).waitFor();
+  const { x, y } = await page.locator('canvas').first().boundingBox();
+  const cell = (column, row) => page.mouse.click(x + [115, 244, 334, 424][column], y + 68 + (row - 2) * 25);
+  await cell(1, 2);
+  await page.keyboard.type('99');
+  await page.keyboard.press('Enter');
+  await cell(0, 3);
+  await page.keyboard.type('<Feb> & more');
+  await page.keyboard.press('Enter');
+  await cell(0, 4);
+  await page.keyboard.press('Control+b');
+  await cell(3, 9);
+  await page.keyboard.type('=B2*2'); // Not confirmed with Enter, but it still counts.
+  await picture('editor-sheet');
+  await button(page, 'Save').click();
+  await page.getByRole('status').getByText('Saved', { exact: true }).first().waitFor();
+  const after = partsOf(fs.readFileSync(file)), sheet = after['xl/worksheets/sheet1.xml'];
+  assert.match(sheet, /<c r="B2"><v>99<\/v><\/c>/);
+  assert.match(sheet, /<f>B2\*C2<\/f><v>247.5<\/v>/);
+  assert.match(sheet, /&lt;Feb&gt; &amp; more/);
+  assert.match(sheet, /<f>B2\*2<\/f><v>198<\/v>/);
+  for (const kept of ['<dataValidation ', '<autoFilter ', '<drawing ', '<legacyDrawing ', '<headerFooter>', '<cfRule ']) assert.ok(sheet.includes(kept), kept);
+  const changed = Object.keys({ ...before, ...after }).filter((n) => before[n] !== after[n]).sort();
+  assert.deepEqual(changed.filter((n) => !['xl/styles.xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml'].includes(n)), []);
+  // A new row moves what the chart and the comments point at. Then it's never saved over the original.
+  const saved = fs.readFileSync(file);
+  await page.mouse.click(x + 15, y + 68, { button: 'right' });
+  await page.getByText('Insert 1 row(s) above').click();
+  await button(page, 'Save').click();
+  await page.getByRole('dialog').getByText(/It has charts, pictures/).waitFor();
+  assert.deepEqual(fs.readFileSync(file), saved);
+  await button(page.getByRole('dialog'), 'Save a copy').click();
+  await page.getByRole('heading', { name: 'workbook (mine).xlsx' }).waitFor();
+  assert.deepEqual(fs.readFileSync(file), saved);
+}, { skip: skipReal });
+
+inBrowser('a document keeps everything that the editor doesn\'t know', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const file = path.join(s.files, 'document.docx');
+  fs.writeFileSync(file, sample('document.docx'));
+  const before = partsOf(sample('document.docx'));
+  await open(`#/open/${s.id}/document.docx`);
+  await page.getByText('Opening…').waitFor({ state: 'hidden' });
+  const line = page.getByText('Plain,');
+  await line.first().waitFor({ state: 'attached' });
+  // The editor keeps a second copy of the text out of sight.
+  for (const one of await line.all()) { const box = await one.boundingBox(); if (box && box.x > 0 && box.y > 100 && box.y < 800) { await page.mouse.click(box.x + 4, box.y + 8); break; } }
+  await page.keyboard.press('Home');
+  await page.keyboard.type('Typed. ');
+  await page.getByText('Not saved yet').waitFor();
+  await picture('editor-word');
+  await button(page, 'Save').click();
+  await page.getByRole('status').getByText('Saved', { exact: true }).first().waitFor();
+  const after = partsOf(fs.readFileSync(file));
+  assert.match(after['word/document.xml'].replace(/<[^>]+>/g, ''), /Typed\. Plain, bold and red/);
+  assert.deepEqual(elements(after['word/document.xml']), elements(before['word/document.xml']));
+  assert.deepEqual(Object.keys({ ...before, ...after }).filter((n) => before[n] !== after[n]), ['word/document.xml']);
+}, { skip: skipReal });
+
+inBrowser('new Word and Excel files open, and damaged ones are explained', async (page, { open, links, picture }) => {
+  const s = await withFiles(links);
+  for (const [name, typed, sort] of [['letter.docx', 'letter', 'Word document'], ['list.xlsx', 'list.xlsx', 'Excel workbook']]) {
+    await open('#/files');
+    await button(page, 'New file').click();
+    await picture('files-new');
+    await page.getByRole('menuitem', { name: sort }).click();
+    await page.getByRole('dialog').getByLabel('Name').fill(typed);
+    await page.getByRole('dialog').getByText(`Saved as ${name}`).waitFor();
+    await button(page.getByRole('dialog'), 'Make').click();
+    await soon(() => s.has(name) && fs.statSync(path.join(s.files, name)).size > 500, name);
+    await open(`#/open/${s.id}/${name}`);
+    await page.reload();
+    await page.getByText('Opening…').first().waitFor({ state: 'hidden' });
+    await page.getByRole('heading', { name }).waitFor();
+    assert.equal(await page.getByText(/can't be opened here/).count(), 0);
+  }
+  for (const [name, text] of [['budget.xlsx', /This workbook can't be opened here/], ['broken.docx', /This document can't be opened here/]]) {
+    fs.writeFileSync(path.join(s.files, name), 'not a zip');
+    await open(`#/open/${s.id}/${name}`);
+    await page.reload();
+    await page.getByText(text).waitFor();
+  }
+}, { skip: skipReal });
+
+/** Stands in for the page of Google or Microsoft: it says yes for `user`, or no. */
+const consent = (page, user, more) => page.context().route(/^https:\/\/(accounts\.google|login\.microsoftonline)\.com\//, async (route) => { const { back, host } = await allow(route.request().url(), user(), more?.()); await route.fulfill({ status: 302, headers: { Location: back.replace(new URL(back).host, host) } }); });
+
+inBrowser('Google Drive and OneDrive are signed in to in the browser, and used like a server', async (page, { open, picture, links, dataDir }) => {
+  begin();
+  let [who, more] = ['me@example.com', { error: 'access_denied' }];
+  // Somebody closes the tab when it says so. With it in front, this page would hardly move.
+  page.on('popup', (tab) => tab.waitForSelector('h1').then(() => tab.close()).catch(() => {}));
+  await consent(page, () => who, () => more);
+  await open();
+  await page.getByRole('button', { name: /^Google Drive/ }).and(page.locator(':enabled')).waitFor();
+  await picture('clouds-first');
+  await page.getByRole('button', { name: /^Google Drive/ }).click();
+  // It goes to the sign-in right away.
+  let form = page.getByRole('dialog', { name: 'Connect Google Drive' });
+  await form.getByText('Google Drive wasn\'t connected').waitFor();
+  more = undefined;
+  await button(form, 'Sign in with Google').click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByText('This folder is empty').waitFor(); // It goes straight to the files.
+  who = 'me@outlook.example';
+  await button(page.getByRole('banner'), 'New connection').click();
+  form = page.getByRole('dialog', { name: 'New connection' });
+  await form.getByRole('radio', { name: /OneDrive/ }).waitFor();
+  await picture('clouds-new-connection');
+  await form.getByText('OneDrive', { exact: true }).click();
+  await button(form, 'Name and group (optional)').click();
+  await form.getByLabel('Name', { exact: true }).fill('School');
+  await button(form, 'Sign in with Microsoft').click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByRole('link', { name: 'School' }).and(page.locator('[aria-current=page]')).waitFor();
+  await page.getByRole('link', { name: 'Connections' }).click();
+  await page.getByText('OneDrive, me@outlook.example').waitFor();
+  await picture('clouds-connections');
+
+  const files = fs.readFileSync(path.join(import.meta.dirname, 'files', 'document.docx'));
+  const folder = put('me@example.com', { name: 'Holiday', folder: true });
+  put('me@example.com', { name: 'Budget 2027', type: 'application/vnd.google-apps.spreadsheet' });
+  put('me@example.com', { name: 'Letter.docx', body: files });
+  put('me@example.com', { name: 'notes.txt', body: 'Tickets are booked' });
+  await page.getByRole('link', { name: 'Files of me@example.com' }).click();
+  await page.getByText('Budget 2027').waitFor();
+  await picture('clouds-files');
+  // Something held above a folder says where it would go.
+  const hold = (type) => page.locator('li', { hasText: 'Holiday' }).last().evaluate((el, kind) => { const data = new DataTransfer(); data.items.add(new File(['x'], 'x.txt')); el.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: data })); }, type);
+  await hold('dragover');
+  await page.getByText('Drop to upload to Holiday').waitFor();
+  await picture('clouds-drop');
+  await hold('dragleave');
+  await page.getByText('Drop to upload to').waitFor({ state: 'hidden' });
+  await page.getByText('Budget 2027').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open in Google Drive' }).waitFor();
+  await page.getByRole('menuitem', { name: 'Download as XLSX' }).click();
+  await page.waitForFunction(() => document.body.innerText.includes('1 file done'));
+  assert.ok(fs.existsSync(path.join(dataDir, 'downloads', 'Budget 2027.xlsx')));
+  // One of Google's own documents is shown as a PDF.
+  now.pdf = await page.context().newPage().then(async (p) => { await p.setContent('<h1>Budget 2027</h1><p>Rent, food and travel</p>'); const pdf = await p.pdf(); await p.close(); return pdf; });
+  await openIt(page, 'Budget 2027');
+  await page.locator('.textLayer').getByText('Rent, food and travel').waitFor();
+  await page.getByRole('link', { name: 'Edit in Google Drive' }).waitFor();
+  await picture('view-google');
+  await page.keyboard.press('Escape');
+  // Editing.
+  await openIt(page, 'notes.txt');
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(', and paid');
+  await button(page, 'Save').click();
+  await page.getByText('Saved', { exact: true }).first().waitFor();
+  const [google, onedrive] = links.list();
+  const list = await links.use(google.id, (kind, to) => kind.list(to, ''));
+  assert.equal(list.items.find((i) => i.name === 'notes.txt').bytes, 'Tickets are booked, and paid'.length);
+  // Trash, and moving into a folder.
+  await open(`#/files/${google.id}`);
+  await page.getByText('notes.txt').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await page.getByText('You can get it back from the trash of Google Drive.').waitFor();
+  await button(page.getByRole('alertdialog'), 'Delete').click();
+  await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
+  await page.getByText('notes.txt').waitFor({ state: 'hidden' });
+  await picture('clouds-undo');
+  await button(page, 'Undo').click();
+  await page.locator('[data-open]', { hasText: 'notes.txt' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await button(page.getByRole('alertdialog'), 'Delete').click();
+  await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
+  await page.getByRole('link', { name: 'Trash' }).click();
+  await button(page, 'Put back notes.txt').waitFor();
+  assert.ok(!(await page.content()).includes('1970'));
+  await picture('clouds-trash');
+  assert.ok(folder.id);
+  // OneDrive has its bin on the web, and no list of computers.
+  await open(`#/files/${onedrive.id}`);
+  await page.getByText('This folder is empty').waitFor();
+  assert.equal(await page.getByRole('link', { name: /Recycle bin/ }).getAttribute('href'), 'https://onedrive.live.com/');
+  assert.equal(await button(page, 'Computers').count(), 0);
+  // The access was taken away.
+  now.access.clear(); now.refresh.clear();
+  await open('#/connections');
+  await page.reload();
+  who = 'me@example.com';
+  await button(page, 'Sign in to me@example.com').click();
+  await picture('clouds-sign-in-again');
+  await button(page.getByRole('dialog'), 'Sign in with Google').click();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  await page.getByRole('link', { name: 'Files of me@example.com' }).waitFor();
+});
+
+inBrowser('a sign-in can be cancelled, and the page opened again', async (page, { open, picture }) => {
+  begin();
+  let opened = 0;
+  await page.context().route(/^https:\/\/accounts\.google\.com\//, (route) => { opened++; return route.fulfill({ body: 'Google', contentType: 'text/html' }); });
+  await open();
+  await page.getByRole('button', { name: /^Google Drive/ }).click();
+  const form = page.getByRole('dialog', { name: 'Connect Google Drive' });
+  await form.getByText('Finish in your browser').waitFor();
+  await picture('clouds-waiting');
+  await button(form, 'Open the page again').click();
+  for (let n = 0; opened < 2 && n < 100; n++) await page.waitForTimeout(50);
+  assert.equal(opened, 2);
+  await button(form, 'Cancel').click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByText('Where do you keep your files?').waitFor();
+});
+
+inBrowser('every way to set up a server is explained', async (page, { open, picture }) => {
+  await open();
+  await page.getByRole('button', { name: /^Your own server/ }).click();
+  const form = page.getByRole('dialog', { name: 'Connect your own server' });
+  await button(form, 'I don\'t have a server yet').click();
+  await form.getByRole('radio', { name: 'Server in use' }).click();
+  await form.getByText(/^curl .*install\.sh \| sudo bash -s -- --port 8443$/).waitFor();
+  await picture('server-setup-port');
+  await form.getByRole('radio', { name: 'Pterodactyl' }).click();
+  assert.match(await form.getByRole('link', { name: /^DevDrop egg/ }).getAttribute('href'), /egg-devdrop\.json$/);
+  await picture('server-setup-panel');
+});
+
+inBrowser('a server with its own certificate is connected with its link', async (page, { open, picture }) => {
+  const s = await ownServer();
+  await open();
+  await page.getByRole('button', { name: /^Your own server/ }).click();
+  const form = page.getByRole('dialog', { name: 'Connect your own server' });
+  await form.getByLabel('Connection link').fill(s.link());
+  await button(form, 'Connect').click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByText('Connected').first().waitFor();
+  await picture('server-own-certificate');
+}, { skip: skipReal });

@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { X509Certificate } from "node:crypto";
+import fs from "node:fs";
+import https from "node:https";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+import { isPublic } from "../src/address.js";
+
+const root = path.join(import.meta.dirname, "..");
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "devdrop-panel-"));
+const running = new Set();
+after(async () => {
+    for (const child of running) child.kill("SIGKILL");
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+
+const freePort = () => new Promise((resolve) => {
+    const server = net.createServer().listen(0, "127.0.0.1", () => {
+        const { port } = server.address();
+        server.close(() => resolve(port));
+    });
+});
+
+/** Starts DevDrop the way a panel does: with its variables, a console, and nobody to run the setup. */
+async function start(settings) {
+    const port = await freePort();
+    const env = { PATH: process.env.PATH, P_SERVER_UUID: "test", SERVER_IP: "172.18.0.1", SERVER_PORT: String(port), ...settings(port) };
+    const child = spawn(process.execPath, [path.join(root, "server.js")], { cwd: dir, env });
+    running.add(child);
+    const ended = new Promise((resolve) => child.once("exit", (code) => { running.delete(child); resolve(code); }));
+    let shown = "";
+    for (const out of [child.stdout, child.stderr]) out.setEncoding("utf8").on("data", (text) => (shown += text));
+    const waitFor = async (pattern, from = 0) => {
+        for (let tries = 0; tries < 200; tries++) {
+            const found = pattern.exec(shown.slice(from));
+            if (found) return found;
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        throw new Error(`${pattern} was never shown, only: ${shown}`);
+    };
+    const type = (text) => { const from = shown.length; child.stdin.write(`${text}\n`); return (pattern) => waitFor(pattern, from); };
+    return { port, env, waitFor, type, ended };
+}
+const LINK = /https:\/\/\S+#connect=ddc_[\w-]+&cert=([\w-]{43})\s/;
+
+test("on a panel, the first start sets DevDrop up and shows a connection link", { timeout: 60_000 }, async () => {
+    const own = (port) => ({ DOMAIN: `https://127.0.0.1:${port}` });
+    const first = await start(own);
+    await first.waitFor(/DevDrop is running/);
+    const [link, fingerprint] = await first.waitFor(LINK);
+    assert.ok(link.startsWith(`https://127.0.0.1:${first.port}/#connect=`));
+
+    const pem = fs.readFileSync(path.join(dir, "uploads/.devdrop/certificate.pem"), "utf8");
+    const certificate = new X509Certificate(pem);
+    assert.ok(certificate.verify(certificate.publicKey));
+    const status = await new Promise((resolve, reject) => {
+        https.get({ host: "127.0.0.1", port: first.port, ca: pem, checkServerIdentity: () => undefined }, (res) => resolve(res.resume().statusCode)).on("error", reject);
+    });
+    assert.equal(status, 200);
+
+    // The script for a terminal finds the same server
+    const connect = spawn(process.execPath, [path.join(root, "scripts/connect.js")], { cwd: dir, env: first.env });
+    let printed = "";
+    for await (const text of connect.stdout) printed += text;
+    assert.equal(LINK.exec(printed)[1], fingerprint);
+
+    const [another] = await first.type("connect")(LINK);
+    assert.notEqual(another, link);
+    first.type("stop");
+    assert.equal(await first.ended, 0);
+
+    const settings = fs.readFileSync(path.join(dir, ".env"), "utf8");
+    if (process.platform !== "win32") assert.equal(fs.statSync(path.join(dir, ".env")).mode & 0o777, 0o600);
+    const second = await start(own);
+    assert.equal((await second.waitFor(LINK))[1], fingerprint, "the app would refuse another certificate");
+    assert.equal(fs.readFileSync(path.join(dir, ".env"), "utf8"), settings);
+    second.type("stop");
+    await second.ended;
+});
+
+test("on a panel behind a web server, DevDrop leaves HTTPS to that", { timeout: 60_000 }, async () => {
+    const server = await start(() => ({ DOMAIN: "https://files.example.com" }));
+    await server.waitFor(/https:\/\/files\.example\.com\/#connect=ddc_[\w-]+\s/);
+    assert.equal((await fetch(`http://127.0.0.1:${server.port}/`)).status, 200);
+    server.type("stop");
+    await server.ended;
+});
+
+test("addresses that only work inside a network aren't taken for public ones", () => {
+    for (const address of ["0.0.0.0", "127.0.0.1", "10.1.2.3", "172.18.0.1", "192.168.1.5", "100.64.0.1", "169.254.1.1", "::1", "", undefined]) assert.ok(!isPublic(address), address);
+    for (const address of ["8.8.8.8", "172.15.0.1", "172.32.0.1", "100.128.0.1", "192.169.0.1"]) assert.ok(isPublic(address), address);
+});
