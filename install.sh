@@ -10,9 +10,7 @@ set -euo pipefail
 
 SOURCE=https://codeload.github.com/KevinSiddhpura/devdrop/tar.gz/refs/heads/main
 NODE_LINE=latest-v24.x
-CADDY=2.11.9
-CADDY_SHA512_amd64=0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75
-CADDY_SHA512_arm64=9e5e76d7888542924de2c25353ae87c5f77e2a22c5b1198633cae13688922282e05383d142599205c88d8d80eee5e967d291214d7abce4835329a191b20dd6e0
+CADDY=2.11.9 # With a new version, change both checksums in check() too
 
 HOME_DIR=/opt/devdrop
 DATA=/var/lib/devdrop
@@ -31,8 +29,8 @@ check() {
     [[ $(id -u) == 0 ]] || fail "This has to run as root." 'Put "sudo" in front of "bash", as in the line you copied.'
     [[ $(uname -s) == Linux && -d /run/systemd/system ]] || fail "This only works on a Linux server with systemd, such as Ubuntu or Debian."
     case $(uname -m) in
-        x86_64) NODE_ARCH=x64 CADDY_ARCH=amd64 ;;
-        aarch64) NODE_ARCH=arm64 CADDY_ARCH=arm64 ;;
+        x86_64) NODE_ARCH=x64 CADDY_ARCH=amd64 CADDY_SHA512=0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75 ;;
+        aarch64) NODE_ARCH=arm64 CADDY_ARCH=arm64 CADDY_SHA512=9e5e76d7888542924de2c25353ae87c5f77e2a22c5b1198633cae13688922282e05383d142599205c88d8d80eee5e967d291214d7abce4835329a191b20dd6e0 ;;
         *) fail "This kind of processor isn't supported: $(uname -m)" ;;
     esac
     local tool
@@ -82,9 +80,8 @@ download() {
     (cd "$WORK" && grep -F "  $file" <<< "$sums" | sha256sum -c --quiet -) || fail "The download of Node.js is damaged." "Try again."
     tar -C "$WORK/new/node" --strip-components=1 -xJf "$WORK/$file"
 
-    local sum=CADDY_SHA512_$CADDY_ARCH
     get "https://github.com/caddyserver/caddy/releases/download/v$CADDY/caddy_${CADDY}_linux_$CADDY_ARCH.tar.gz" -o "$WORK/caddy.tar.gz"
-    echo "${!sum}  $WORK/caddy.tar.gz" | sha512sum -c --quiet - || fail "The download of Caddy is damaged." "Try again."
+    echo "$CADDY_SHA512  $WORK/caddy.tar.gz" | sha512sum -c --quiet - || fail "The download of Caddy is damaged." "Try again."
     tar -C "$WORK/new" -xzf "$WORK/caddy.tar.gz" caddy
 
     (cd "$WORK/new/app" && PATH="$WORK/new/node/bin:$PATH" npm ci --omit=dev --no-audit --no-fund --loglevel=error)
@@ -218,8 +215,7 @@ start() {
     systemctl enable --quiet devdrop devdrop-web
     systemctl restart devdrop devdrop-web
 
-    local try
-    for try in {1..30}; do
+    for _ in {1..30}; do
         if curl -fs "http://127.0.0.1:$PORT/" > /dev/null; then rm -rf "$HOME_DIR.old"; return; fi
         sleep 1
     done
@@ -234,10 +230,10 @@ start() {
 
 finish() {
     say "Getting a certificate for HTTPS"
-    local try secure="" trust=()
+    local secure="" trust=()
     # Caddy makes its own for an address that's only reachable at home or in an office.
     if is_ip "$ADDRESS" && is_private "$ADDRESS"; then trust=(--cacert "$WEB/caddy/pki/authorities/local/root.crt"); fi
-    for try in {1..45}; do
+    for _ in {1..45}; do
         if curl -fs --max-time 5 "${trust[@]}" "https://$ADDRESS/" > /dev/null 2>&1; then secure=yes; break; fi
         sleep 2
     done
