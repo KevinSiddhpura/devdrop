@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowUpRight, ChevronRight, Ellipsis, FolderOpen, FolderPlus, FolderTree, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { cn } from 'cn';
+import { forget } from '@/lib/kept';
 import { change, forgetViews, useSettings } from '@/lib/settings';
 import { api, ask, at, check, loadSaved, showError, tell, useApp, visit } from '@/lib/store';
 import { num, plural, size } from '@/lib/format';
@@ -139,7 +140,7 @@ export function useConnectionActions() {
   const [kind, what] = open ?? [];
   const on = {
     check: (c) => check(c.id), edit: show('edit'), signIn: show('signIn'), renameGroup: show('renameGroup'), toGroup: show('toGroup'), newGroup: show('newGroup'),
-    remove: (c) => ask(`Remove ${c.name} from the list?`, isCloud(c) ? `Its sign-in is deleted from this computer. The files stay in ${kindOf(c).name}. ${c.kind === 'google' ? 'Google also ends the access of DevDrop on your other computers, so sign in there again if you use it there.' : 'To end the access at Microsoft too, remove DevDrop on the privacy page of your account.'}` : 'Its name, address and token are removed from this computer. The server and the files on it aren\'t touched.', 'Remove', async () => { await api('connections/remove', { id: c.id }); forgetViews(c.id); await loadSaved(); tell('Connection removed'); }, true),
+    remove: (c) => ask(`Remove ${c.name} from the list?`, isCloud(c) ? `Its sign-in is deleted from this computer. The files stay in ${kindOf(c).name}. ${c.kind === 'google' ? 'Google also ends the access of DevDrop on your other computers, so sign in there again if you use it there.' : 'To end the access at Microsoft too, remove DevDrop on the privacy page of your account.'}` : 'Its name, address and token are removed from this computer. The server and the files on it aren\'t touched.', 'Remove', async () => { await api('connections/remove', { id: c.id }); forgetViews(c.id); forget(c.id); await loadSaved(); tell('Connection removed'); }, true),
   };
   const dialogs = (
     <>

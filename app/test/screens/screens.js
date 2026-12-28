@@ -461,6 +461,61 @@ inBrowser('files are copied to another connection, by dragging, with the keys an
   assert.ok(s.has('server.js') && has('server.js'));
 }, { skip: skipReal });
 
+inBrowser('folders unfold, files are starred, filtered and found from anywhere', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const real = await realBackend();
+  fs.mkdirSync(path.join(real.files, 'Work/Plans'), { recursive: true });
+  fs.writeFileSync(path.join(real.files, 'Work/Plans/roadmap.md'), '# Roadmap');
+  const office = await links.add({ address: real.address, secret: FULL, name: 'Office server' });
+  await open(`#/files/${s.id}`);
+  const places = page.getByRole('navigation', { name: 'Places' });
+  // Folders of another connection unfold without leaving this one, and things can be dropped on them.
+  await button(places, 'Folders in Office server').click();
+  await button(places, 'Folders in Work').click();
+  await places.getByRole('link', { name: 'Plans' }).waitFor();
+  await row(page, 'Notes.md').dragTo(places.getByRole('link', { name: 'Plans' }));
+  await soon(() => fs.existsSync(path.join(real.files, 'Work/Plans/Notes.md')), 'the copy in the folder');
+  await button(places, 'Folders in Home server').click();
+  await row(page, 'server.js').dragTo(places.getByRole('link', { name: 'Photos' }));
+  await soon(() => s.has('Photos/server.js') && !s.has('server.js'), 'the move into the folder');
+  // A star, and what was opened last.
+  await row(page, 'Notes.md').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Star', exact: true }).click();
+  const starred = places.getByRole('region', { name: 'Starred' });
+  await starred.getByRole('button', { name: 'Notes.md' }).click();
+  await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
+  await open(`#/files/${s.id}`);
+  await places.getByRole('region', { name: 'Recent' }).getByRole('button', { name: 'Notes.md' }).waitFor();
+  await row(page, 'Notes.md').getByRole('img', { name: 'Starred' }).waitFor();
+  await picture('ui-tree');
+  // Its new name is known there too.
+  await row(page, 'Notes.md').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await page.getByRole('dialog').getByRole('textbox').fill('Ideas.md');
+  await page.keyboard.press('Enter');
+  await starred.getByRole('button', { name: 'Ideas.md' }).waitFor();
+  // Only the folders.
+  await button(page, 'Filter').click();
+  await picture('ui-filter');
+  await page.getByRole('menuitem', { name: 'Folders' }).click();
+  await row(page, 'Ideas.md').waitFor({ state: 'hidden' });
+  await row(page, 'Photos').waitFor();
+  await button(page, 'Show everything again').click();
+  await row(page, 'Ideas.md').waitFor();
+  // From anywhere, in every connection.
+  await open('#/help');
+  await page.getByText('Keyboard shortcuts').waitFor();
+  await page.keyboard.press('Control+k');
+  const quick = page.getByRole('dialog', { name: 'Quick search' });
+  await quick.getByRole('option', { name: /^Ideas\.md/ }).first().waitFor();
+  await page.keyboard.type('road');
+  await quick.getByRole('group', { name: 'In Office server' }).getByRole('option', { name: /^roadmap\.md/ }).waitFor();
+  await picture('ui-quick');
+  await page.keyboard.press('Enter');
+  await quick.waitFor({ state: 'hidden' });
+  await page.waitForURL((u) => u.hash.includes(office) && u.hash.includes('roadmap.md'));
+});
+
 inBrowser('the details on the right can be dragged wider', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   await open(`#/files/${s.id}`);
@@ -799,7 +854,7 @@ inBrowser('Google Drive and OneDrive are signed in to in the browser, and used l
   assert.equal(list.items.find((i) => i.name === 'notes.txt').bytes, 'Tickets are booked, and paid'.length);
   // Trash, and moving into a folder.
   await open(`#/files/${google.id}`);
-  await page.getByText('notes.txt').click({ button: 'right' });
+  await row(page, 'notes.txt').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   await page.getByText('You can get it back from the trash of Google Drive.').waitFor();
   await button(page.getByRole('alertdialog'), 'Delete').click();

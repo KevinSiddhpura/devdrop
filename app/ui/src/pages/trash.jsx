@@ -21,7 +21,7 @@ export function TrashPage() {
     return () => { mine = false; };
   }, [id, touched]);
   return (
-    <Screen><PlacesBeside id={id} trash><Section title={`Trash of ${name ?? 'this server'}`} bare meta={trash?.items.length > 0 && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => ask('Empty the trash?', `${plural(trash.items.length, 'thing')} will be gone for good. Nobody can get them back.`, 'Delete for good', () => emptyTrash(id), true)}>Empty trash</Button>}>
+    <Screen><PlacesBeside id={id} path="" trash><Section title={`Trash of ${name ?? 'this server'}`} bare meta={trash?.items.length > 0 && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => ask('Empty the trash?', `${plural(trash.items.length, 'thing')} will be gone for good. Nobody can get them back.`, 'Delete for good', () => emptyTrash(id), true)}>Empty trash</Button>}>
         {error ? <div className="p-6"><ErrorNote error={error} /></div> : !trash ? <p className="flex items-center gap-3 p-6"><Dots />Opening…</p> : <>
           <p className="border-b px-6 py-3 text-muted-foreground">{trash.days ? `What you delete stays here for ${plural(trash.days, 'day')}. It still takes up space ${isCloud(from) ? 'there' : 'on the server'} until then.` : 'This server deletes everything for good right away. Set TRASH_DAYS in its .env file to change that.'}</p>
           {trash.items.length ? <ul>{trash.items.map((item) => {

@@ -1,9 +1,10 @@
 // The three ways to show what's in a folder. What can be done with a thing comes from the page, as `on`.
 import { useRef } from 'react';
-import { Cloud, Ellipsis, Eye, File, FileSpreadsheet, FileText, Film, Folder, Image, Music } from 'lucide-react';
+import { Cloud, Ellipsis, Eye, File, FileSpreadsheet, FileText, Film, Folder, Image, Music, Star } from 'lucide-react';
 import { cn } from 'cn';
 import { opensIn, parent } from '@/lib/files';
 import { size, when } from '@/lib/format';
+import { isStarred, useKept } from '@/lib/kept';
 import { useThumb } from '@/lib/thumbs';
 import { MenuItems, offer } from '@/components/common/right-click';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,8 @@ export function Thumb({ id, item, cloud, className }) {
   return <span ref={box} className={cn('grid place-items-center overflow-hidden bg-muted', className)}>{url ? <img src={url} alt="" draggable={false} data-thumb="" className="size-full object-cover" /> : <Icon className={cn('size-10', item.type === 'folder' ? 'text-to' : 'text-muted-foreground')} strokeWidth={1.25} aria-hidden="true" />}</span>;
 }
 
+/** Next to the name of what's starred. */
+const Mark = ({ id, item }) => isStarred(useKept(), id, item.path) && <Star className="size-3.5 shrink-0 fill-current text-warn" role="img" aria-label="Starred" />;
 const tickbox = 'size-4 accent-(--to)';
 const More = ({ item, on }) => (
   <DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-10" aria-label={`More for ${item.name}`} title="More"><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={on.menu(item)} /></DropdownMenuContent></DropdownMenu>
@@ -43,7 +46,7 @@ function behave(item, { picked, marked, over, faded, on }) {
 }
 const face = (item, picked) => ({ type: 'button', 'data-open': item.path, 'aria-pressed': picked.has(item.path), title: item.name });
 
-export function List({ rows, wide, found, ...all }) {
+export function List({ rows, wide, found, id, ...all }) {
   const { picked, on } = all;
   return (
     <ul>{rows.map((item) => {
@@ -54,7 +57,7 @@ export function List({ rows, wide, found, ...all }) {
           <Tick item={item} picked={picked} on={on} />
           <button {...face(item, picked)} className="flex min-h-11 min-w-0 items-center gap-3 text-left">
             <Icon className={cn('size-4 shrink-0', item.type === 'folder' ? 'text-to' : 'text-muted-foreground')} aria-hidden="true" />
-            <span className="min-w-0"><span className="block truncate">{item.name}</span>{(found || !wide) && <span className="block truncate text-sm text-muted-foreground">{found ? parent(item.path) || 'All files' : [size(item.bytes), when(item.modified)].filter(Boolean).join(', ')}</span>}</span>
+            <span className="min-w-0"><span className="block truncate">{item.name}</span>{(found || !wide) && <span className="block truncate text-sm text-muted-foreground">{found ? parent(item.path) || 'All files' : [size(item.bytes), when(item.modified)].filter(Boolean).join(', ')}</span>}</span><Mark id={id} item={item} />
           </button>
           {wide && <span className="text-right text-sm text-muted-foreground tabular-nums">{size(item.bytes)}</span>}
           {wide && <span className="pl-6 text-sm text-muted-foreground tabular-nums">{when(item.modified)}</span>}
@@ -66,7 +69,7 @@ export function List({ rows, wide, found, ...all }) {
 }
 export const colsOf = (wide) => (wide ? 'grid-cols-[2.75rem_minmax(0,1fr)_5.5rem_9.5rem_2.75rem_3rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_2.75rem_3rem]');
 
-export function Compact({ rows, found, ...all }) {
+export function Compact({ rows, found, id, ...all }) {
   return (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-2 p-2">{rows.map((item) => {
       const Icon = iconFor(item);
@@ -75,7 +78,7 @@ export function Compact({ rows, found, ...all }) {
         <li key={item.path} {...does} className={cn('group/tile flex min-w-0 items-center rounded-md', className)}>
           <Tick item={item} picked={all.picked} on={all.on} className="size-8 shrink-0" />
           <button {...face(item, all.picked)} className="flex min-h-8 min-w-0 flex-1 items-center gap-2 pr-2 text-left text-sm">
-            <Icon className={cn('size-4 shrink-0', item.type === 'folder' ? 'text-to' : 'text-muted-foreground')} aria-hidden="true" /><span className="min-w-0 truncate">{item.name}{found && <span className="text-muted-foreground"> in {parent(item.path) || 'All files'}</span>}</span>
+            <Icon className={cn('size-4 shrink-0', item.type === 'folder' ? 'text-to' : 'text-muted-foreground')} aria-hidden="true" /><span className="min-w-0 truncate">{item.name}{found && <span className="text-muted-foreground"> in {parent(item.path) || 'All files'}</span>}</span><Mark id={id} item={item} />
           </button>
           <Glance item={item} on={all.on} className="size-8 opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100" />
         </li>);
@@ -99,7 +102,7 @@ export function Grid({ rows, found, id, cloud, ...all }) {
             <div className="flex min-w-0 items-center">
               {folder && <Tick item={item} picked={picked} on={on} className="w-9 shrink-0" />}
               <button {...face(item, picked)} className={cn('flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm', !folder && 'pl-3')}>
-                {folder && <Folder className="size-4 shrink-0 text-to" aria-hidden="true" />}<span className="min-w-0"><span className="block truncate">{item.name}</span>{found && <span className="block truncate text-muted-foreground">{parent(item.path) || 'All files'}</span>}</span>
+                {folder && <Folder className="size-4 shrink-0 text-to" aria-hidden="true" />}<span className="min-w-0"><span className="block truncate">{item.name}</span>{found && <span className="block truncate text-muted-foreground">{parent(item.path) || 'All files'}</span>}</span><Mark id={id} item={item} />
               </button>
               <More item={item} on={on} />
             </div>
