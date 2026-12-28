@@ -12,10 +12,12 @@ You can do one now and the other later. Both are free.
 
    Don't choose **Personal**: it only lets in the one account that made the project, and that can't be changed later.
 4. Under **Data access**, add the scope `https://www.googleapis.com/auth/drive`.
-5. Under **Audience**, choose **Publish app**. In testing mode, Google ends every sign-in after 7 days.
-6. Under **Clients**, choose **Create client**, and **Desktop app** as the type. Copy the **client ID** and the **client secret**.
+5. Under **Audience**, add your own Google account as a test user. Now that account can connect, but Google ends its sign-ins after 7 days.
 
-Until Google has verified the app, it warns people that it isn't verified. They can go on under **Advanced**. Without verification, at most 100 people can ever connect. Verification for this scope includes a security assessment, so it only makes sense shortly before a public release.
+   To let everybody in, choose **Publish app** there. Google only allows that once the **Branding** page has the address of a public home page and of a privacy policy.
+6. Under **Clients**, choose **Create client**, and **Desktop app** as the type. Copy the **client ID** and the **client secret**. Google says that a new client can take from 5 minutes to a few hours to work.
+
+Until Google has verified the app, it warns people that it isn't verified. They can go on under **Advanced**. Without verification, at most 100 people can ever connect. Verification removes both. This scope is a restricted one, so Google may ask for a security assessment too, depending on whether files from Google Drive pass through a server. In DevDrop they don't: the app talks to Google directly.
 
 ## OneDrive
 
@@ -24,7 +26,7 @@ Until Google has verified the app, it warns people that it isn't verified. They 
 3. Under **Authentication**, choose **Add a platform**, then **Mobile and desktop applications**. Enter `http://localhost` as the redirect URI and choose **Configure**.
 4. Copy the **Application (client) ID** from the overview. OneDrive needs no secret.
 
-A school or company can require its administrator to allow DevDrop before its accounts can connect.
+Personal accounts can connect right away. For work and school accounts, an administrator may have to allow DevDrop first, because its publisher isn't verified by Microsoft.
 
 ## Putting them into the app
 
