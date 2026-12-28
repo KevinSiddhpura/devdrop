@@ -11,7 +11,7 @@ RUN apt-get update -q && apt-get install -qy --no-install-recommends systemd sys
 CMD ["/sbin/init"]
 DOCKER
 docker rm -f devdrop-server > /dev/null 2>&1 || true
-docker run -d --name devdrop-server --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp -v "$PWD:/source:ro" devdrop-server > /dev/null
+docker run -d --name devdrop-server --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp:exec -v "$PWD:/source:ro" devdrop-server > /dev/null
 trap 'docker rm -f devdrop-server > /dev/null' EXIT
 inside() { docker exec -w /source "$@"; }
 # It says "degraded" when something that a container can't have didn't start
