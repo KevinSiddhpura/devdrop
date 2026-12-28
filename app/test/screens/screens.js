@@ -726,6 +726,20 @@ inBrowser('a link is shown as a QR code, and one in a picture is read', async (p
   assert.match(await text.inputValue(), /Scan me/);
 });
 
+inBrowser('a domain for links is asked for, and checked before it\'s used', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  await open(`#/files/${s.id}`);
+  await button(page, 'Domain for links').click();
+  const form = page.getByRole('dialog', { name: 'Domain for links of Home server' });
+  await form.getByText('Links begin with').waitFor();
+  await form.getByLabel('Your domain or subdomain').fill('files.example.invalid');
+  await picture('domain');
+  await button(form, 'Check and use it').click();
+  await form.getByText('This domain doesn\'t lead anywhere yet').waitFor({ timeout: 20_000 });
+  await button(form, 'Go back').click();
+  await form.waitFor({ state: 'detached' });
+});
+
 inBrowser('a link gets an end and a password, and is turned off', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);

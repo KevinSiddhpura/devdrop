@@ -4,6 +4,7 @@ import { config } from "../config/index.js";
 import { requireAdmin, requireInvited, requireOwner } from "../middleware/auth.js";
 import { addDevice, invite, listDevices, removeDevice, useUpInvite } from "../services/devices.js";
 import { changeLink, createFolder, FileError, list, listTrash, move, openFile, purge, remove, restore, search, upload } from "../services/files.js";
+import { linkAddress, ownAddress, tryAddress, useAddress } from "../services/link-address.js";
 import { FileTooLargeError } from "../services/storage.js";
 import { formatBytes } from "../utils/helpers.js";
 
@@ -46,6 +47,24 @@ router.post("/move", json, async (req, res) => res.json(await move(req.body?.fro
 
 router.put("/link", json, async (req, res) => res.json(await changeLink(req.body?.path, { off: req.body?.off, expires: req.body?.expires, password: req.body?.password })));
 router.delete("/link", async (req, res) => res.json(await changeLink(req.query.path)));
+
+// The domain that links begin with. It is tried out first, because every link would be broken by one that leads somewhere else.
+const address = () => ({ url: linkAddress(), own: ownAddress() !== null, usual: config.DOMAIN });
+const badAddress = () => new FileError(400, "bad_address", "Use a domain with HTTPS, such as https://files.example.com, and try it out first");
+router.get("/address", (_, res) => res.json(address()));
+router.post("/address/try", json, (req, res) => {
+    const answer = tryAddress(req.body?.url);
+    if (!answer) throw badAddress();
+    res.json(answer);
+});
+router.put("/address", json, (req, res) => {
+    if (typeof req.body?.url !== "string" || !useAddress(req.body.url)) throw badAddress();
+    res.json(address());
+});
+router.delete("/address", (_, res) => {
+    useAddress(null);
+    res.json(address());
+});
 
 router.get("/content", async (req, res) => {
     const { place, name, version } = await openFile(req.query.path);

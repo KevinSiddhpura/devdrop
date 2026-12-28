@@ -1,5 +1,6 @@
 // Talking to a DevDrop backend that somebody hosts. The token only ever goes to the address it was saved for.
 import { createHash, X509Certificate } from 'node:crypto';
+import dns from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import { isIP } from 'node:net';
@@ -10,7 +11,7 @@ import { coded } from '../shared/coded.js';
 import { Problem } from '../shared/problem.js';
 
 /** What the page has to know about this kind. */
-export const does = { computers: true, trash: true, links: true, versions: false };
+export const does = { computers: true, trash: true, links: true, address: true, versions: false };
 
 const TIMEOUT = 15_000;
 const LARGEST = 1024 * 1024; // An answer that isn't a file.
@@ -115,6 +116,7 @@ const REFUSED = {
   bad_path: () => ['This name can\'t be used', '', 'Choose another name.'],
   into_itself: () => ['A folder can\'t be moved into itself', '', 'Choose another folder.'],
   bad_limit: () => ['This link can\'t be made', '', 'Choose another end or password.'],
+  bad_address: () => ['This domain can\'t be used', '', 'Type a domain or subdomain, such as files.example.com'],
   too_large: ({ limit }) => ['This file is too large for the server', limit ? `Its limit is ${Math.floor(limit / 1024 / 1024) || '<1'} MB.` : '', 'Raise MAX_FILE_SIZE in the .env file on the server, then restart DevDrop there.'],
   disk_full: () => ['The server is full', '', 'Delete something there and empty its trash, or give the server more space.'],
   too_many: () => ['Too many computers are connected to this server', '', 'On another computer, remove one you don\'t use any more.'],
@@ -201,6 +203,64 @@ export async function changeLink(to, path, wish, more) {
     throw err;
   }
 }
+
+// ---------- a domain for links ----------
+const oldServer = (work) => work.catch((err) => { if (err.code === 'old') throw coded('old', new Problem('This server is too old for that', 'It runs a DevDrop from before links could have their own domain.', 'Update DevDrop on the server. With the one-line setup, that\'s "sudo devdrop update" there.')); throw err; });
+const isPrivate = (ip) => /^(10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\.|^(::1|f[cd]|fe80)/i.test(ip);
+/** What links begin with now, and what a domain has to point to: the server's IP address, or its domain. */
+export async function address(to, more) {
+  const now = await oldServer(manage(to, 'GET', 'address', more));
+  const host = new URL(to.address).hostname.replace(/^\[|\]$/g, '');
+  const [first] = isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true }).catch(() => []);
+  return { ...now, target: isIP(host) ? { type: isIP(host) === 6 ? 'AAAA' : 'A', value: host } : { type: 'CNAME', value: host }, near: !first || isPrivate(first.address) };
+}
+/** Asks an address who's there. Nothing secret is sent, so any certificate is fine for that, and `trusted` tells if browsers accept it. */
+function whoIs(url, { lookup, signal }) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(`${url}/.well-known/devdrop`, { rejectUnauthorized: false, agent: false, lookup, signal, timeout: 30_000 }, (res) => {
+      const trusted = res.socket.authorized;
+      let text = '';
+      res.setEncoding('utf8').on('data', (d) => { text += d; if (text.length > 1000) res.destroy(); }).on('close', () => resolve({ text, trusted })).on('error', () => {});
+    });
+    req.on('timeout', () => req.destroy(Object.assign(new Error('It didn\'t answer'), { name: 'TimeoutError' }))).on('error', reject);
+  });
+}
+/** The domain somebody typed. A port is only kept when it was typed. */
+function domainOf(text) {
+  const typed = String(text ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  try { const url = new URL(`https://${typed}`); if (typed && url.pathname === '/' && !url.search && !url.hash && !url.username && url.hostname.includes('.') && !isIP(url.hostname) && !url.hostname.startsWith('[')) return url; } catch { /* Not an address. */ }
+  throw new Problem('This domain can\'t be used', '', 'Type a domain or subdomain, such as files.example.com');
+}
+/** Makes links begin with a domain, once it's sure that it leads to this server. The first time, the server gets a certificate for it meanwhile. */
+export async function useDomain(to, text, { lookup, patience = 60_000, pause = 3000, ...more } = {}) {
+  const { hostname, port, origin } = domainOf(text);
+  const { proof } = await oldServer(manage(to, 'POST', 'address/try', { ...more, body: { url: origin } }));
+  const { port: usual } = new URL(to.address);
+  // A server that does HTTPS itself has the same port with every domain.
+  const places = port || !usual ? [origin] : [origin, `https://${hostname}:${usual}`];
+  const ends = Date.now() + patience;
+  for (;;) {
+    let problem = null;
+    let waiting = false;
+    for (const url of places) {
+      try {
+        const { text: said, trusted } = await whoIs(url, { lookup, signal: more.signal });
+        if (said === proof) return { ...await manage(to, 'PUT', 'address', { ...more, body: { url } }), trusted };
+        problem ??= new Problem('This domain leads to another server', `Something answers at ${url}, but it isn't this DevDrop.`, 'Check the record at your domain provider. After a change, it can take up to an hour until everybody sees it.');
+      } catch (err) {
+        if (more.signal?.aborted || err instanceof Problem) throw err;
+        const code = err.code ?? '';
+        if (code === 'ENOTFOUND' || code === 'ENODATA') throw new Problem('This domain doesn\'t lead anywhere yet', `There is no record for ${hostname}.`, 'Add the record at your domain provider, wait a few minutes, then try again.');
+        waiting = true;
+        problem = new Problem('This domain doesn\'t answer yet', isCertificate(code) || code === 'EPROTO' ? 'The server has no certificate for it yet.' : `${url} said ${code || err.message}.`, 'Check that the record points to this server and that ports 80 and 443 are open there. If you just added it, wait a few minutes and try again.');
+      }
+    }
+    if (!waiting || Date.now() + pause > ends) throw problem;
+    await new Promise((r) => { setTimeout(r, pause); });
+  }
+}
+export const usualAddress = (to, more) => oldServer(manage(to, 'DELETE', 'address', more));
+
 export const trash = (to, more) => manage(to, 'GET', 'trash', more);
 export const restore = (to, id, more) => manage(to, 'POST', `trash/${q(id)}/restore`, more);
 export const purge = (to, id, more) => manage(to, 'DELETE', id === undefined ? 'trash' : `trash/${q(id)}`, more);

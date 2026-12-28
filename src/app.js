@@ -5,6 +5,7 @@ import { config } from "./config/index.js";
 import { identify } from "./middleware/auth.js";
 import { logger } from "./middleware/logger.js";
 import { generalLimiter } from "./middleware/rateLimit.js";
+import addressRoutes, { certificates } from "./routes/address.js";
 import apiRoutes from "./routes/api.js";
 import fileRoutes from "./routes/file.js";
 import shareRoutes from "./routes/share.js";
@@ -18,6 +19,7 @@ app.set("trust proxy", config.TRUST_PROXY);
 
 await ensureDirs();
 
+app.use(certificates);
 app.use(logger);
 app.use(
     helmet({
@@ -46,6 +48,7 @@ app.use(systemRoutes);
 app.use(uploadRoutes);
 app.use(fileRoutes);
 app.use(shareRoutes);
+app.use(addressRoutes);
 app.use("/assets", express.static(path.join(import.meta.dirname, "../public"), { index: false, redirect: false }));
 
 app.use((req, res) => {
