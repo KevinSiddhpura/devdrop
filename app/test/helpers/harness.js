@@ -58,6 +58,8 @@ export async function startService(options = {}) {
 }
 
 const REPO = path.join(import.meta.dirname, '../../..');
+/** A server runs in Node.js, also when the app's side is tested in Electron, which reads certificates more strictly. */
+const NODE = process.env.SERVER_NODE || process.execPath;
 /** Without "npm ci" in the main folder, the tests that need the real backend are skipped. */
 export const skipReal = !fs.existsSync(path.join(REPO, 'node_modules/express')) && 'the backend isn\'t installed';
 export const FULL = 'full-0123456789abcdef0123456789abcdef';
@@ -69,7 +71,7 @@ export async function realBackend(settings = {}, port) {
   const files = path.join(dir, 'uploads');
   const env = { ...process.env, PORT: port, HOST: '127.0.0.1', AUTH_TOKEN: FULL, UPLOAD_DIR: files, LOG_DIR: path.join(dir, 'logs'), MAX_FILE_SIZE: '50MB', ...settings };
   let child;
-  const start = async () => { child = spawn(process.execPath, [path.join(REPO, 'server.js')], { cwd: dir, stdio: 'ignore', env }); await waitFor(() => answers(port), 'the backend'); };
+  const start = async () => { child = spawn(NODE, [path.join(REPO, 'server.js')], { cwd: dir, stdio: 'ignore', env }); await waitFor(() => answers(port), 'the backend'); };
   const stop = async () => { if (child.exitCode !== null || child.signalCode) return; const gone = new Promise((r) => child.once('exit', r)); child.kill('SIGKILL'); await gone; };
   await start();
   after(stop);
@@ -81,6 +83,6 @@ export async function ownServer() {
   const address = `https://127.0.0.1:${port}`;
   const s = await realBackend({ HTTPS: 'true', DOMAIN: address }, port);
   const env = { ...process.env, PORT: port, HOST: '127.0.0.1', AUTH_TOKEN: FULL, UPLOAD_DIR: s.files, HTTPS: 'true', DOMAIN: address };
-  const link = () => /https:\/\/\S+#connect=\S+/.exec(execFileSync(process.execPath, [path.join(REPO, 'scripts/connect.js')], { cwd: tempDir(), env, encoding: 'utf8' }))[0];
+  const link = () => /https:\/\/\S+#connect=\S+/.exec(execFileSync(NODE, [path.join(REPO, 'scripts/connect.js')], { cwd: tempDir(), env, encoding: 'utf8' }))[0];
   return { ...s, address, link };
 }
