@@ -53,7 +53,7 @@ export function logger(req, res, next) {
 
         const line = `${now.toISOString()} ${req.ip} ${req.method} ${target} ${status} ${duration}\n`;
         const logFile = path.join(config.LOG_DIR, `${now.toISOString().slice(0, 10)}.log`);
-        fs.appendFile(logFile, line, (err) => {
+        fs.appendFile(logFile, line, { mode: 0o600 }, (err) => {
             if (err) console.error("Failed to write log:", err.message);
         });
     });

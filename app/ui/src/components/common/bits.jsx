@@ -27,7 +27,7 @@ export function useWide(rem, high = 0) {
 }
 
 /** Whether a page is shown as one screen. In a small window, or with larger text, its parts are below each other and it scrolls. */
-export const useFits = () => useWide(72, 38);
+const useFits = () => useWide(72, 38);
 /** A page that's as high as the window. Its Panes take the room that's left, so the buttons below them are always in view.
  *  It's the same element in a small window too. With another one, resizing would start the page again and lose what's typed in it. */
 export const Screen = ({ children }) => <div className={useFits() ? 'screen' : undefined}>{children}</div>;
@@ -54,7 +54,7 @@ export function Section({ n, title, meta, children, className, bare }) {
 /** Goes back one step. Always at the top left, with an arrow. The button is often gone afterwards, so the page gets the keyboard focus. */
 export const Back = ({ children, onBack }) => <Act size="sm" variant="ghost" className="-ml-4.5 w-fit" onError={showError} onAct={async () => { await onBack(); requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById('main')?.focus({ preventScroll: true }); }); }}><ArrowLeft aria-hidden="true" />{children}</Act>;
 /** The way back to the page whose button brought you here, if there was one. */
-export const CameFrom = () => { const { from } = useApp(); return from && <Back onBack={goBack}>{backTo(from)}</Back>; };
+const CameFrom = () => { const { from } = useApp(); return from && <Back onBack={goBack}>{backTo(from)}</Back>; };
 
 /** `art` is the picture next to the title: the name of a scene, or something that shows running work. `action` is a button or a choice that's about the whole page. `back` takes the place of the link to the page you came from. */
 export function Intro({ title, children, art, action, back = <CameFrom /> }) {

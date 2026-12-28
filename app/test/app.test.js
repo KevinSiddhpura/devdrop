@@ -16,10 +16,15 @@ test('only the window it was started with gets an answer', async () => {
   const publicDir = tempDir();
   fs.writeFileSync(path.join(publicDir, 'index.html'), 'hello');
   const { url, ask } = await startService({ publicDir });
+  fs.mkdirSync(path.join(publicDir, 'assets'));
+  fs.writeFileSync(path.join(publicDir, 'assets', 'a-1.js'), '1');
   const status = async (name, headers, more) => (await fetch(`${url}/${name}`, { headers, ...more })).status;
   const cookie = `other=1; ${COOKIE}=${SESSION}`;
   assert.equal(await status('', { cookie }), 200);
   assert.equal(await status('api/connections', { cookie, 'x-devdrop': '1' }), 200);
+  const kept = async (name) => (await fetch(`${url}/${name}`, { headers: { cookie } })).headers.get('cache-control');
+  assert.match(await kept('assets/a-1.js'), /immutable/);
+  assert.equal(await kept(''), 'no-store', 'the page itself is always asked for again');
   assert.equal((await ask('api/connections')).status, 200);
   for (const [name, headers] of [
     ['', {}], ['api/connections', { 'x-devdrop': '1' }], ['', { cookie: `${COOKIE}=wrong` }], ['', { cookie: `${COOKIE}=` }], ['', { Authorization: 'Bearer wrong' }], ['', { Authorization: 'Bearer wrong', cookie }],

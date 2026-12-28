@@ -5,7 +5,7 @@ import { api, at, go, set, showError, useApp, visit } from '@/lib/store';
 import { change, setView, useSettings, viewOf } from '@/lib/settings';
 import { askRemove, base, brief, canPaste, cut, download, fromPicker, isView, MINE, moveTo, opensIn, parent, paste, unpackDrop, upload } from '@/lib/files';
 import { fits, KINDS, saidOf, SINCE } from '@/lib/filter';
-import { num, plural } from '@/lib/format';
+import { byName, num, plural } from '@/lib/format';
 import { isStarred, star, useKept } from '@/lib/kept';
 import { aboutLink, saidOfCopy } from '@/lib/links';
 import { isCloud, kindOf, webOf } from '@/lib/kinds';
@@ -30,7 +30,7 @@ const SHOWN = 300; // How many things are drawn at first. A folder can have thou
 const ASIDE = 14; // The least width of the details.
 const VIEWS = [['grid', 'Grid with previews', Grid2x2], ['list', 'List', LayoutList], ['compact', 'Compact list', Lines]];
 const SORT = {
-  name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
+  name: byName,
   bytes: (a, b) => (a.bytes ?? 0) - (b.bytes ?? 0),
   modified: (a, b) => new Date(a.modified) - new Date(b.modified),
 };

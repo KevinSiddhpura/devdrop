@@ -23,7 +23,7 @@ export function FormDialog({ title, about, yes, busyText = 'One moment…', read
   const [busy, setBusy] = useState(false);
   const save = async () => { setBusy(true); setError(null); try { await onSave(); onClose(); } catch (e) { setError(e); setBusy(false); } };
   const gone = useRef(false);
-  useEffect(() => { if (go && !gone.current) { gone.current = true; save(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (go && !gone.current) { gone.current = true; save(); } }, []);
   const leave = () => { if (busy && !onStop) return; onStop?.(); onClose(); };
   return (
     <Dialog open onOpenChange={(o) => !o && leave()}>
@@ -121,7 +121,7 @@ function Add({ start }) {
     <FormDialog go={picked && Boolean(by)} title={picked ? `Connect ${KINDS[kind].name.replace('Your', 'your')}` : 'New connection'} about={!picked ? 'Where are the files you want to manage?' : by ? 'You can connect more accounts later.' : 'Your server gives you a link for this.'} yes={by ? `Sign in with ${by}` : 'Connect'} busyText={by ? 'Waiting…' : 'Connecting…'} ready={Boolean(by || link || (form.address.trim() && form.secret.trim()))} onClose={() => set({ adding: false })} onStop={page?.stop} onSave={save}>
       {!page && !picked && <KindPicker value={kind} onChange={setKind} ready={ready} />}
       <Waiting by={by} page={page} />
-      {!by && <><Field label="Connection link" placeholder="https://files.example.com/#connect=…" hint={'Your server shows it at the end of its setup. For a new one, run "sudo devdrop connect" there, or type connect in the console of a panel. Its plain address works too, with a token.'} inputMode="url" value={form.address} onChange={type('address')} />
+      {!by && <><Field label="Connection link" placeholder="https://files.example.com/#connect=…" hint={'Your server shows it at the end of its setup. For a new one, run "sudo devdrop connect" there, or type connect in the console of a panel.'} inputMode="url" value={form.address} onChange={type('address')} />
         {form.address.trim() && !link && <Token value={form.secret} onChange={type('secret')} />}
         <Fold title="I don't have a server yet"><ServerSetup /></Fold></>}
       {!page && !(picked && by) && <Fold title="Name and group (optional)"><div className="grid gap-5 sm:grid-cols-2 [&>*]:content-start">
@@ -146,7 +146,7 @@ export function SignInDialog({ entry, onClose }) {
 export function FirstSteps() {
   const { kinds: ready } = useApp();
   return (
-    <ul className="cells border" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 14rem), 1fr))' }}>{Object.entries(KINDS).map(([kind, { Icon, name, about, by }]) => {
+    <ul className="cells border" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 14rem), 1fr))' }}>{Object.entries(KINDS).map(([kind, { Icon, name, by }]) => {
       const can = ready?.[kind] !== false;
       return (
         <li key={kind} className="grid bg-background"><button type="button" disabled={!can} className={cn('grid content-start justify-items-start gap-3 p-6 text-left', can ? 'hover:bg-raised' : 'text-muted-foreground')} onClick={() => set({ adding: kind })}>
@@ -177,7 +177,7 @@ export function EditDialog({ entry, onClose }) {
 export function GroupDialog({ group, onClose }) {
   const [form, type] = useForm({ name: group });
   return (
-    <FormDialog title="Rename this group" about="Every connection in it stays in it. With the name of another group, the two become one." yes="Save" ready={Boolean(form.name.trim())} onClose={onClose}
+    <FormDialog title="Rename this group" about="With the name of another group, the two become one." yes="Save" ready={Boolean(form.name.trim())} onClose={onClose}
       onSave={async () => { await api('connections/group', { from: group, to: form.name }); await loadSaved(); tell('Group renamed'); }}>
       <Field label="Name" maxLength={40} value={form.name} onChange={type('name')} />
     </FormDialog>

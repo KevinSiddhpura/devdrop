@@ -11,16 +11,17 @@ const known = new Map(); // key -> address, null when there is none, or what is 
 const waiting = [];
 let busy = 0;
 
-export const canHaveThumb = (item, cloud) => item.type === 'file' && (opensIn(item) === 'picture' || (cloud && (item.online || Boolean(pictureType(item.name)) || HAVE.has(ending(item.name)))));
+const canHaveThumb = (item, cloud) => item.type === 'file' && (opensIn(item) === 'picture' || (cloud && (item.online || Boolean(pictureType(item.name)) || HAVE.has(ending(item.name)))));
 
 /** A vector picture is small already, and can't be drawn here before it's shown. */
 async function shrink(bytes, name) {
   const whole = new Blob([bytes], { type: pictureType(name) });
   if (ending(name) === 'svg') return whole;
-  const { width, height, close } = await createImageBitmap(whole).then((b) => ({ width: b.width, height: b.height, close: b.close() }));
-  void close;
-  if (width <= WIDE && height <= WIDE) return whole;
-  const small = await createImageBitmap(whole, { ...(width >= height ? { resizeWidth: WIDE } : { resizeHeight: WIDE }), resizeQuality: 'medium' });
+  const full = await createImageBitmap(whole);
+  const { width, height } = full;
+  if (width <= WIDE && height <= WIDE) { full.close(); return whole; }
+  const small = await createImageBitmap(full, { ...(width >= height ? { resizeWidth: WIDE } : { resizeHeight: WIDE }), resizeQuality: 'medium' });
+  full.close();
   const canvas = new OffscreenCanvas(small.width, small.height);
   canvas.getContext('2d').drawImage(small, 0, 0);
   small.close();

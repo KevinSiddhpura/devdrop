@@ -237,7 +237,6 @@ function insert(p, run, at) {
 function adopter(parts, file, o, a) {
   const types = xml(parts, '[Content_Types].xml'), list = xml(parts, relationsAt(file.name)) ?? new DOMParser().parseFromString('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>', 'application/xml');
   const made = new Map();
-  let changed = false;
   const link = (id) => {
     const r = a.links.get(id), own = o.links.get(id);
     if (!r || (own && own.type === r.type && own.part === r.part && own.address === r.address)) return id;
@@ -248,7 +247,7 @@ function adopter(parts, file, o, a) {
     node.setAttribute('Id', as);
     if (r.part) { const part = bring(parts, a.parts, r.part, types); node.setAttribute('Target', `/${part}`); }
     list.documentElement.append(node);
-    made.set(id, as); changed = true;
+    made.set(id, as);
     write(parts, relationsAt(file.name), list); write(parts, '[Content_Types].xml', types);
     return as;
   };

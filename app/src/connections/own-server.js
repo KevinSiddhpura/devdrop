@@ -162,7 +162,7 @@ async function manage(to, method, path, more) {
   if (!ok || !answer) throw OLD();
   return answer;
 }
-const OLD = () => coded('old', new Problem('This server is too old to manage files on', 'It runs a DevDrop from before that was possible.', 'On the server, run git pull and npm ci in the DevDrop folder, then restart it.'));
+const OLD = () => coded('old', new Problem('This server is too old to manage files on', 'It runs a DevDrop from before that was possible.', 'Update DevDrop on the server: run "sudo devdrop update" there, or restart it in its panel.'));
 const q = encodeURIComponent;
 
 /**

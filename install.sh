@@ -143,7 +143,7 @@ settings() {
     if [[ ! -f $SETTINGS/devdrop.env ]]; then
         (umask 077 && cat > "$SETTINGS/devdrop.env") << EOF
 # After a change: sudo systemctl restart devdrop
-# What each one does: https://github.com/KevinSiddhpura/devdrop#settings
+# What each one does: https://github.com/KevinSiddhpura/devdrop/blob/main/docs/server.md#settings
 DOMAIN=$place
 AUTH_TOKEN=$(random)
 UPLOAD_TOKEN=$(random)

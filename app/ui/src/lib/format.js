@@ -1,3 +1,6 @@
+/** Sorts names the way people do: "Photo 2" comes before "Photo 10". Made once, because that is many times faster than localeCompare. */
+const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+export const byName = (a, b) => names.compare(a.name, b.name);
 export const num = (n) => (n == null ? '–' : Number(n).toLocaleString());
 export const day = (date) => { const d = new Date(date); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { dateStyle: 'medium' }); };
 /** Something recent says so in words. */

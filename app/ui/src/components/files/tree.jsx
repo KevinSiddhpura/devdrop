@@ -4,12 +4,13 @@ import { ChevronRight, Folder, Star } from 'lucide-react';
 import { cn } from 'cn';
 import { isStarred, star, useKept } from '@/lib/kept';
 import { api, at, get, set, showError, useApp, visit } from '@/lib/store';
+import { byName } from '@/lib/format';
 import { offer } from '@/components/common/right-click';
 import { copyTo, MINE, moveTo, unpackDrop, upload } from '@/lib/files';
 
 set({ unfolded: [] });
 const keyOf = (id, path) => `${id}/${path}`;
-export function toggle(id, path) { const key = keyOf(id, path); const { unfolded } = get(); set({ unfolded: unfolded.includes(key) ? unfolded.filter((k) => k !== key) : [...unfolded, key] }); }
+function toggle(id, path) { const key = keyOf(id, path); const { unfolded } = get(); set({ unfolded: unfolded.includes(key) ? unfolded.filter((k) => k !== key) : [...unfolded, key] }); }
 
 /** Makes a folder in the list a place to drop on. Files of the same connection are moved there, others are copied, and files from the computer are uploaded. */
 export function useCatch() {
@@ -51,7 +52,7 @@ export function Tree({ id, path = '', name, here, catching, depth = 0 }) {
   useEffect(() => {
     if (!open) return undefined;
     let mine = true;
-    api('files/list', { id, path }).then(({ items }) => { if (mine) { setError(null); setFolders(items.filter((i) => i.type === 'folder').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))); } }, (e) => mine && setError(e));
+    api('files/list', { id, path }).then(({ items }) => { if (mine) { setError(null); setFolders(items.filter((i) => i.type === 'folder').sort(byName)); } }, (e) => mine && setError(e));
     return () => { mine = false; };
   }, [open, id, path, touched]);
   if (!open) return null;

@@ -25,6 +25,8 @@ jobs:
       - run: npm ci
         working-directory: app
       - run: npm run ui:install && npm run ui:build
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: app/ui
         working-directory: app
       - run: npm test
         working-directory: app

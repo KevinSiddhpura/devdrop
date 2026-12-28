@@ -6,6 +6,7 @@ import { ADMIN, UPLOADER, startApp } from "./helpers.js";
 
 const { request, put, uploads } = await startApp({ MAX_FILE_SIZE: "1KB", RATE_LIMIT_MAX: "1000", AUTH_FAIL_MAX: "1000" });
 const { purgeOld } = await import("../src/services/files.js");
+const { removeOldLogs } = await import("../src/services/storage.js");
 const q = (value) => encodeURIComponent(value);
 const api = async (method, url, { json, token = ADMIN, ...more } = {}) => {
     const res = await request(`/api/${url}`, { method, token, ...(json && { body: JSON.stringify(json), headers: { "Content-Type": "application/json" } }), ...more });
@@ -193,4 +194,13 @@ test("a connection link stops working after an hour", async (t) => {
     assert.ok(isInvite(code));
     t.mock.timers.tick(60 * 1000);
     assert.ok(!isInvite(code));
+});
+
+test("request logs older than 30 days are deleted, and nothing else in their folder", async () => {
+    const logs = process.env.LOG_DIR;
+    const day = (ago) => `${new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10)}.log`;
+    for (const name of [day(31), day(29), "2020-01-01.txt", "mine.log"]) fs.writeFileSync(path.join(logs, name), "x");
+    await removeOldLogs();
+    assert.equal(fs.existsSync(path.join(logs, day(31))), false);
+    for (const name of [day(29), "2020-01-01.txt", "mine.log"]) assert.ok(fs.existsSync(path.join(logs, name)), name);
 });

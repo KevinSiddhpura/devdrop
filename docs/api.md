@@ -1,0 +1,48 @@
+# API
+
+Send the token as `Authorization: Bearer YOUR_TOKEN`. Errors look like `{"error": "File not found"}`.
+
+| Request | Token | Result |
+|---|---|---|
+| `GET /` | none | `{"status": "OK"}`, or the dashboard in a browser |
+| `PUT /upload/:name` | either | Stores the request body as `:name` |
+| `POST /upload` | either | The same, with the name in an `x-filename` header |
+| `GET /files/:name` | none | The file |
+| `GET /files` | `AUTH_TOKEN` | All files, newest first |
+| `DELETE /files/:name` | `AUTH_TOKEN` | Moves a file to the trash. Its link stops working right away |
+| `GET /storage` | `AUTH_TOKEN` | Number of files, space used and the size limit |
+| `GET /config` | `AUTH_TOKEN` | The ShareX file |
+
+`GET /files` lists the top folder only. The upload body is the raw file, not a multipart form. An upload returns:
+
+```json
+{ "url": "https://files.example.com/files/photo.png", "name": "photo.png" }
+```
+
+Always use the returned `url` or `name`. The stored name can differ from the one you sent, because DevDrop removes unsafe characters, adds `(1)` when a name is taken, and adds random characters when `RANDOM_NAMES` is on.
+
+## Folders, moving and the trash
+
+The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected computer. Errors also have a `code`, such as `exists`. Paths look like `photos/summer.jpg`, and an empty path is the top folder.
+
+| Request | Result |
+|---|---|
+| `GET /api/items?path=` | What is in a folder |
+| `GET /api/search?q=` | Everything with `q` in its name, in all folders |
+| `POST /api/folders` | Makes the folder in `{"path"}` |
+| `POST /api/move` | Moves or renames `{"from", "to"}`. It never overwrites |
+| `GET /api/content?path=` | Downloads a file |
+| `PUT /api/content?path=&conflict=` | Stores the request body. If the name is taken, `fail` refuses, `keep` picks a free name, and `replace` moves the old file to the trash. With `&version=`, it is only replaced if it is still that version |
+| `PUT /api/link` | Limits who can open the file in `{"path"}`: `expires` is a time or `null`, `password` a text or `null`, and `"off": true` turns the link off. Returns the file with its `url`. What you leave out stays as it is |
+| `DELETE /api/link?path=` | Takes the limits away, so that the usual link works again |
+| `GET /api/address`, `PUT /api/address`, `DELETE /api/address` | What links begin with, using the domain in `{"url"}`, and using `DOMAIN` again |
+| `POST /api/address/try` | Has to come before that, with the same `{"url"}`. `/.well-known/devdrop` at the domain then has to answer with the `proof` it returns |
+| `DELETE /api/items?path=` | Moves a file or folder to the trash |
+| `GET /api/trash` | What is in the trash |
+| `POST /api/trash/:id/restore` | Puts an item back |
+| `DELETE /api/trash/:id`, `DELETE /api/trash` | Deletes one item, or everything in the trash, for good |
+| `POST /api/invites` | Makes a connection link. Its code works for one computer and for one hour. Needs `AUTH_TOKEN` |
+| `POST /api/devices` | Gives a computer its own token, for `{"name"}`. Needs `AUTH_TOKEN`, or the code of a connection link |
+| `GET /api/devices`, `DELETE /api/devices/:id` | Lists the connected computers, and disconnects one |
+
+Trash, connected computers, the limits of links and their domain are kept in hidden folders inside `UPLOAD_DIR`, so a backup of that folder has everything.

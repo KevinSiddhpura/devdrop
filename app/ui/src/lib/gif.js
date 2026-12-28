@@ -1,7 +1,7 @@
 // Makes a GIF of a film: smaller, with fewer pictures and colours, because GIFs get large quickly.
 import { applyPalette, GIFEncoder, quantize } from 'gifenc';
 
-export const LONGEST = 60; // Seconds.
+const LONGEST = 60; // Seconds.
 const PICTURES = 10; // A second.
 const WIDEST = 800;
 

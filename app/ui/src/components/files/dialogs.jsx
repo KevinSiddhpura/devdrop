@@ -3,7 +3,7 @@ import { ChevronRight, FileSpreadsheet, FileText, FileType, NotebookPen, Folder,
 import { api, ask, showError, tell, useApp } from '@/lib/store';
 import { iconOf, isCloud } from '@/lib/kinds';
 import { base, copyTo, join, makeFile, makeFolder, moveTo, parent, rename } from '@/lib/files';
-import { day } from '@/lib/format';
+import { byName, day } from '@/lib/format';
 import { FormDialog } from '@/components/connections/dialogs';
 import { ErrorNote, Field, Row } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
@@ -41,7 +41,7 @@ function Walk({ id, at, again = 0, connections, closed = () => false, onGo, onCo
   useEffect(() => {
     let mine = true;
     setFolders(null); setFailed(false); onError(null);
-    api('files/list', { id, path: at }).then((r) => mine && setFolders(r.items.filter((i) => i.type === 'folder').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))), (e) => { if (mine) { setFailed(true); onError(e); } });
+    api('files/list', { id, path: at }).then((r) => mine && setFolders(r.items.filter((i) => i.type === 'folder').sort(byName)), (e) => { if (mine) { setFailed(true); onError(e); } });
     return () => { mine = false; };
   }, [id, at, again]);
   const row = 'flex min-h-11 w-full items-center gap-3 px-4 text-left hover:bg-raised disabled:opacity-50';

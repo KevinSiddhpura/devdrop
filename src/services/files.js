@@ -5,7 +5,7 @@ import { config } from "../config/index.js";
 import { cleanName, splitExtension } from "../utils/helpers.js";
 import { followMove, forget, limit, limitsIn, linkOf, remember, unlimit, whatIsWrong } from "./links.js";
 import { locked } from "./lock.js";
-import { PARTIAL_DIR, randomized, receivePartial } from "./storage.js";
+import { PARTIAL_DIR, randomized, receivePartial, removeOldLogs } from "./storage.js";
 
 const ROOT = config.UPLOAD_DIR;
 // Dot directories are never served or listed.
@@ -80,28 +80,32 @@ const describe = (parts, stats) => {
     };
 };
 
-async function entries(parts, place) {
-    const names = (await fs.readdir(place)).filter((name) => !name.startsWith("."));
-    const all = [];
-    // In groups, so that a folder with very many files does not need as many open files at once
-    for (let i = 0; i < names.length; i += 100) {
-        all.push(...await Promise.all(names.slice(i, i + 100).map(async (name) => {
-            const stats = await fs.lstat(path.join(place, name)).catch(() => null);
-            return stats && (stats.isFile() || stats.isDirectory()) ? describe([...parts, name], stats) : null;
-        })));
-    }
-    return all.filter(Boolean);
+/** In groups, so that a folder with very many files does not need as many open files at once. */
+async function inGroups(all, work) {
+    const done = [];
+    for (let i = 0; i < all.length; i += 100) done.push(...await Promise.all(all.slice(i, i + 100).map(work)));
+    return done;
 }
+/** What is in a folder, without anything hidden, and without links. */
+const inside = async (place) => (await fs.readdir(place, { withFileTypes: true })).filter((one) => !one.name.startsWith(".") && (one.isFile() || one.isDirectory()));
+/** Goes through all folders. Their files are only looked at by whoever needs more than the name. */
 async function* walk(parts = [], place = ROOT) {
-    for (const item of await entries(parts, place).catch(() => [])) {
-        yield item;
-        if (item.type === "folder" && parts.length < MAX_DEPTH) yield* walk([...parts, item.name], path.join(place, item.name));
-    }
+    const all = await inside(place).catch(() => []);
+    yield { parts, place, all };
+    if (parts.length >= MAX_DEPTH) return;
+    for (const one of all) if (one.isDirectory()) yield* walk([...parts, one.name], path.join(place, one.name));
 }
+/** Null when it was removed a moment ago. */
+const statsOf = (place) => fs.lstat(place).catch(() => null);
+const describeAll = async (parts, place, all) => (await inGroups(all, async ({ name }) => {
+    const stats = await statsOf(path.join(place, name));
+    return stats && describe([...parts, name], stats);
+})).filter(Boolean);
 
 export async function list(value) {
     const parts = parse(value);
-    return { path: parts.join("/"), items: await entries(parts, await folder(parts)) };
+    const place = await folder(parts);
+    return { path: parts.join("/"), items: await describeAll(parts, place, await inside(place)) };
 }
 
 /** Looks through all names, also in folders. */
@@ -109,20 +113,22 @@ export async function search(query, most = 200) {
     const wanted = String(query ?? "").trim().toLocaleLowerCase();
     if (!wanted) throw new FileError(400, "bad_query", "There is nothing to look for");
     const items = [];
-    for await (const item of walk()) {
-        if (!item.name.toLocaleLowerCase().includes(wanted)) continue;
-        if (items.length === most) return { items, more: true };
-        items.push(item);
+    for await (const { parts, place, all } of walk()) {
+        const found = all.filter(({ name }) => name.toLocaleLowerCase().includes(wanted));
+        items.push(...await describeAll(parts, place, found.slice(0, most + 1 - items.length)));
+        if (items.length > most) return { items: items.slice(0, most), more: true };
     }
     return { items, more: false };
 }
 
 export async function usage() {
     let [files, bytes] = [0, 0];
-    for await (const item of walk()) {
-        if (item.type !== "file") continue;
-        files++;
-        bytes += item.bytes;
+    for await (const { place, all } of walk()) {
+        for (const stats of await inGroups(all.filter((one) => one.isFile()), ({ name }) => statsOf(path.join(place, name)))) {
+            if (!stats) continue;
+            files++;
+            bytes += stats.size;
+        }
     }
     return { files, bytes };
 }
@@ -282,7 +288,7 @@ async function boxes() {
 }
 export async function listTrash() {
     const items = await boxes();
-    return { days: config.TRASH_DAYS, items: items.map(({ limits, ...item }) => item).sort((a, b) => b.deleted.localeCompare(a.deleted)) };
+    return { days: config.TRASH_DAYS, items: items.map((item) => ({ ...item, limits: undefined })).sort((a, b) => b.deleted.localeCompare(a.deleted)) };
 }
 
 /** Puts something back where it was, under a free name if that one is taken by now. */
@@ -328,8 +334,9 @@ export async function purgeOld() {
     const limit = Date.now() - config.TRASH_DAYS * DAY;
     for (const item of await boxes()) if (Date.parse(item.deleted) < limit) await purge(item.id).catch(() => {});
 }
-export function watchTrash() {
-    const clean = () => purgeOld().catch((err) => console.error("Failed to clean the trash:", err.message));
+/** Removes what is too old, now and every few hours. */
+export function cleanUp() {
+    const clean = () => Promise.all([purgeOld(), removeOldLogs()]).catch((err) => console.error("Failed to remove old files:", err.message));
     clean();
     setInterval(clean, DAY / 4).unref();
 }

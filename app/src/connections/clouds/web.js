@@ -6,7 +6,7 @@ import { Problem } from '../../shared/problem.js';
 import { coded } from '../../shared/coded.js';
 
 /** Google wants parts in steps of 256 KB, and Microsoft in steps of 320 KB. This is both. */
-export const PART = 5 * 1024 * 1024;
+const PART = 5 * 1024 * 1024;
 const TRIES = 4;
 /** Tests make this shorter. */
 export const pace = { wait: 500 };

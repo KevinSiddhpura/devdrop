@@ -73,7 +73,7 @@ test('the whole screen can be chosen where an area is, and sharing by itself upl
   await page.getByText('Mine, in Screens').waitFor();
   const toggle = page.getByRole('switch', { name: 'Share automatically' });
   await toggle.click();
-  await page.getByText('On. Every capture and recording is uploaded').waitFor();
+  await page.getByText('Every capture is uploaded').waitFor();
   if (process.env.SCREENS) await page.screenshot({ path: path.join(process.env.SCREENS, 'desktop-share.png') });
   await app.evaluate(({ clipboard }) => clipboard.writeText('before'));
   const coming = app.waitForEvent('window');
@@ -87,7 +87,7 @@ test('the whole screen can be chosen where an area is, and sharing by itself upl
   const res = await fetch(link);
   assert.deepEqual([res.status, res.headers.get('content-type')], [200, 'image/png']);
   await toggle.click();
-  await page.getByText('Off. You can edit a capture first').waitFor();
+  await page.getByText('Off, so you can edit a capture').waitFor();
   return undefined;
 });
 
