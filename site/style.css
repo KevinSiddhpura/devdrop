@@ -5,7 +5,8 @@
 
 :root { color-scheme: dark; --bg: #121316; --ink: #f2f1ee; --soft: #a6a5a2; --line: #323338; --raised: #1a1b1f; --blue: #74aaff; --yellow: #ffc42e; }
 * { box-sizing: border-box; min-width: 0; }
-html { scroll-padding-top: 1rem; }
+html { scroll-padding-top: 1rem; -webkit-text-size-adjust: 100%; }
+@media (min-width: 1800px) { html { font-size: 118.75%; } }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.6 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-decoration-color: var(--blue); text-underline-offset: .25em; }
 a:hover { color: var(--blue); }
@@ -25,19 +26,42 @@ nav { display: flex; margin-left: auto; }
 nav a { display: flex; align-items: center; min-height: 3rem; padding-inline: 1.1rem; border-left: 1px solid var(--line); color: var(--soft); text-decoration: none; font-size: .9375rem; }
 nav a[aria-current] { color: var(--ink); }
 
-.hero { padding-block: clamp(2.5rem, 7vw, 5rem) clamp(2rem, 5vw, 3.5rem); }
-.hero h1 { font-size: clamp(2.25rem, 6vw, 4rem); max-width: 17ch; }
-.hero p { margin-top: 1.25rem; font-size: 1.1875rem; color: var(--soft); }
+.hero { display: grid; gap: 2.5rem clamp(2rem, 6vw, 5rem); padding-block: clamp(2.5rem, 7vw, 5rem); overflow: clip; }
+.hero h1 { font-size: clamp(2.125rem, 6vw, 4rem); max-width: 17ch; }
+.hero p { margin-top: 1.25rem; font-size: clamp(1.0625rem, 1.5vw, 1.1875rem); color: var(--soft); }
+@media (min-width: 860px) { .hero { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: center; } }
+
+/* DevDrop's logo, built from the places your files are in. Its sizes are the logo's own: 44 by 48, in blocks of 12. */
+.drop { container-type: inline-size; position: relative; width: min(100%, 25rem); aspect-ratio: 44 / 48; padding: 0; border: 0; background: none; color: #0b0b0c; font: 600 .875rem/1.2 Inter, sans-serif; text-align: left; cursor: pointer; justify-self: center; -webkit-tap-highlight-color: transparent; }
+.block, .tray { position: absolute; display: flex; align-items: flex-end; padding: 2.6cqw; font-size: max(.75rem, 3.7cqw); }
+.block { width: 27.273%; height: 25%; background: var(--blue); }
+.file { left: 36.364%; top: 0; }
+.google, .onedrive, .server { top: 33.333%; }
+.google, .server { background: var(--yellow); }
+.onedrive { left: 36.364%; }
+.server { left: 72.727%; }
+.tray { inset: 75% 0 0; align-items: center; padding-inline: 5cqw; background: #f2f1ee; font: 630 13cqw Archivo, sans-serif; font-stretch: 116%; letter-spacing: -.03em; }
+
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; margin-top: 2rem; }
 .button { display: inline-flex; align-items: center; min-height: 3rem; padding-inline: 1.4rem; background: #fff; color: #0b0b0c; font: 600 .9375rem 'Geist Mono', monospace; text-decoration: none; }
 .button:hover { background: var(--blue); color: #0b0b0c; }
 .note { color: var(--soft); font-size: .9375rem; }
-.shot { border-block: 1px solid var(--line); background: #08080a; padding: clamp(1rem, 4vw, 3rem) clamp(1rem, 4vw, 3rem) 0; }
-.shot img { width: 100%; border: 1px solid var(--line); border-bottom: 0; }
+.shot { border-block: 1px solid var(--line); background: #08080a; padding: clamp(1.25rem, 4vw, 3rem) clamp(1.25rem, 4vw, 3rem) 0; overflow: clip; }
+.app { position: relative; overflow: hidden; border: 1px solid var(--line); }
+.app > img:first-child { width: 100%; }
+.files { border-bottom: 0; }
+.menu { position: absolute; left: 45.625%; top: 18.146%; width: 25.125%; }
 
-.cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
+.cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
 .cells > * { background: var(--bg); padding: clamp(1.5rem, 3vw, 2.25rem) clamp(1.25rem, 4vw, 3rem); }
+.cells svg { display: block; width: 7.5rem; height: 2.5rem; margin-bottom: 1.5rem; overflow: visible; }
+.b { fill: var(--blue); } .y { fill: var(--yellow); } .w { fill: var(--ink); } .line { fill: none; stroke: #6d6e75; stroke-width: 2; }
 .cells h3 { font-size: 1.375rem; }
+@media (max-width: 900px) { .cells { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 621px) and (max-width: 900px) {
+  .cells > * { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); column-gap: 3rem; }
+  .cells svg { grid-row: span 2; margin: 0; }
+}
 .cells p { margin-top: .6rem; color: var(--soft); }
 .section { padding-block: clamp(2.5rem, 6vw, 4rem) 1.75rem; border-bottom: 1px solid var(--line); }
 .section h2 { font-size: clamp(1.75rem, 4vw, 2.5rem); max-width: 22ch; }
@@ -46,9 +70,27 @@ nav a[aria-current] { color: var(--ink); }
 .split > div { padding-block: clamp(2rem, 5vw, 3.5rem); align-self: center; }
 .split h2 { font-size: clamp(1.6rem, 3vw, 2.25rem); }
 .split p { margin-top: 1rem; color: var(--soft); }
-.split figure { margin: 0; padding: clamp(1rem, 3vw, 2.5rem) 0 0 clamp(1rem, 3vw, 2.5rem); background: #08080a; border-left: 1px solid var(--line); overflow: hidden; }
-.split img { height: 100%; width: 100%; object-fit: cover; object-position: left top; border: 1px solid var(--line); border-width: 1px 0 0 1px; }
+.split figure { margin: 0; padding: clamp(1rem, 3vw, 2.5rem) 0 0 clamp(1rem, 3vw, 2.5rem); background: #08080a; border-left: 1px solid var(--line); overflow: hidden; display: grid; align-items: end; }
+.word { border-width: 1px 0 0 1px; }
+.word > img { width: 100%; }
+.type { position: absolute; display: none; height: 3.2%; background: #393939; border-left: 2px solid var(--ink); }
+.one { left: 27.4%; right: 27.4%; top: 42.4%; height: 5.4%; }
+.two { left: 27.4%; right: 27.4%; top: 49.8%; }
+.three { left: 27.4%; right: 27.4%; top: 52.8%; }
 @media (max-width: 760px) { .split { grid-template-columns: minmax(0, 1fr); } .split figure { border: 0; border-top: 1px solid var(--line); } }
+/* On a phone the whole window would be too small to read, so show the part that matters. */
+@media (max-width: 620px) {
+  .app { aspect-ratio: 1; }
+  .app > img:first-child { position: absolute; max-width: none; }
+  .files > img:first-child { width: 205%; left: -47%; top: -8%; }
+  .files .menu { left: 46.53%; top: 15.83%; width: 51.51%; }
+  .word { aspect-ratio: 4 / 3; --end: 100%; }
+  .word > img:first-child { width: 215%; left: -55%; top: -48%; }
+  .word .type { left: 3.8%; right: 0; height: 5.7%; }
+  .word .one { top: 28%; height: 9.7%; }
+  .word .two { top: 41.2%; }
+  .word .three { top: 46.6%; }
+}
 
 .text { padding-block: clamp(2.5rem, 6vw, 4rem); }
 .text h1 { font-size: clamp(2.25rem, 5vw, 3.25rem); }
@@ -68,3 +110,58 @@ th { font-weight: 600; }
 footer { display: flex; flex-wrap: wrap; gap: .5rem 1.75rem; padding-block: 1.5rem; border-top: 1px solid var(--line); color: var(--soft); font-size: .9375rem; }
 .cells + footer, .split + footer { border-top: 0; }
 footer span { margin-right: auto; }
+footer > * { padding-block: .35rem; }
+@media (max-width: 540px) {
+  .brand { width: 100%; }
+  nav { width: 100%; border-top: 1px solid var(--line); }
+  nav a { flex: 1; justify-content: center; }
+  nav a:first-child { border-left: 0; }
+  .button { width: 100%; justify-content: center; }
+  footer { flex-direction: column; gap: .25rem; }
+}
+
+/* Motion. Each piece plays once when it comes into view, and again when someone points at it or presses it.
+   motion.js adds the classes. Without it, or when the visitor prefers less motion, everything is in its final place. */
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .button { transition: background-color .15s, transform .15s; }
+  .button:active { transform: translateY(2px); }
+
+  .drop.play .block { animation: fall .75s both; }
+  .drop.play .tray { animation: catch .9s .15s both; }
+  .drop.play .google { animation-delay: .15s; }
+  .drop.play .onedrive { animation-delay: .32s; }
+  .drop.play .server { animation-delay: .49s; }
+  .drop.play .file { animation-delay: .85s; }
+  @media (hover: hover) { .block { transition: translate .25s cubic-bezier(.2, .8, .3, 1); } .drop:hover .block { translate: 0 -2.5cqw; } .drop:hover .file { translate: 0 -5cqw; } }
+
+  .wait .menu { visibility: hidden; }
+  .play .menu { transform-origin: top; animation: open .35s .7s cubic-bezier(.2, .8, .3, 1) both; }
+
+  .wait .type { display: block; border-color: transparent; }
+  .play .type { display: block; border-color: transparent; animation: type 1.1s steps(16) forwards; }
+  .play .two { animation: type 1.7s 1.2s steps(46) forwards; }
+  .play .three { animation: type .4s 2.95s steps(8) forwards; }
+
+  .play .first { --far: 18px; animation: gather .8s both; }
+  .play .second { --far: 44px; animation: gather .8s .12s both; }
+  .play .third { --far: 70px; animation: gather .8s .24s both; }
+  .play .hop { animation: hop 1s both; }
+  .play .back { animation: back 1.5s both; }
+  .play .travel { animation: travel 1.1s cubic-bezier(.6, 0, .2, 1) both; }
+  .play .token { animation: token 1.1s .2s cubic-bezier(.6, 0, .2, 1) both; }
+  .play .cut { stroke-dasharray: 80; animation: cut .8s .3s both; }
+  .play .leave { animation: leave .8s .3s cubic-bezier(.3, 0, .2, 1) both; }
+}
+@keyframes fall { 0% { transform: translateY(-160cqw); animation-timing-function: cubic-bezier(.5, 0, .9, .6); } 62% { transform: none; animation-timing-function: ease-out; } 78% { transform: translateY(-3.5cqw); animation-timing-function: ease-in; } 100% { transform: none; } }
+@keyframes catch { 0%, 35% { transform: none; } 45% { transform: translateY(1.6cqw); } 55% { transform: none; } 65% { transform: translateY(1.6cqw); } 78% { transform: none; } 86% { transform: translateY(1.6cqw); } 100% { transform: none; } }
+@keyframes open { from { clip-path: inset(0 0 100%); transform: translateY(-3%); } to { clip-path: inset(0); transform: none; } }
+@keyframes type { from { border-color: var(--ink); } 99% { border-color: var(--ink); } to { left: var(--end, 72.6%); border-color: transparent; } }
+@keyframes gather { from { transform: translateX(var(--far)); } }
+@keyframes hop { from { transform: translateX(-88px) translateY(-14px); } 25% { transform: translateX(-88px) translateY(-26px); } 75% { transform: translateY(-26px); } }
+@keyframes back { 35%, 55% { transform: translateY(22px); } }
+@keyframes travel { from { transform: translateX(-60px); } }
+@keyframes token { from { transform: translateX(-73px); } }
+@keyframes cut { from { stroke-dashoffset: 0; d: path("M20 30h80"); } }
+@keyframes leave { from { transform: translateX(-48px); } }
