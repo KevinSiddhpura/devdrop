@@ -6,8 +6,7 @@ import { size } from '@/lib/format';
 import { Section } from '@/components/common/bits';
 import { ComputersDialog } from '@/components/files/dialogs';
 import { AddButton } from '@/components/connections/dialogs';
-import { iconOf } from '@/components/connections/list';
-import { kindOf, webOf } from '@/lib/kinds';
+import { iconOf, kindOf, webOf } from '@/lib/kinds';
 
 const row = 'flex min-h-(--control) w-full items-center gap-3 px-6 py-2 text-left';
 /** Every connection, next to the files of one. */

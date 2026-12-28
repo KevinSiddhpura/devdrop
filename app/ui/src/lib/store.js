@@ -11,7 +11,7 @@ export async function api(path, body) {
   return data;
 }
 
-let state = { loaded: false, closed: false, desktop: null, update: null, updateOpen: false, newsOpen: false, adding: false, route: 'connections', place: { id: null, path: '' }, from: null, saved: [], unsaved: null, message: '', dialog: null, toast: null };
+let state = { loaded: false, closed: false, desktop: null, update: null, updateOpen: false, newsOpen: false, adding: false, kinds: null, route: 'connections', place: { id: null, path: '' }, from: null, saved: [], unsaved: null, message: '', dialog: null, toast: null };
 const listeners = new Set();
 export const get = () => state;
 export function set(patch) { state = { ...state, ...patch }; listeners.forEach((f) => f()); }
@@ -55,7 +55,9 @@ export const ask = (title, text, yes, onYes, danger = false, fix) => set({ dialo
 export const say = (message) => set({ message });
 /** Says it, and shows it on screen for a moment. */
 let hide;
-export const tell = (message) => { clearTimeout(hide); set({ message, toast: message }); hide = setTimeout(() => set({ toast: null }), 5000); };
+/** With `action`, as { label, run }, there's a button next to it, and it stays longer. */
+export const tell = (message, action) => { clearTimeout(hide); set({ message, toast: { message, action } }); hide = setTimeout(() => set({ toast: null }), action ? 12_000 : 5000); };
+export const untell = () => { clearTimeout(hide); set({ toast: null }); };
 
 // ---------- connections ----------
 export const loadSaved = () => api('connections').then((saved) => set({ saved }));
@@ -116,7 +118,7 @@ export async function checkUpdate() {
 export async function begin() {
   readRoute(true);
   window.addEventListener('hashchange', readRoute);
-  await Promise.all([loadSaved().catch(showError), loadUpdate(), api('desktop').then((desktop) => set({ desktop }), () => {})]);
+  await Promise.all([loadSaved().catch(showError), loadUpdate(), api('connections/kinds').then((kinds) => set({ kinds }), () => {}), api('desktop').then((desktop) => set({ desktop }), () => {})]);
   set({ loaded: true });
   if (state.saved.length) check().catch(() => {}); // What didn't work is said on its own row.
   setInterval(() => { if (!state.closed && !document.hidden && state.saved.length && !state.saved.some((c) => c.busy)) check().catch(() => {}); }, 5 * 60_000);

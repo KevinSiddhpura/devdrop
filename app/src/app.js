@@ -55,7 +55,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     'POST /api/files/search': files((kind, to, { text }) => kind.search(to, text ?? '')),
     'POST /api/files/folder': files((kind, to, { path: at }) => kind.createFolder(to, at ?? '')),
     'POST /api/files/move': files((kind, to, { from, into }) => kind.move(to, from, into)),
-    'POST /api/files/remove': files(async (kind, to, { path: at }) => { await kind.remove(to, at ?? ''); return {}; }),
+    'POST /api/files/remove': files(async (kind, to, { path: at }) => { const trashed = await kind.remove(to, at ?? ''); return typeof trashed === 'string' ? { trashed } : {}; }),
     'POST /api/files/trash': files((kind, to) => kind.trash(to)),
     'POST /api/files/restore': files((kind, to, { item }) => kind.restore(to, item)),
     'POST /api/files/purge': files(async (kind, to, { item, all }) => { if (!item && all !== true) throw new Problem('Choose something to delete'); await kind.purge(to, item); return {}; }),

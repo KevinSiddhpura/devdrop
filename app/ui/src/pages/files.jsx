@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Cloud, Download, Ellipsis, File, FileText, Folder, FolderInput, FolderPlus, Image, Pencil, FilePlus, SquarePen, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Cloud, Download, Ellipsis, File, FileText, Folder, FolderInput, FolderPlus, Image, Pencil, FilePlus, SquarePen, Trash2, Upload, X } from 'lucide-react';
 import { cn } from 'cn';
 import { api, at, go, showError, useApp, visit } from '@/lib/store';
-import { askRemove, download, fromPicker, moveTo, opensIn, parent, unpackDrop, upload } from '@/lib/files';
-import { day, num, plural, size } from '@/lib/format';
+import { askRemove, base, download, fromPicker, moveTo, opensIn, parent, unpackDrop, upload } from '@/lib/files';
+import { num, plural, size, when } from '@/lib/format';
 import { kindOf, webOf } from '@/lib/kinds';
 import { ErrorNote, Panes, Row, Screen, Section, useWide } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
 import { copyItem, MenuItems, offer } from '@/components/common/right-click';
 import { AddButton } from '@/components/connections/dialogs';
-import { MoveDialog, NameDialog } from '@/components/files/dialogs';
+import { MoveDialog, NameDialog, SORTS } from '@/components/files/dialogs';
 import { Places } from '@/components/files/places';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -53,6 +53,7 @@ function Browser({ connection, path }) {
   const [naming, setNaming] = useState(null);
   const [moving, setMoving] = useState(null);
   const [over, setOver] = useState(null); // The folder that something is held above.
+  const [bringing, setBringing] = useState(false); // Whether that comes from the computer.
   const picker = useRef(null);
   const last = useRef(null); // The row that was ticked last, for ticking a range with Shift.
 
@@ -99,7 +100,7 @@ function Browser({ connection, path }) {
     const fits = (e) => e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes(MINE);
     return {
       'data-drop': '',
-      onDragOver: (e) => { if (!fits(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = e.dataTransfer.types.includes(MINE) ? 'move' : 'copy'; if (over !== folder) setOver(folder); },
+      onDragOver: (e) => { if (!fits(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = e.dataTransfer.types.includes(MINE) ? 'move' : 'copy'; if (over !== folder) setOver(folder); setBringing(!e.dataTransfer.types.includes(MINE)); },
       onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(null); },
       onDrop: (e) => {
         if (!fits(e)) return;
@@ -137,7 +138,7 @@ function Browser({ connection, path }) {
 
   const parts = path ? path.split('/') : [];
   const head = (by, label, className) => <button type="button" aria-pressed={sort.by === by} className={cn('caps min-h-9 text-left text-muted-foreground hover:text-foreground', sort.by === by && 'text-foreground', className)} onClick={() => setSort({ by, down: sort.by === by && !sort.down })}>{label}{sort.by === by && <span aria-label={sort.down ? ', largest or last first' : ', smallest or first first'}>{sort.down ? ' ↓' : ' ↑'}</span>}</button>;
-  const cols = wide ? 'grid-cols-[2.75rem_minmax(0,1fr)_6rem_8rem_3rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_3rem]';
+  const cols = wide ? 'grid-cols-[2.75rem_minmax(0,1fr)_6rem_10rem_3rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_3rem]';
   const box = 'size-4 accent-(--to)';
 
   return (
@@ -146,7 +147,7 @@ function Browser({ connection, path }) {
         <Button size="sm" onClick={() => picker.current.click()}><Upload aria-hidden="true" />Upload</Button>
         <input ref={picker} type="file" multiple hidden onChange={(e) => { const list = fromPicker(e.target.files); e.target.value = ''; add(path, list); }} />
         <Button size="sm" variant="outline" onClick={() => setNaming({ kind: 'folder' })}><FolderPlus aria-hidden="true" />New folder</Button>
-        <Button size="sm" variant="outline" onClick={() => setNaming({ kind: 'file' })}><FilePlus aria-hidden="true" />New file</Button>
+        <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline"><FilePlus aria-hidden="true" />New file<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={[...SORTS.map((sort) => ({ label: sort.label[0].toUpperCase() + sort.label.slice(1), Icon: sort.Icon, run: () => setNaming({ kind: 'file', sort }) })), null, { label: 'Another kind…', Icon: File, run: () => setNaming({ kind: 'file' }) }]} /></DropdownMenuContent></DropdownMenu>
         <Input type="search" aria-label="Search every folder" placeholder="Search every folder" className="ml-auto h-9 w-full max-w-60" value={text} onChange={(e) => setText(e.target.value)} />
       </div>
       <div className="flex min-h-11 flex-wrap items-center gap-x-1 border-b px-6">
@@ -180,16 +181,17 @@ function Browser({ connection, path }) {
                 <label className="grid size-11 place-items-center"><input type="checkbox" className={box} aria-label={`Choose ${item.name}`} checked={picked.has(item.path)} onChange={(e) => tick(item, e)} /></label>
                 <button type="button" data-open="" title={item.online ? `Open ${item.name} in ${its.name}` : item.type === 'file' && !opensIn(item) ? `Download ${item.name}` : item.name} className="flex min-h-11 min-w-0 items-center gap-3 text-left" onClick={() => open(item)}>
                   <Icon className={cn('size-4 shrink-0', isOver ? '' : item.type === 'folder' ? 'text-to' : 'text-muted-foreground')} aria-hidden="true" />
-                  <span className="min-w-0"><span className="block truncate">{item.name}</span>{(found || !wide) && <span className="block truncate text-sm text-muted-foreground">{found ? parent(item.path) || 'All files' : [size(item.bytes), day(item.modified)].filter(Boolean).join(', ')}</span>}</span>
+                  <span className="min-w-0"><span className="block truncate">{item.name}</span>{(found || !wide) && <span className="block truncate text-sm text-muted-foreground">{found ? parent(item.path) || 'All files' : [size(item.bytes), when(item.modified)].filter(Boolean).join(', ')}</span>}</span>
                 </button>
                 {wide && <span className="text-right text-sm text-muted-foreground tabular-nums">{size(item.bytes)}</span>}
-                {wide && <span className="pl-6 text-sm text-muted-foreground tabular-nums">{day(item.modified)}</span>}
+                {wide && <span className="pl-6 text-sm text-muted-foreground tabular-nums">{when(item.modified)}</span>}
                 <DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-10" aria-label={`More for ${item.name}`} title="More"><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={menu(item)} /></DropdownMenuContent></DropdownMenu>
               </li>);
           })}</ul>
           {rows.length > shown && <div className="p-6"><Button variant="outline" onClick={() => setShown(shown + 1000)}>Show more, {num(rows.length - shown)} left</Button></div>}
         </>}
       </div>
+      {over !== null && <p aria-hidden="true" className="pointer-events-none fixed bottom-16 left-1/2 z-40 max-w-[80vw] -translate-x-1/2 truncate border border-to bg-raised px-5 py-3 font-medium">{bringing ? 'Drop to upload to' : 'Drop to move to'} <span className="text-to">{over ? base(over) : name}</span></p>}
       {naming && <NameDialog id={id} folder={path} {...naming} onClose={() => setNaming(null)} onMade={(made) => { if (naming.kind === 'file' && opensIn(made)) visit(at('open', id, made.path)); }} />}
       {moving && <MoveDialog id={id} items={moving} onClose={() => setMoving(null)} onMoved={clear} />}
     </Section>

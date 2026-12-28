@@ -150,11 +150,11 @@ export async function clearFinished() {
 
 // ---------- changing things ----------
 /** Does something to several things one after another. What didn't work is said once, and the rest still happens. */
-async function each(items, run, said) {
+async function each(items, run, said, action) {
   const wrong = [];
   for (const item of items) try { await run(item); } catch (err) { wrong.push([item, err]); if (err.code === 'token') break; }
   touch();
-  if (!wrong.length) { tell(said); return; }
+  if (!wrong.length) { tell(said, action?.()); return; }
   const [item, err] = wrong[0];
   showError(items.length === 1 ? err : { title: `${num(wrong.length)} of ${num(items.length)} didn't work`, detail: `${item.name}: ${err.title}. ${err.detail ?? ''}`, fix: err.fix });
 }
@@ -167,7 +167,19 @@ export const moveTo = (id, items, folder) => {
   const moving = items.filter((i) => parent(i.path) !== folder && i.path !== folder);
   return moving.length ? each(moving, (i) => api('files/move', { id, from: i.path, into: join(folder, i.name) }), `Moved to ${folder ? base(folder) : 'the top folder'}`) : undefined;
 };
-export const askRemove = (id, items, then) => ask(items.length === 1 ? `Delete ${items[0].name}?` : `Delete ${num(items.length)} things?`, `${items.length === 1 && items[0].type === 'folder' ? 'Everything in it goes along. ' : ''}${isCloud(connection(id)) ? `You can get it back from ${kindOf(connection(id)).bin}.` : 'You can get it back from the trash. Links to it stop working right away.'}`, 'Delete', async () => { then?.(); await each(items, (i) => api('files/remove', { id, path: i.path }), 'Moved to the trash'); }, true);
+export const askRemove = (id, items, then) => ask(items.length === 1 ? `Delete ${items[0].name}?` : `Delete ${num(items.length)} things?`, `${items.length === 1 && items[0].type === 'folder' ? 'Everything in it goes along. ' : ''}${isCloud(connection(id)) ? `You can get it back from ${kindOf(connection(id)).bin}.` : 'You can get it back from the trash. Links to it stop working right away.'}`, 'Delete', async () => {
+  then?.();
+  const gone = [];
+  const undo = connection(id)?.does.trash ? () => ({ label: 'Undo', run: () => putBack(id, gone) }) : undefined;
+  await each(items, async (i) => gone.push({ ...i, id: (await api('files/remove', { id, path: i.path })).trashed }), undo ? 'Moved to the trash' : 'Moved to the recycle bin', undo);
+}, true);
+/** Undoes deleting. A server doesn't say what something is called in its trash, so that's looked up. */
+async function putBack(id, items) {
+  const { items: trash } = items.every((i) => i.id) ? { items: [] } : await api('files/trash', { id }); // The newest comes first.
+  const found = items.map((i) => (i.id ? i : trash.find((t) => t.path === i.path))).filter(Boolean);
+  if (found.length < items.length) throw { title: 'This can\'t be undone', detail: 'It isn\'t in the trash any more, or this server deletes everything for good right away.' };
+  await restore(id, found);
+}
 export const restore = (id, items) => each(items, (i) => api('files/restore', { id, item: i.id }), items.length === 1 ? `${items[0].name} is back where it was` : 'They\'re back where they were');
 export const purge = (id, items) => each(items, (i) => api('files/purge', { id, item: i.id }), 'Deleted for good');
 export const emptyTrash = async (id) => { await api('files/purge', { id, all: true }); touch(); tell('The trash is empty'); };

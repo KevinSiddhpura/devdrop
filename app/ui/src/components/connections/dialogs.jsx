@@ -1,7 +1,7 @@
-import { useEffect, useId, useState } from 'react';
-import { ArrowUpRight, Cloud, Plus, Server } from 'lucide-react';
+import { useId, useState } from 'react';
+import { ArrowUpRight, Plus } from 'lucide-react';
 import { cn } from 'cn';
-import { api, loadSaved, set, showError, signIn, tell, useApp } from '@/lib/store';
+import { api, at, get, loadSaved, set, signIn, tell, useApp, visit } from '@/lib/store';
 import { isCloud, KINDS, kindOf } from '@/lib/kinds';
 import { change, current } from '@/lib/settings';
 import { byGroup } from '@/components/connections/list';
@@ -45,8 +45,7 @@ const Token = (props) => <Field label="Token" type="password" hint="It's AUTH_TO
 /** Which kind to connect to. The ones this copy can't connect to yet say so. */
 function KindPicker({ value, onChange, ready }) {
   return (
-    <div role="radiogroup" aria-label="Where the files are" className="cells border" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 9rem), 1fr))' }}>{Object.entries(KINDS).map(([kind, { name, about }]) => {
-      const Icon = kind === 'server' ? Server : Cloud;
+    <div role="radiogroup" aria-label="Where the files are" className="cells border" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 9rem), 1fr))' }}>{Object.entries(KINDS).map(([kind, { Icon, name, about }]) => {
       const here = kind === value;
       const can = ready?.[kind] !== false;
       return (
@@ -61,24 +60,27 @@ const Waiting = ({ by, page }) => page && <Note title="Finish in your browser" d
 
 export function AddDialog() {
   const { adding } = useApp();
-  return adding && <Add />;
+  return adding && <Add start={adding} />;
 }
-function Add() {
-  const [ready, setReady] = useState(null);
-  const [kind, setKind] = useState('server');
+/** `start` is the kind that was chosen already, or true. */
+function Add({ start }) {
+  const { kinds: ready } = useApp();
+  const [kind, setKind] = useState(KINDS[start] ? start : ['google', 'onedrive'].find((k) => ready?.[k]) ?? 'server');
   const [page, setPage] = useState(null);
   const [form, type] = useForm({ address: '', secret: '', name: '', group: '' });
   const { by } = KINDS[kind];
-  useEffect(() => { api('connections/kinds').then((r) => { setReady(r); if (r.google) setKind('google'); else if (r.onedrive) setKind('onedrive'); }, showError); }, []);
   const save = async () => {
-    if (!by) { await api('connections/add', { kind, ...form }); await loadSaved(); tell('Connected'); } else {
-      const made = await signIn({ kind, name: form.name, group: form.group }, setPage).finally(() => setPage(null));
+    let made;
+    if (!by) { made = await api('connections/add', { kind, ...form }); await loadSaved(); tell('Connected'); } else {
+      made = await signIn({ kind, name: form.name, group: form.group }, setPage).finally(() => setPage(null));
       tell(made.again ? `${made.name} was connected already, and is signed in again` : 'Connected');
     }
     unfold(form.group);
+    // Its files are what somebody wants to see next.
+    if (get().saved.find((c) => c.id === made.id)?.about?.manage) visit(at('files', made.id));
   };
   return (
-    <FormDialog title="New connection" about="Where are the files you want to manage?" yes={by ? `Sign in with ${by}` : 'Connect'} busyText={by ? 'Waiting…' : 'Connecting…'} ready={Boolean(ready && (by || (form.address.trim() && form.secret.trim())))} onClose={() => set({ adding: false })} onStop={page?.stop} onSave={save}>
+    <FormDialog title="New connection" about="Where are the files you want to manage?" yes={by ? `Sign in with ${by}` : 'Connect'} busyText={by ? 'Waiting…' : 'Connecting…'} ready={Boolean(by || (form.address.trim() && form.secret.trim()))} onClose={() => set({ adding: false })} onStop={page?.stop} onSave={save}>
       {!page && <KindPicker value={kind} onChange={setKind} ready={ready} />}
       <Waiting by={by} page={page} />
       {!by && <><Field label="Address" placeholder="https://files.example.com" inputMode="url" value={form.address} onChange={type('address')} />
@@ -99,6 +101,19 @@ export function SignInDialog({ entry, onClose }) {
       onSave={async () => { await signIn({ id: entry.id }, setPage).finally(() => setPage(null)); tell('Signed in'); }}>
       <Waiting by={by} page={page} />
     </FormDialog>
+  );
+}
+/** The first thing to do: one large button for each kind. */
+export function FirstSteps() {
+  const { kinds: ready } = useApp();
+  return (
+    <ul className="cells border" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 14rem), 1fr))' }}>{Object.entries(KINDS).map(([kind, { Icon, name, about, by }]) => {
+      const can = ready?.[kind] !== false;
+      return (
+        <li key={kind} className="grid bg-background"><button type="button" disabled={!can} className={cn('grid content-start justify-items-start gap-3 p-6 text-left', can ? 'hover:bg-raised' : 'text-muted-foreground')} onClick={() => set({ adding: kind })}>
+          <Icon className={cn('size-8', can && 'text-to')} aria-hidden="true" /><span className="display text-xl">{name}</span><span className="text-muted-foreground">{can ? (by ? `Sign in with your ${by} account. Nothing to set up.` : 'For a server that runs DevDrop. You need its address and token.') : 'Not in this version yet'}</span>
+        </button></li>);
+    })}</ul>
   );
 }
 export const AddButton = ({ children = 'New connection', ...props }) => <Button onClick={() => set({ adding: true })} {...props}><Plus aria-hidden="true" />{children}</Button>;

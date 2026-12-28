@@ -44,7 +44,7 @@ inBrowser('a server is connected, changed and removed', async (page, { open, pic
   const s = await backend({ files: 1284 });
   await open();
   await picture('empty');
-  await button(page, 'Connect your files').click();
+  await page.getByRole('button', { name: /^Your own server/ }).click();
   const form = page.getByRole('dialog', { name: 'New connection' });
   await form.getByLabel('Address').fill(s.address);
   await form.getByLabel('Token').fill('wrong');
@@ -67,7 +67,7 @@ inBrowser('a server is connected, changed and removed', async (page, { open, pic
   await button(page, 'More for Home server').click();
   await page.getByRole('menuitem', { name: 'Remove' }).click();
   await button(page.getByRole('alertdialog'), 'Remove').click();
-  await button(page, 'Connect your files').waitFor();
+  await page.getByText('Where do you keep your files?').waitFor();
   assert.deepEqual(links.list(), []);
 });
 
@@ -160,6 +160,10 @@ inBrowser('files are browsed, uploaded, moved, renamed, deleted and put back', a
   await button(page.getByRole('dialog'), 'Rename').click();
   await row(page, 'old.zip').waitFor();
   await button(page, 'More for old.zip').click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await button(page.getByRole('alertdialog'), 'Delete').click();
+  await button(page, 'Undo').click();
+  await page.locator('[data-open]', { hasText: 'old.zip' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   await button(page.getByRole('alertdialog'), 'Delete').click();
   await soon(() => !s.has('old.zip'), 'the delete');
@@ -308,12 +312,15 @@ inBrowser('a document keeps everything that the editor doesn\'t know', async (pa
   assert.deepEqual(Object.keys({ ...before, ...after }).filter((n) => before[n] !== after[n]), ['word/document.xml']);
 }, { skip: skipReal });
 
-inBrowser('new Word and Excel files open, and damaged ones are explained', async (page, { open, links }) => {
+inBrowser('new Word and Excel files open, and damaged ones are explained', async (page, { open, links, picture }) => {
   const s = await withFiles(links);
-  for (const name of ['letter.docx', 'list.xlsx']) {
+  for (const [name, typed, sort] of [['letter.docx', 'letter', 'Word document'], ['list.xlsx', 'list.xlsx', 'Excel workbook']]) {
     await open('#/files');
     await button(page, 'New file').click();
-    await page.getByRole('dialog').getByLabel('Name').fill(name);
+    await picture('files-new');
+    await page.getByRole('menuitem', { name: sort }).click();
+    await page.getByRole('dialog').getByLabel('Name').fill(typed);
+    await page.getByRole('dialog').getByText(`Saved as ${name}`).waitFor();
     await button(page.getByRole('dialog'), 'Make').click();
     await soon(() => s.has(name) && fs.statSync(path.join(s.files, name)).size > 500, name);
     await open(`#/open/${s.id}/${name}`);
@@ -340,7 +347,9 @@ inBrowser('Google Drive and OneDrive are signed in to in the browser, and used l
   page.on('popup', (tab) => tab.waitForSelector('h1').then(() => tab.close()).catch(() => {}));
   await consent(page, () => who, () => more);
   await open();
-  await button(page, 'Connect your files').click();
+  await page.getByRole('button', { name: /^Google Drive/ }).and(page.locator(':enabled')).waitFor();
+  await picture('clouds-first');
+  await page.getByRole('button', { name: /^Google Drive/ }).click();
   const form = page.getByRole('dialog', { name: 'New connection' });
   await form.getByRole('radio', { name: /Google Drive/ }).waitFor();
   await picture('clouds-new-connection');
@@ -349,13 +358,15 @@ inBrowser('Google Drive and OneDrive are signed in to in the browser, and used l
   more = undefined;
   await button(form, 'Sign in with Google').click();
   await form.waitFor({ state: 'hidden' });
-  await page.getByText('me@example.com').first().waitFor();
+  await page.getByText('This folder is empty').waitFor(); // It goes straight to the files.
   who = 'me@outlook.example';
-  await button(page, 'New connection').click();
+  await button(page.getByRole('banner'), 'New connection').click();
   await form.getByText('OneDrive', { exact: true }).click();
   await form.getByLabel('Name (optional)').fill('School');
   await button(form, 'Sign in with Microsoft').click();
   await form.waitFor({ state: 'hidden' });
+  await page.getByRole('link', { name: 'School' }).and(page.locator('[aria-current=page]')).waitFor();
+  await page.getByRole('link', { name: 'Connections' }).click();
   await page.getByText('OneDrive, me@outlook.example').waitFor();
   await picture('clouds-connections');
 
@@ -367,6 +378,13 @@ inBrowser('Google Drive and OneDrive are signed in to in the browser, and used l
   await page.getByRole('link', { name: 'Files of me@example.com' }).click();
   await page.getByText('Budget 2027').waitFor();
   await picture('clouds-files');
+  // Something held above a folder says where it would go.
+  const hold = (type) => page.locator('li', { hasText: 'Holiday' }).last().evaluate((el, kind) => { const data = new DataTransfer(); data.items.add(new File(['x'], 'x.txt')); el.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: data })); }, type);
+  await hold('dragover');
+  await page.getByText('Drop to upload to Holiday').waitFor();
+  await picture('clouds-drop');
+  await hold('dragleave');
+  await page.getByText('Drop to upload to').waitFor({ state: 'hidden' });
   await page.getByText('Budget 2027').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Open in Google Drive' }).waitFor();
   await page.getByRole('menuitem', { name: 'Download as XLSX' }).click();
@@ -390,6 +408,12 @@ inBrowser('Google Drive and OneDrive are signed in to in the browser, and used l
   await button(page.getByRole('alertdialog'), 'Delete').click();
   await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
   await page.getByText('notes.txt').waitFor({ state: 'hidden' });
+  await picture('clouds-undo');
+  await button(page, 'Undo').click();
+  await page.locator('[data-open]', { hasText: 'notes.txt' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await button(page.getByRole('alertdialog'), 'Delete').click();
+  await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: 'Trash' }).click();
   await button(page, 'Put back notes.txt').waitFor();
   assert.ok(!(await page.content()).includes('1970'));
@@ -417,7 +441,7 @@ inBrowser('a sign-in can be cancelled, and the page opened again', async (page, 
   let opened = 0;
   await page.context().route(/^https:\/\/accounts\.google\.com\//, (route) => { opened++; return route.fulfill({ body: 'Google', contentType: 'text/html' }); });
   await open();
-  await button(page, 'Connect your files').click();
+  await page.getByRole('button', { name: /^Google Drive/ }).click();
   const form = page.getByRole('dialog', { name: 'New connection' });
   await button(form, 'Sign in with Google').click();
   await form.getByText('Finish in your browser').waitFor();
@@ -427,5 +451,5 @@ inBrowser('a sign-in can be cancelled, and the page opened again', async (page, 
   assert.equal(opened, 2);
   await button(form, 'Cancel').click();
   await form.waitFor({ state: 'hidden' });
-  await button(page, 'Connect your files').waitFor();
+  await page.getByText('Where do you keep your files?').waitFor();
 });

@@ -3,10 +3,11 @@ import { ArrowUpRight, Check, Menu, Moon, Power, Settings, Sun, X } from 'lucide
 import { cn } from 'cn';
 import { change, inBar, isDark, isStill, useSettings } from '@/lib/settings';
 import { allTransfers } from '@/lib/files';
-import { api, ask, checkUpdate, get, go, opens, openUpdate, set, showError, useApp } from '@/lib/store';
+import { api, ask, checkUpdate, get, go, opens, openUpdate, set, showError, untell, useApp } from '@/lib/store';
 import { AUTHOR } from '@/lib/author';
 import { MENU, PAGE } from '@/lib/pages';
 import { Act, useWide } from '@/components/common/bits';
+import { Button } from '@/components/ui/button';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 const quit = () => { const going = allTransfers(get()).filter((t) => ['waiting', 'running'].includes(t.state)).length; if (get().unsaved || going) ask('Quit anyway?', get().unsaved ? `Your changes to ${get().unsaved} aren't saved, and are lost then.` : 'Files are still on their way. They stop, and have to be started again.', 'Quit', leave, true); else leave(); };
@@ -72,7 +73,7 @@ export function Flakes() {
 
 export function Toast() {
   const { toast } = useApp();
-  return toast && <div aria-hidden="true" className="enter fixed right-5 bottom-5 z-50 flex max-w-sm items-center gap-3 rounded-lg border border-good bg-raised px-5 py-4 font-medium"><Check className="size-5 shrink-0 text-good" />{toast}</div>;
+  return toast && <div aria-hidden={toast.action ? undefined : 'true'} className="enter fixed right-5 bottom-5 z-50 flex max-w-sm items-center gap-3 rounded-lg border border-good bg-raised px-5 py-4 font-medium"><Check className="size-5 shrink-0 text-good" aria-hidden="true" /><span>{toast.message}</span>{toast.action && <Button size="sm" variant="outline" onClick={() => { untell(); Promise.resolve().then(toast.action.run).catch(showError); }}>{toast.action.label}</Button>}</div>;
 }
 
 export function MessageDialog() {

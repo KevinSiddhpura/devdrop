@@ -177,11 +177,13 @@ export async function move(to, from, into, more) {
   return describe(changed, place(to, up(into), changed));
 }
 
+/** Returns what it's called in the trash, so it can be put back. */
 export async function remove(to, path, more) {
   if (!path) throw REASONS.bad_name();
   const f = await fresh(to, path, more);
   await ask(service, to, fileUrl(f.id), { ...more, method: 'PATCH', json: { trashed: true } });
   forget(to, path);
+  return f.id;
 }
 /** Drive keeps the date to itself, so nothing here says when something was deleted. */
 export async function trash(to, more) {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, Folder, FolderPlus, Laptop, Trash2 } from 'lucide-react';
+import { ChevronRight, FileSpreadsheet, FileText, FileType, NotebookPen, Folder, FolderPlus, Laptop, Trash2 } from 'lucide-react';
 import { api, ask, showError, tell, useApp } from '@/lib/store';
 import { isCloud } from '@/lib/kinds';
 import { base, join, makeFile, makeFolder, moveTo, parent, rename } from '@/lib/files';
@@ -10,18 +10,26 @@ import { Dots } from '@/components/common/pixels';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
-/** `kind` is 'folder', 'file' or 'rename'. `onMade` gets what was made. */
-export function NameDialog({ id, folder, kind, item, onMade, onClose }) {
-  const [name, setName] = useState(item?.name ?? (kind === 'file' ? 'New file.txt' : ''));
+/** What a new file can be. */
+export const SORTS = [
+  { label: 'Word document', name: 'New document', ending: '.docx', Icon: FileText },
+  { label: 'Excel workbook', name: 'New workbook', ending: '.xlsx', Icon: FileSpreadsheet },
+  { label: 'text file', name: 'New text', ending: '.txt', Icon: FileType },
+  { label: 'Markdown note', name: 'New note', ending: '.md', Icon: NotebookPen },
+];
+/** `kind` is 'folder', 'file' or 'rename'. A file of a certain `sort`, one of SORTS, gets its ending by itself. `onMade` gets what was made. */
+export function NameDialog({ id, folder, kind, sort, item, onMade, onClose }) {
+  const [name, setName] = useState(item?.name ?? (sort ? sort.name : kind === 'file' ? 'New file.txt' : ''));
+  const whole = sort && !name.trim().toLowerCase().endsWith(sort.ending) ? `${name.trim()}${sort.ending}` : name;
   const { saved } = useApp();
   const cloud = isCloud(saved.find((c) => c.id === id));
-  const title = { folder: 'New folder', file: 'New file', rename: `Rename ${item?.name}` }[kind];
+  const title = { folder: 'New folder', file: sort ? `New ${sort.label}` : 'New file', rename: `Rename ${item?.name}` }[kind];
   // Only the part before the ending is selected, because that's what people want to change.
   const select = (e) => { const dot = name.lastIndexOf('.'); e.target.setSelectionRange(0, dot > 0 && item?.type !== 'folder' ? dot : name.length); };
   return (
-    <FormDialog title={title} about={kind === 'rename' ? (cloud ? 'Links to it keep working.' : 'Links to it change along with the name.') : kind === 'file' ? 'The ending says what it is: .docx for a Word document, .xlsx for a spreadsheet, .md or .txt for text.' : folder ? `In ${base(folder)}.` : 'In the top folder.'} yes={kind === 'rename' ? 'Rename' : 'Make'} ready={Boolean(name.trim()) && name !== item?.name} onClose={onClose}
-      onSave={async () => { if (kind === 'rename') await rename(id, item, name); else onMade?.(await (kind === 'file' ? makeFile : makeFolder)(id, folder, name)); }}>
-      <Field label="Name" autoFocus maxLength={180} value={name} onFocus={select} onChange={(e) => setName(e.target.value)} />
+    <FormDialog title={title} about={kind === 'rename' ? (cloud ? 'Links to it keep working.' : 'Links to it change along with the name.') : sort ? 'It opens right away, so you can begin.' : kind === 'file' ? 'The ending says what it is: .docx for a Word document, .xlsx for a spreadsheet, .md or .txt for text.' : folder ? `In ${base(folder)}.` : 'In the top folder.'} yes={kind === 'rename' ? 'Rename' : 'Make'} ready={Boolean(name.trim()) && name !== item?.name} onClose={onClose}
+      onSave={async () => { if (kind === 'rename') await rename(id, item, name); else onMade?.(await (kind === 'file' ? makeFile : makeFolder)(id, folder, whole)); }}>
+      <Field label="Name" autoFocus maxLength={180} hint={sort && name.trim() ? `Saved as ${whole}` : undefined} value={name} onFocus={select} onChange={(e) => setName(e.target.value)} />
     </FormDialog>
   );
 }

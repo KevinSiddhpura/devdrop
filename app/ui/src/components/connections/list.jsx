@@ -1,10 +1,10 @@
 import { Fragment, useState } from 'react';
-import { ArrowUpRight, ChevronRight, Cloud, ChevronsDownUp, ChevronsUpDown, Ellipsis, FolderOpen, Laptop, Pencil, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, ChevronsDownUp, ChevronsUpDown, Ellipsis, FolderOpen, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { cn } from 'cn';
 import { change, useSettings } from '@/lib/settings';
 import { api, ask, at, check, loadSaved, showError, tell, useApp, visit } from '@/lib/store';
 import { num, plural, size } from '@/lib/format';
-import { isCloud, kindOf, webOf } from '@/lib/kinds';
+import { iconOf, isCloud, kindOf, webOf } from '@/lib/kinds';
 import { Act, Note, Row, Segments } from '@/components/common/bits';
 import { Dots, Stream } from '@/components/common/pixels';
 import { copyItem, MenuItems, offer } from '@/components/common/right-click';
@@ -24,7 +24,6 @@ const Mark = ({ c, className }) => <span aria-hidden="true" className={cn('size-
 const said = (c) => (c.status === 'locked' && isCloud(c) ? 'Needs a sign-in' : STATUS[c.status][0]);
 const Status = ({ c, className }) => <span className={cn('text-sm', STATUS[c.status][1], className)}>{said(c)}</span>;
 const short = (c) => (isCloud(c) ? `${kindOf(c).name}${c.account === c.name ? '' : `, ${c.account}`}` : c.address.replace(/^https?:\/\//, ''));
-export const iconOf = (c) => (isCloud(c) ? Cloud : /^http:/.test(c.address) ? Laptop : Server);
 const held = (c) => c.about && (isCloud(c) ? `${size(c.about.size)}${c.about.limit ? ` of ${size(c.about.limit)}` : ''}` : `${plural(c.about.files, 'file')}, ${size(c.about.size)}`);
 
 /** What can be done with a connection. */
