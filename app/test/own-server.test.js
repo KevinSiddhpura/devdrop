@@ -9,7 +9,7 @@ test('an address is tidied up, and only a secure one is accepted', () => {
     ['https://example.com:8443/?a=1#b', 'https://example.com:8443'], ['localhost:3000', 'http://localhost:3000'], ['http://127.0.0.1:3000/', 'http://127.0.0.1:3000'], ['http://[::1]:3000', 'http://[::1]:3000'],
   ]) assert.equal(parseAddress(typed), kept, typed);
   for (const [typed, title] of [
-    ['', /Fill in/], ['http://files.example.com', /secure address/], ['http://192.168.1.5:3000', /secure address/], ['http://localhost.example.com', /secure address/], ['http://127.0.0.1.example.com', /secure address/],
+    ['', /Paste the connection link/], ['http://files.example.com', /secure address/], ['http://192.168.1.5:3000', /secure address/], ['http://localhost.example.com', /secure address/], ['http://127.0.0.1.example.com', /secure address/],
     ['https://me:secret@example.com', /name and password/], ['ftp://example.com', /can't be used/], ['file:///etc/passwd', /can't be used/], ['javascript:alert(1)', /can't be used/], ['https://', /can't be used/],
   ]) assert.throws(() => parseAddress(typed), { title }, typed);
 });
