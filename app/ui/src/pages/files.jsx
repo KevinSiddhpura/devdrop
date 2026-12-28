@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronDown, ClipboardPaste, Download, File, Folder, FolderInput, FolderPlus, Eye, Grid2x2, LayoutList, List as Lines, ListChecks, PanelRight, Pencil, ScanSearch, FilePlus, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Folder, FolderInput, FolderPlus, Eye, Grid2x2, LayoutList, List as Lines, ListChecks, PanelRight, Pencil, ScanSearch, FilePlus, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
 import { cn } from 'cn';
 import { api, at, go, set, showError, useApp, visit } from '@/lib/store';
 import { change, setView, useSettings, viewOf } from '@/lib/settings';
-import { askRemove, base, canPaste, cut, download, fromPicker, isView, moveTo, opensIn, parent, paste, unpackDrop, upload } from '@/lib/files';
+import { askRemove, base, brief, canPaste, cut, download, fromPicker, isView, MINE, moveTo, opensIn, parent, paste, unpackDrop, upload } from '@/lib/files';
 import { num, plural } from '@/lib/format';
 import { isCloud, kindOf, webOf } from '@/lib/kinds';
 import { ErrorNote, Screen, Section } from '@/components/common/bits';
@@ -21,7 +21,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
-const MINE = 'application/x-devdrop'; // What is dragged inside the app, so it isn't taken for a file from the computer.
 const SHOWN = 300; // How many things are drawn at first. A folder can have thousands.
 const ASIDE = 14; // The least width of the details.
 const VIEWS = [['grid', 'Grid with previews', Grid2x2], ['list', 'List', LayoutList], ['compact', 'Compact list', Lines]];
@@ -152,13 +151,13 @@ function Browser({ connection, path }) {
         if (!fits(e)) return;
         e.preventDefault(); e.stopPropagation(); setOver(null);
         const mine = e.dataTransfer.getData(MINE);
-        if (mine) { clear(); Promise.resolve(moveTo(id, JSON.parse(mine), folder)).catch(showError); } else add(folder, unpackDrop(e.dataTransfer));
+        if (mine) { clear(); Promise.resolve(moveTo(id, JSON.parse(mine).items, folder)).catch(showError); } else add(folder, unpackDrop(e.dataTransfer));
       },
     };
   };
   const source = (item) => ({
     draggable: true,
-    onDragStart: (e) => { const all = picked.has(item.path) ? chosen : [item]; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData(MINE, JSON.stringify(all.map(({ path: p, name: n, type }) => ({ path: p, name: n, type })))); },
+    onDragStart: (e) => { const all = picked.has(item.path) ? chosen : [item]; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData(MINE, JSON.stringify({ id, items: brief(all) })); },
     onDragEnd: () => setOver(null),
   });
 
@@ -177,8 +176,10 @@ function Browser({ connection, path }) {
       null,
       one && { label: 'Rename', Icon: Pencil, run: () => setNaming({ kind: 'rename', item }) },
       { label: 'Cut', Icon: Scissors, run: () => cut(id, all) },
+      { label: 'Copy', Icon: Copy, run: () => cut(id, all, true) },
       one && item.type === 'folder' && canPaste(id, item.path) && { label: 'Paste into it', Icon: ClipboardPaste, run: () => paste(id, item.path) },
-      { label: 'Move to…', Icon: FolderInput, run: () => setMoving(all) },
+      { label: 'Move to…', Icon: FolderInput, run: () => setMoving({ items: all }) },
+      { label: 'Copy to…', Icon: Files, run: () => setMoving({ items: all, copy: true }) },
       one && found && { label: 'Show its folder', Icon: Folder, run: () => { setText(''); visit(at('files', id, parent(item.path))); } },
       null,
       { label: one ? 'Delete' : `Delete ${all.length} things`, Icon: Trash2, danger: true, run: () => askRemove(id, all, clear) },
@@ -223,6 +224,7 @@ function Browser({ connection, path }) {
     if (ctrl && !e.shiftKey && !e.altKey) {
       if (e.key === 'a' && rows.length) { done(); all(); }
       if (e.key === 'x' && about.length && !window.getSelection().toString()) { done(); cut(id, about); }
+      if (e.key === 'c' && about.length && !window.getSelection().toString()) { done(); cut(id, about, true); }
     } else if (e.key === ' ' && item) { done(); if (!e.repeat) tick(item, { nativeEvent: e }); } else if (e.key === 'Enter' && item) { done(); if (!e.repeat) open(item); } else if (e.key === 'Escape' && (chosen.length || marked)) clear();
     else if (e.key === 'Delete' && about.length) { done(); askRemove(id, about, clear); } else if (e.key === 'F2' && about.length === 1) { done(); setNaming({ kind: 'rename', item: about[0] }); } else if (e.altKey && e.key === 'ArrowUp' && path) { done(); visit(at('files', id, parent(path))); } else if (e.key.startsWith('Arrow') && !e.altKey && (face || el === document.body || el.id === 'main')) {
       const next = beyond(face, e.key);
@@ -249,7 +251,7 @@ function Browser({ connection, path }) {
   const parts = path ? path.split('/') : [];
   const head = (by, label, className) => <button type="button" aria-pressed={sort.by === by} className={cn('caps min-h-9 text-left text-muted-foreground hover:text-foreground', sort.by === by && 'text-foreground', className)} onClick={() => change({ sort: { by, down: sort.by === by && !sort.down } })}>{label}{sort.by === by && <span aria-label={sort.down ? ', largest or last first' : ', smallest or first first'}>{sort.down ? ' ↓' : ' ↑'}</span>}</button>;
   const does = { menu, point, open, opening, look, tick, pick, source, target };
-  const shared = { rows: rows.slice(0, shown), picked, marked, over, found, on: does, faded: (item) => clip?.id === id && clip.items.some((i) => i.path === item.path) };
+  const shared = { rows: rows.slice(0, shown), picked, marked, over, found, on: does, faded: (item) => clip?.id === id && !clip.copy && clip.items.some((i) => i.path === item.path) };
   const act = (label, Icon, run, className) => <Button size="icon" variant="ghost" className={cn('size-9', className)} aria-label={label} title={label} onClick={run}><Icon aria-hidden="true" /></Button>;
 
   return (
@@ -274,7 +276,8 @@ function Browser({ connection, path }) {
           <span className="mr-1 text-sm whitespace-nowrap">{num(chosen.length)} chosen</span>
           {act('Preview what\'s chosen', Eye, () => look(chosen.find(opensIn), chosen), !chosen.some(opensIn) && 'invisible')}
           {act('Download', Download, () => download(id, chosen).then(clear, showError))}
-          {act('Move', FolderInput, () => setMoving(chosen))}
+          {act('Move', FolderInput, () => setMoving({ items: chosen }))}
+          {act('Copy to…', Files, () => setMoving({ items: chosen, copy: true }))}
           {act('Delete', Trash2, () => askRemove(id, chosen, clear), 'text-destructive hover:text-destructive')}
           {act('Choose nothing', X, clear)}
         </div>
@@ -300,7 +303,7 @@ function Browser({ connection, path }) {
       {over !== null && <p aria-hidden="true" className="pointer-events-none fixed bottom-16 left-1/2 z-40 max-w-[80vw] -translate-x-1/2 truncate border border-to bg-raised px-5 py-3 font-medium">{bringing ? 'Drop to upload to' : 'Drop to move to'} <span className="text-to">{over ? base(over) : name}</span></p>}
       {naming && <NameDialog id={id} folder={path} {...naming} onClose={() => setNaming(null)} onMade={(made) => { if (naming.kind === 'file' && opensIn(made)) visit(at('open', id, made.path)); }} />}
       {looking && <Preview id={id} {...looking} picked={picked} onTick={(item) => tick(item, { nativeEvent: {} })} onOpen={(item) => { setLooking(null); open(item); }} onClose={() => setLooking(null)} />}
-      {moving && <MoveDialog id={id} items={moving} onClose={() => setMoving(null)} onMoved={clear} />}
+      {moving && <MoveDialog id={id} {...moving} onClose={() => setMoving(null)} onMoved={clear} />}
     </section>
   );
 }

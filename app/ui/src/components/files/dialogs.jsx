@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, FileSpreadsheet, FileText, FileType, NotebookPen, Folder, FolderPlus, Laptop, Trash2 } from 'lucide-react';
 import { api, ask, showError, tell, useApp } from '@/lib/store';
-import { isCloud } from '@/lib/kinds';
-import { base, join, makeFile, makeFolder, moveTo, parent, rename } from '@/lib/files';
+import { iconOf, isCloud } from '@/lib/kinds';
+import { base, copyTo, join, makeFile, makeFolder, moveTo, parent, rename } from '@/lib/files';
 import { day } from '@/lib/format';
 import { FormDialog } from '@/components/connections/dialogs';
 import { ErrorNote, Field, Row } from '@/components/common/bits';
@@ -34,8 +34,11 @@ export function NameDialog({ id, folder, kind, sort, item, onMade, onClose }) {
   );
 }
 
-/** Walks through the folders to choose one. It does what dragging does, for everybody who doesn't drag. */
-export function MoveDialog({ id, items, onClose, onMoved }) {
+/** Walks through the folders to choose one. It does what dragging does, for everybody who doesn't drag. With `copy`, the things stay where
+ *  they are, and can go to another connection. */
+export function MoveDialog({ id: from, items, copy, onClose, onMoved }) {
+  const { saved } = useApp();
+  const [id, setId] = useState(from);
   const [at, setAt] = useState(parent(items[0].path));
   const [folders, setFolders] = useState(null);
   const [error, setError] = useState(null);
@@ -47,13 +50,14 @@ export function MoveDialog({ id, items, onClose, onMoved }) {
     api('files/list', { id, path: at }).then((r) => mine && setFolders(r.items.filter((i) => i.type === 'folder').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))), (e) => mine && setError(e));
     return () => { mine = false; };
   }, [id, at, again]);
-  const inside = (path) => items.some((i) => i.type === 'folder' && (path === i.path || path.startsWith(`${i.path}/`)));
-  const already = items.every((i) => parent(i.path) === at);
+  const inside = (path) => id === from && items.some((i) => i.type === 'folder' && (path === i.path || path.startsWith(`${i.path}/`)));
+  const already = !copy && items.every((i) => parent(i.path) === at);
   const row = 'flex min-h-11 w-full items-center gap-3 px-4 text-left hover:bg-raised disabled:opacity-50';
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
-        <DialogHeader><DialogTitle className="break-words">Move {items.length === 1 ? items[0].name : `${items.length} things`}</DialogTitle><DialogDescription>To {at ? at.split('/').join(' / ') : 'the top folder'}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle className="break-words">{copy ? 'Copy' : 'Move'} {items.length === 1 ? items[0].name : `${items.length} things`}</DialogTitle><DialogDescription>To {at ? at.split('/').join(' / ') : 'the top folder'}</DialogDescription></DialogHeader>
+        {copy && saved.length > 1 && <div role="group" aria-label="Connection" className="flex max-h-32 flex-wrap gap-2 overflow-y-auto">{saved.map((c) => { const Kind = iconOf(c); return <Button key={c.id} type="button" size="sm" variant={c.id === id ? 'default' : 'outline'} aria-pressed={c.id === id} onClick={() => { setId(c.id); setAt(c.id === from ? parent(items[0].path) : ''); }}><Kind aria-hidden="true" />{c.name}</Button>; })}</div>}
         <ul className="max-h-[45vh] min-h-32 overflow-y-auto border">
           {at && <li><button type="button" className={row} onClick={() => setAt(parent(at))}><ChevronRight className="size-4 -rotate-90 text-muted-foreground" aria-hidden="true" />One folder up</button></li>}
           {folders?.map((f) => <li key={f.path} className="border-t first:border-t-0"><button type="button" disabled={inside(f.path)} className={row} onClick={() => setAt(f.path)}><Folder className="size-4 shrink-0 text-to" aria-hidden="true" /><span className="min-w-0 flex-1 break-words">{f.name}</span><ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" /></button></li>)}
@@ -61,7 +65,7 @@ export function MoveDialog({ id, items, onClose, onMoved }) {
           {!folders && !error && <li className="p-4"><Dots /></li>}
         </ul>
         <ErrorNote error={error} />
-        <Row className="justify-between"><Button type="button" variant="ghost" onClick={() => setAdding(true)}><FolderPlus aria-hidden="true" />New folder</Button><Row><Button type="button" variant="outline" onClick={onClose}>Go back</Button><Button disabled={already || inside(at) || Boolean(error)} onClick={() => { onClose(); onMoved?.(); Promise.resolve(moveTo(id, items, at)).catch(showError); }}>Move here</Button></Row></Row>
+        <Row className="justify-between"><Button type="button" variant="ghost" onClick={() => setAdding(true)}><FolderPlus aria-hidden="true" />New folder</Button><Row><Button type="button" variant="outline" onClick={onClose}>Go back</Button><Button disabled={already || inside(at) || Boolean(error)} onClick={() => { onClose(); onMoved?.(); Promise.resolve(copy ? copyTo(from, items, id, at) : moveTo(id, items, at)).catch(showError); }}>{copy ? 'Copy' : 'Move'} here</Button></Row></Row>
         {adding && <NameDialog id={id} folder={at} kind="folder" onClose={() => setAdding(false)} onMade={(f) => { setAgain((n) => n + 1); setAt(join(at, f.name)); }} />}
       </DialogContent>
     </Dialog>

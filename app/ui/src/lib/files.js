@@ -21,10 +21,14 @@ export function allTransfers({ transfers, uploads }) {
   return [...mine, ...known.values()];
 }
 let timer;
+const copies = new Set(); // Copies that are still on their way.
 let quick = false;
 export async function loadTransfers() {
   clearTimeout(timer);
   try { set({ transfers: await api('transfers') }); } catch { /* The rest of the page says so. */ }
+  let landed = false;
+  for (const t of get().transfers.filter((x) => x.kind === 'copy')) if (going(t)) copies.add(t.key); else if (copies.delete(t.key) && t.state === 'done') landed = true;
+  if (landed) touch();
   clearTimeout(timer);
   const busy = allTransfers(get()).some(going);
   if (quick && !busy) { const failed = allTransfers(get()).filter((t) => t.state === 'failed').length; tell(failed ? `${plural(failed, 'file')} didn't come through` : 'All files are through'); }
@@ -129,23 +133,49 @@ export async function upload(id, folder, { found, folders }) {
   } });
 }
 export function cancel(t) {
-  if (t.kind === 'download') return api('transfers/cancel', { key: t.key }).then(loadTransfers);
+  if (t.kind !== 'upload') return api('transfers/cancel', { key: t.key }).then(loadTransfers);
   if (stops.has(t.key)) stops.get(t.key).abort(); else { change(t.key, { state: 'cancelled' }); files.delete(t.key); }
   return loadTransfers();
 }
 export function retry(t) {
-  if (t.kind === 'download') return api('transfers/retry', { key: t.key }).then(loadTransfers);
+  if (t.kind !== 'upload') return api('transfers/retry', { key: t.key }).then(loadTransfers);
   if (!files.has(t.key)) throw { title: 'This file has to be chosen again' };
   change(t.key, { state: 'waiting', problem: null });
   return next();
 }
-export const canRetry = (t) => ['failed', 'cancelled'].includes(t.state) && (t.kind === 'download' || files.has(t.key));
+export const canRetry = (t) => ['failed', 'cancelled'].includes(t.state) && (t.kind !== 'upload' || files.has(t.key));
 export const show = (t) => api('transfers/show', { key: t.key }).catch(showError);
 export async function clearFinished() {
   for (const u of get().uploads) if (!going(u)) files.delete(u.key);
   set({ uploads: get().uploads.filter(going) });
   await api('transfers/clear', {});
   await loadTransfers();
+}
+
+// ---------- across ----------
+/** What's being dragged inside the app, so it isn't taken for a file from the computer. */
+export const MINE = 'application/x-devdrop';
+/** What the page needs to know about things later, on another page or in another connection. */
+export const brief = (items) => items.map(({ path, name, type, bytes, saveAs }) => ({ path, name, type, bytes, saveAs }));
+/** Copies things to a folder of any connection. If a name is taken there, it asks first. */
+export async function copyTo(id, items, to, folder) {
+  const { items: there } = await api('files/list', { id: to, path: folder });
+  const taken = new Set(there.map((i) => i.name.toLowerCase()));
+  const same = items.filter((i) => taken.has((i.saveAs || i.name).toLowerCase()));
+  const start = async (conflict) => {
+    for (const t of await api('transfers/copy', { id, items: brief(items), to, into: folder, conflict })) if (t.kind === 'copy') copies.add(t.key);
+    touch(); // Its folders are there already.
+    tell(`Copying ${items.length === 1 ? items[0].name : `${num(items.length)} things`} to ${folder ? base(folder) : connection(to)?.name}`);
+    await loadTransfers();
+  };
+  // A copy next to the thing itself can only get another name.
+  if (id === to && same.every((i) => parent(i.path) === folder)) { await start('keep'); return; }
+  if (!same.length) { await start('fail'); return; }
+  set({ dialog: {
+    title: same.length === 1 ? `${same[0].name} is there already` : `${num(same.length)} of these are there already`,
+    text: `${same.some((i) => i.type === 'folder') ? 'Replacing puts folders with the same name together. ' : ''}${connection(to)?.does.versions ? `Replacing a file makes a new version. ${kindOf(connection(to)).name} keeps the one before for a while.` : 'A file that\'s replaced goes to the trash, so you can get it back.'}`,
+    choices: [['Replace', () => start('replace')], ['Keep both', () => start('keep')], ...(same.length < items.length ? [['Skip', () => start('skip')]] : [])],
+  } });
 }
 
 // ---------- changing things ----------
@@ -184,24 +214,30 @@ export const restore = (id, items) => each(items, (i) => api('files/restore', { 
 export const purge = (id, items) => each(items, (i) => api('files/purge', { id, item: i.id }), 'Deleted for good');
 export const emptyTrash = async (id) => { await api('files/purge', { id, all: true }); touch(); tell('The trash is empty'); };
 
-// ---------- cut and paste ----------
+// ---------- cut, copy and paste ----------
 set({ clip: null });
-/** Remembers things for pasting them into another folder. Nothing moves before that. */
-export function cut(id, items) {
-  set({ clip: { id, items } });
+/** Remembers things for pasting them into another folder. Nothing happens before that. With `copy`, they also stay where they are. */
+export function cut(id, items, copy = false) {
+  set({ clip: { id, items: brief(items), copy } });
   // Files that were copied on the computer earlier would be pasted instead otherwise.
   navigator.clipboard?.writeText(items.map((i) => i.name).join('\n')).catch(() => {});
-  tell(`${items.length === 1 ? items[0].name : `${num(items.length)} things`} cut. Paste ${items.length === 1 ? 'it' : 'them'} into another folder`);
+  tell(`${items.length === 1 ? items[0].name : `${num(items.length)} things`} ${copy ? 'copied' : 'cut'}. Paste ${items.length === 1 ? 'it' : 'them'} into another folder${copy ? ' or connection' : ''}`);
 }
-/** Whether what was cut can go to a folder: not to another connection, and not into itself. */
-export const canPaste = (id, folder) => { const { clip } = get(); return Boolean(clip && clip.id === id && clip.items.some((i) => parent(i.path) !== folder) && !clip.items.some((i) => folder === i.path || folder.startsWith(`${i.path}/`))); };
+/** Whether what was cut or copied can go to a folder: not into itself, and not to where it is already, unless it's a copy. */
+export const canPaste = (id, folder) => {
+  const { clip } = get();
+  if (!clip) return false;
+  if (clip.id !== id) return true;
+  return (clip.copy || clip.items.some((i) => parent(i.path) !== folder)) && !clip.items.some((i) => i.type === 'folder' && (folder === i.path || folder.startsWith(`${i.path}/`)));
+};
 export async function paste(id, folder) {
   const { clip } = get();
   if (!clip) return;
-  if (clip.id !== id) throw { title: 'Things can\'t be moved to another connection yet', detail: `They are in ${connection(clip.id)?.name ?? 'another one'}.`, fix: 'Download them there, then upload them here.' };
   if (!canPaste(id, folder)) throw { title: 'This can\'t be pasted here', detail: 'It\'s in this folder already, or this folder is a part of it.' };
+  if (clip.copy) { await copyTo(clip.id, clip.items, id, folder); return; }
   set({ clip: null });
-  await moveTo(id, clip.items, folder);
+  // Between connections things are only ever copied, so nothing is gone when one of them fails.
+  if (clip.id !== id) await copyTo(clip.id, clip.items, id, folder); else await moveTo(id, clip.items, folder);
 }
 
 // ---------- opening ----------

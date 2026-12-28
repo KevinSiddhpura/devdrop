@@ -1,7 +1,8 @@
 import { ArrowUpRight, FolderPlus, MonitorSmartphone, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from 'cn';
-import { at, set, useApp } from '@/lib/store';
+import { at, set, showError, useApp } from '@/lib/store';
+import { copyTo, MINE, moveTo } from '@/lib/files';
 import { size } from '@/lib/format';
 import { Section, useWide } from '@/components/common/bits';
 import { offer } from '@/components/common/right-click';
@@ -12,19 +13,32 @@ import { carry, Groups } from '@/components/connections/groups';
 import { rightClick, useConnectionActions } from '@/components/connections/list';
 import { iconOf, kindOf, webOf } from '@/lib/kinds';
 
+/** Files can be dropped on a connection. They're copied to its top folder, or moved there when they're in that connection already. */
+const catching = (c, over, setOver) => ({
+  onDragOver: (e) => { if (!e.dataTransfer.types.includes(MINE)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== c.id) setOver(c.id); },
+  onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(null); },
+  onDrop: (e) => {
+    if (!e.dataTransfer.types.includes(MINE)) return;
+    e.preventDefault(); setOver(null);
+    const { id, items } = JSON.parse(e.dataTransfer.getData(MINE));
+    Promise.resolve(id === c.id ? moveTo(id, items, '') : copyTo(id, items, c.id, '')).catch(showError);
+  },
+});
+
 const row = 'flex min-h-(--control) w-full items-center gap-3 px-6 py-2 text-left';
 /** Every connection in its group, next to the files of one. */
 function Places({ id, trash }) {
   const { saved } = useApp();
   const { on, dialogs } = useConnectionActions();
   const [computers, setComputers] = useState(null);
+  const [over, setOver] = useState(null);
   const mark = (here) => (here ? 'bg-accent' : 'hover:bg-raised');
   const list = (some) => (
     <ul>{some.map((c) => {
       const Kind = iconOf(c);
       const here = c.id === id;
       return (
-        <li key={c.id} {...carry(c)} onContextMenu={rightClick(c, on)} className="border-b">
+        <li key={c.id} {...carry(c)} {...catching(c, over, setOver)} onContextMenu={rightClick(c, on)} className={cn('border-b', over === c.id && 'outline-2 -outline-offset-2 outline-to')}>
           <a href={at('files', c.id)} draggable={false} aria-current={here && !trash ? 'page' : undefined} className={cn(row, mark(here && !trash))}><Kind className={cn('size-4 shrink-0', here ? 'text-to' : 'text-muted-foreground')} aria-hidden="true" /><span className="min-w-0 flex-1 font-medium wrap-anywhere">{c.name}</span><span className="text-sm text-muted-foreground tabular-nums">{c.about ? size(c.about.size) : c.status === 'problem' ? 'Offline' : ''}</span></a>
           {here && <div className="grid pb-1 text-sm">
             {c.does.trash ? <a href={at('trash', c.id)} draggable={false} aria-current={trash ? 'page' : undefined} className={cn(row, 'min-h-9 py-1 pl-13', mark(trash))}><Trash2 className="size-4 text-muted-foreground" aria-hidden="true" />Trash</a>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, FolderOpen, RotateCw, TriangleAlert, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Copy, ChevronDown, ChevronUp, FolderOpen, RotateCw, TriangleAlert, X } from 'lucide-react';
 import { showError, useApp } from '@/lib/store';
 import { allTransfers, canRetry, cancel, clearFinished, retry, show } from '@/lib/files';
 import { plural, size } from '@/lib/format';
@@ -9,7 +9,7 @@ const STATE = { waiting: 'Waiting', running: '', done: 'Done', failed: 'Not done
 const share = (t) => (t.size ? Math.min(100, Math.floor((t.done / t.size) * 100)) : 0);
 
 function Item({ t }) {
-  const Way = t.state === 'done' ? Check : t.state === 'failed' ? TriangleAlert : t.kind === 'upload' ? ArrowUp : ArrowDown;
+  const Way = t.state === 'done' ? Check : t.state === 'failed' ? TriangleAlert : { upload: ArrowUp, copy: Copy }[t.kind] ?? ArrowDown;
   const act = (run) => () => Promise.resolve().then(() => run(t)).catch(showError);
   return (
     <li className="relative flex min-h-11 items-center gap-3 border-t px-6 py-1.5 first:border-t-0">
@@ -35,7 +35,7 @@ export function Dock() {
   const [done, whole] = [going.reduce((n, t) => n + t.done, 0), going.reduce((n, t) => n + t.size, 0)];
   const percent = whole ? Math.floor((done / whole) * 100) : 0;
   return (
-    <section aria-label="Uploads and downloads" className="relative z-30 border-t bg-raised">
+    <section aria-label="Files on their way" className="relative z-30 border-t bg-raised">
       {going.length > 0 && <span aria-hidden="true" className="absolute -top-px left-0 h-0.5 bg-to transition-[width] duration-300" style={{ width: `${percent}%` }} />}
       <div className="flex min-h-11 items-center gap-3 px-6">
         <button type="button" aria-expanded={open} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setOpen(!open)}>

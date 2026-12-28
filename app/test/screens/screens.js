@@ -209,7 +209,7 @@ inBrowser('files are browsed, uploaded, moved, renamed, deleted and put back', a
   await row(page, 'Photos').getByRole('checkbox').check();
   await button(page, 'Download').click();
   await soon(() => fs.existsSync(path.join(dataDir, 'downloads/Photos/Summer/server.js')), 'the download');
-  await page.getByRole('region', { name: 'Uploads and downloads' }).getByRole('button', { expanded: false }).click();
+  await page.getByRole('region', { name: 'Files on their way' }).getByRole('button', { expanded: false }).click();
   await picture('files-dock');
   await button(page, 'Computers').click();
   await page.getByText('(this one)').waitFor();
@@ -426,6 +426,40 @@ inBrowser('connections are put in groups, and the sidebar can be dragged', async
   await edge.dblclick();
   await wide(0);
 });
+
+inBrowser('files are copied to another connection, by dragging, with the keys and with the menu', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const real = await realBackend();
+  await links.add({ address: real.address, secret: FULL, name: 'Office server' });
+  const has = (name) => fs.existsSync(path.join(real.files, name));
+  await open(`#/files/${s.id}`);
+  const places = page.getByRole('navigation', { name: 'Places' });
+  await row(page, 'Notes.md').dragTo(places.getByText('Office server'));
+  await soon(() => has('Notes.md') && s.has('Notes.md'), 'the copy that was dragged');
+  // It asks when a name is taken.
+  await row(page, 'Notes.md').getByRole('checkbox').check();
+  await row(page, 'Photos').getByRole('checkbox').check();
+  await button(page, 'Copy to…').click();
+  const dialog = page.getByRole('dialog');
+  await button(dialog, 'Office server').click();
+  await dialog.getByText('No folders in here').waitFor();
+  await picture('copy-to');
+  await button(dialog, 'Copy here').click();
+  await page.getByRole('alertdialog').getByText('Notes.md is there already').waitFor();
+  await button(page, 'Keep both').click();
+  await soon(() => has('Photos/Summer/beach.jpg') && has('Notes(1).md'), 'both');
+  await page.getByRole('region', { name: 'Files on their way' }).getByRole('button', { expanded: false }).click();
+  await picture('copy-dock');
+  // With the keys, into another connection.
+  await page.keyboard.press('Escape');
+  await row(page, 'server.js').getByRole('checkbox').check();
+  await page.keyboard.press('Control+c');
+  await places.getByText('Office server').click();
+  await page.getByRole('region', { name: 'Office server' }).getByText('3 things').waitFor();
+  await page.evaluate(() => document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })));
+  await row(page, 'server.js').waitFor();
+  assert.ok(s.has('server.js') && has('server.js'));
+}, { skip: skipReal });
 
 inBrowser('the details on the right can be dragged wider', async (page, { open, picture, links }) => {
   const s = await withFiles(links);

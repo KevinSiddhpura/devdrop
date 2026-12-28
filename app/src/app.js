@@ -69,6 +69,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     'POST /api/computers/remove': files(async (kind, to, { computer }) => { await kind.removeDevice(to, computer); return {}; }),
     'GET /api/transfers': () => transfers.list(),
     'POST /api/transfers/download': async (body) => { await transfers.download(body); return transfers.list(); },
+    'POST /api/transfers/copy': async (body) => { await transfers.copy(body); return transfers.list(); },
     'POST /api/transfers/retry': ({ key }) => { transfers.retry(key); return transfers.list(); },
     'POST /api/transfers/cancel': ({ key }) => { transfers.cancel(key); return transfers.list(); },
     'POST /api/transfers/clear': ({ key }) => { transfers.clear(key); return transfers.list(); },
