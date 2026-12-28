@@ -4,7 +4,7 @@ import https from "node:https";
 import { styleText } from "node:util";
 
 // Loaded after env.js, so that a bad setting can be explained without a stack trace
-const { config, app, usage, formatBytes, watchTrash, ownCertificate, takeCommands, listDevices } = await load();
+const { config, app, usage, formatBytes, cleanUp, ownCertificate, takeCommands, listDevices } = await load();
 
 const server = config.HTTPS ? https.createServer(ownCertificate(config.UPLOAD_DIR), app) : http.createServer(app);
 // Node ends a request after five minutes, which a large upload can need more than. One that stands still is ended instead.
@@ -16,7 +16,7 @@ server.on("error", (err) => {
 });
 server.listen(config.PORT, config.HOST, async () => {
     const { files, bytes } = await usage();
-    watchTrash();
+    cleanUp();
     const facts = {
         Address: config.DOMAIN,
         // On a panel, that's the address inside the container
@@ -51,12 +51,12 @@ async function load() {
     try {
         const { config } = await import("./src/config/index.js");
         const { default: app } = await import("./src/app.js");
-        const { usage, watchTrash } = await import("./src/services/files.js");
+        const { usage, cleanUp } = await import("./src/services/files.js");
         const { formatBytes } = await import("./src/utils/helpers.js");
         const { ownCertificate } = await import("./src/services/certificate.js");
         const { takeCommands } = await import("./src/console.js");
         const { listDevices } = await import("./src/services/devices.js");
-        return { config, app, usage, formatBytes, watchTrash, ownCertificate, takeCommands, listDevices };
+        return { config, app, usage, formatBytes, cleanUp, ownCertificate, takeCommands, listDevices };
     } catch (err) {
         if (err.name === "ConfigError") fail(err.message);
         throw err;

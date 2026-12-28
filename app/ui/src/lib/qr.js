@@ -7,7 +7,20 @@ export async function makeCode(text) {
   const rows = encodeQR(text, 'raw', { border: 4 });
   return { size: rows.length, path: rows.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ''))).join('') };
 }
-/** What the QR code in a picture says, or null when there is none. */
+/** `corners` are the middles of the large squares, so the code itself reaches further. */
+function cover(picture, corners) {
+  if (!corners) return picture;
+  const canvas = new OffscreenCanvas(picture.width, picture.height);
+  const ctx = canvas.getContext('2d');
+  const [midX, midY] = [0, 1].map((i) => corners.reduce((sum, c) => sum + c[i], 0) / 4);
+  ctx.drawImage(picture, 0, 0);
+  ctx.fillStyle = 'white';
+  ctx.beginPath();
+  for (const [x, y] of corners) ctx.lineTo(midX + (x - midX) * 1.5, midY + (y - midY) * 1.5);
+  ctx.fill();
+  return canvas;
+}
+/** What the QR code in a picture says, and the picture without the code, whose dots look like letters otherwise. Null when there is none. */
 export async function readCode(picture) {
   const { decodeQR } = await import('qr/decode.js');
   const { width, height } = picture;
@@ -22,7 +35,11 @@ export async function readCode(picture) {
     ctx.fillRect(0, 0, w + 2 * edge, h + 2 * edge);
     ctx.imageSmoothingEnabled = scale < 1;
     ctx.drawImage(picture, edge, edge, w, h);
-    try { const text = decodeQR(ctx.getImageData(0, 0, w + 2 * edge, h + 2 * edge)); if (text) return text; } catch { /* None in this size. */ }
+    let corners;
+    try {
+      const says = decodeQR(ctx.getImageData(0, 0, w + 2 * edge, h + 2 * edge), { pointsOnDetect: (at) => { corners = at; } });
+      if (says) return { says, rest: cover(picture, corners && [corners.tl, corners.tr, corners.br, corners.bl].map(({ x, y }) => [(x - edge) / scale, (y - edge) / scale])) };
+    } catch { /* None in this size. */ }
   }
   return null;
 }

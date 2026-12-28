@@ -115,8 +115,8 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
 
   async function shutdown() { updater?.stop(); transfers.stop(); links.stop(); }
 
-  function send(res, status, type, body) {
-    res.writeHead(status, { 'Content-Type': type === 'application/wasm' ? type : `${type}; charset=utf-8`, ...HEADERS });
+  function send(res, status, type, body, extra) {
+    res.writeHead(status, { 'Content-Type': type === 'application/wasm' ? type : `${type}; charset=utf-8`, ...HEADERS, ...extra });
     res.end(body);
   }
   const readBody = async (req) => {
@@ -178,7 +178,9 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
       if (req.method === 'GET' && url.pathname.startsWith('/media/')) return await media.answer(req, res, url.pathname.slice(7), HEADERS);
       const file = path.join(publicDir, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
       if (req.method !== 'GET' || !file.startsWith(publicDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'text/plain', 'Not found');
-      return send(res, 200, TYPES[path.extname(file)] ?? 'application/octet-stream', fs.readFileSync(file));
+      // The names of these change with what is in them. Kept ones start faster, because the browser keeps them compiled as well.
+      const kept = url.pathname.startsWith('/assets/') && { 'Cache-Control': 'private, max-age=31536000, immutable' };
+      return send(res, 200, TYPES[path.extname(file)] ?? 'application/octet-stream', fs.readFileSync(file), kept);
     } catch {
       if (!res.headersSent) send(res, 400, 'text/plain', 'Bad request');
     }

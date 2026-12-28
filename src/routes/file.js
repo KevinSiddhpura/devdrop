@@ -26,17 +26,25 @@ router.delete("/files/:name", requireOwner, async (req, res) => {
     res.json({ message: "File deleted successfully" });
 });
 
+/** Where an address leads to, from the upload directory, or null. */
+async function realPlace(address) {
+    try {
+        const wanted = path.normalize(`/${decodeURIComponent(address)}`);
+        // On Windows, "photo.png::$DATA" is another name for photo.png
+        if (process.platform === "win32" && wanted.includes(":")) return null;
+        const [root, place] = await Promise.all([config.UPLOAD_DIR, path.join(config.UPLOAD_DIR, wanted)].map((one) => fs.realpath(one)));
+        return path.relative(root, place).split(path.sep).join("/");
+    } catch {
+        return null; // Not there, or not an address
+    }
+}
+
 /** The usual address of a file whose link is limited or off is not there. What counts is the place on the disk, however it is written in the address. */
 router.use("/files", async (req, res, next) => {
     if (!hasLimits()) return next();
-    let place;
-    try {
-        place = await fs.realpath(path.join(config.UPLOAD_DIR, path.normalize(`/${decodeURIComponent(req.path)}`)));
-    } catch {
-        return next(); // Not there, or not an address
-    }
-    const inside = path.relative(await fs.realpath(config.UPLOAD_DIR), place).split(path.sep).join("/");
-    if (isLimited(inside)) return res.status(404).json({ error: "Not found" });
+    const place = await realPlace(req.path);
+    // What cannot be looked up is refused too, or an unusual way to write an address could get around the limit
+    if (place === null || isLimited(place)) return res.status(404).json({ error: "Not found" });
     next();
 });
 

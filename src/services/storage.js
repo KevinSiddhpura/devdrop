@@ -9,9 +9,18 @@ import { locked } from "./lock.js";
 // Inside the upload directory, so that a finished file can be renamed into place.
 // Dot directories are never served or listed.
 export const PARTIAL_DIR = path.join(config.UPLOAD_DIR, ".partial");
+const LOG_DAYS = 30;
 const STALE_PARTIAL_MS = 24 * 60 * 60 * 1000;
 
 export class FileTooLargeError extends Error {}
+
+/** Request logs have addresses of visitors in them, so they are not kept forever. */
+export async function removeOldLogs(now = Date.now()) {
+    const oldest = new Date(now - LOG_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    for (const name of await fs.readdir(config.LOG_DIR)) {
+        if (/^\d{4}-\d{2}-\d{2}\.log$/.test(name) && name.slice(0, 10) < oldest) await fs.rm(path.join(config.LOG_DIR, name), { force: true });
+    }
+}
 
 export async function ensureDirs() {
     await fs.mkdir(PARTIAL_DIR, { recursive: true });

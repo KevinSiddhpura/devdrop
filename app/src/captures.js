@@ -35,7 +35,7 @@ const KINDS = {
   text: { is: () => true, name: 'Text', end: 'txt' },
 };
 /** The window writes a recording here while it goes on, however long it gets. The name is always the same, so nobody can point to another file. */
-export const RECORDING = 'recording.part';
+const RECORDING = 'recording.part';
 
 export class Captures {
   #state;

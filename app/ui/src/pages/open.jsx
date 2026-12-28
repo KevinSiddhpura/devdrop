@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Save } from 'lucide-react';
 import { api, at, set, showError, setUnsaved, tell, useApp, visit } from '@/lib/store';
 import { base, download, isView, opensIn, parent, read, send, toText } from '@/lib/files';
-import { listed, size } from '@/lib/format';
+import { byName, listed, size } from '@/lib/format';
 import { opened } from '@/lib/kept';
 import { isCloud, kindOf } from '@/lib/kinds';
 import { Act, Back, ErrorNote, Row, Screen, Segments, useWide } from '@/components/common/bits';
@@ -26,7 +26,7 @@ function useBeside(id, path) {
   const known = beside?.id === id && (beside.folder === folder || (beside.folder === null && beside.items.some((i) => i.path === path)));
   useEffect(() => {
     if (known) return;
-    api('files/list', { id, path: folder }).then(({ items }) => set({ beside: { id, folder, items: [...items].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })) } }), () => set({ beside: { id, folder, items: [] } }));
+    api('files/list', { id, path: folder }).then(({ items }) => set({ beside: { id, folder, items: [...items].sort(byName) } }), () => set({ beside: { id, folder, items: [] } }));
   }, [known]);
   return known ? beside.items : null;
 }

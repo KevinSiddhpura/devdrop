@@ -17,8 +17,13 @@ const derive = promisify(scrypt);
 const key = (value) => (["win32", "darwin"].includes(process.platform) ? value.normalize("NFC").toLowerCase() : value);
 
 let links = [];
+let byPath = new Map(); // The same ones, because every file in a list is looked up
+function use(next) {
+    links = next;
+    byPath = new Map(next.map((one) => [key(one.path), one]));
+}
 try {
-    links = JSON.parse(fs.readFileSync(FILE, "utf8"));
+    use(JSON.parse(fs.readFileSync(FILE, "utf8")));
 } catch (err) {
     // Without this list, files with a limit would be open to everybody
     if (err.code !== "ENOENT") throw new Error(`${FILE} cannot be read: ${err.message}`);
@@ -28,10 +33,10 @@ function save(next) {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });
     fs.writeFileSync(`${FILE}.new`, JSON.stringify(next, null, 2), { mode: 0o600, flush: true });
     fs.renameSync(`${FILE}.new`, FILE);
-    links = next;
+    use(next);
 }
 
-const of = (value) => links.find((one) => key(one.path) === key(value));
+const of = (value) => byPath.get(key(value));
 const ended = (link) => link.expires !== null && Date.parse(link.expires) <= Date.now();
 
 /** The link of a file as its owner sees it: `url` is what can be given away, and `limit` is null for the usual one. */

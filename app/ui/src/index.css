@@ -81,9 +81,6 @@ html:has(.screen) { scrollbar-gutter: auto; }
 .screen > .panes { flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
 .screen > .panes > * { position: relative; min-width: 0; overflow-y: auto; scrollbar-width: thin; }
 .screen > .panes > * + * { border-left: 1px solid var(--border); }
-/* The same for Explore: the list and the page beside it each scroll by themselves. */
-.screen > .split { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
-.screen :is(.split-list, .split-page) { position: relative; top: 0; min-height: 0; height: 100%; max-height: none; overflow-y: auto; scrollbar-width: thin; }
 /* The list on the left and the page beside it each scroll by themselves. */
 .screen > .split { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .screen .split-list { position: relative; top: 0; height: 100%; max-height: none; overflow-y: auto; scrollbar-width: thin; }
@@ -98,28 +95,10 @@ html:has(.screen) { scrollbar-gutter: auto; }
 .panes:not(.screen > .panes) > * + * { border-top: 1px solid var(--border); }
 .screen .part-bar { top: 0; margin-inline: 0; }
 .part-bar { position: sticky; top: 3.0625rem; z-index: 20; margin-inline: 1px; background: var(--background); }
-.index { container-type: size; font-family: var(--display-font); font-stretch: 122%; font-weight: 600; letter-spacing: -.01em; text-transform: var(--caps); }
-.index li { position: absolute; top: 0; right: 0; max-width: 100%; transform: translateY(var(--at)); transition: transform .6s var(--ease-settle); }
-.index button { display: block; max-width: 100%; height: 1.75rem; overflow: hidden; font-size: .875rem; font-stretch: inherit; letter-spacing: inherit; text-transform: inherit; line-height: 1.75rem; text-align: right; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); transition: color .2s, font-size .6s var(--ease-settle); }
-.index button:not(:disabled):hover { color: var(--foreground); }
-.index button:disabled { opacity: .6; }
-.index [aria-current] { height: 2.5rem; font-size: 1.375rem; line-height: 2.5rem; color: var(--foreground); }
 /* A ruler that runs along with the page. The blue line is how far down you are. */
 .ruler { --line: color-mix(in srgb, var(--foreground) 45%, transparent); position: fixed; top: 3.0625rem; right: 0; bottom: 0; width: 1.25rem; overflow: hidden; pointer-events: none; }
 .ruler::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 10rem) right 0 top var(--y, 0px) / 1.25rem 10rem repeat-y, repeating-linear-gradient(var(--line) 0 1px, transparent 1px 2rem) right 0 top var(--y, 0px) / .5rem 2rem repeat-y; }
 .ruler i { position: absolute; right: 0; top: 0; width: 100%; height: 2px; background: var(--to); transform: translateY(calc(var(--p, 0) * (100vh - 3.25rem))); }
-/* Rings of little squares around the tools on Home. */
-[data-contrast='high'] .rings { display: none; }
-.ring { transform-box: view-box; transform-origin: 0 0; animation: turn linear infinite; }
-@keyframes turn { to { transform: rotate(360deg); } }
-
-/* The text box grows by itself, so the page can follow the cursor. Both layers need the very same letters, lines and edges, or what you type drifts away from its colours. */
-.code-box > div { display: grid; min-height: inherit; }
-.code-box :is(pre, textarea) { grid-area: 1 / 1; min-width: 0; margin: 0; padding: .75rem 1rem; border: 0; font: 500 .875rem/1.75rem var(--label-font); letter-spacing: inherit; word-spacing: inherit; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
-.code-box textarea { field-sizing: content; width: 100%; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: var(--foreground); outline: none; }
-.code-box textarea::placeholder { color: var(--muted-foreground); }
-.code-box:has(:focus-visible) { outline: var(--focus) solid var(--ring); outline-offset: 2px; }
-@media (forced-colors: active) { .code-box pre { visibility: hidden; } }
 
 /* Section lines draw in once. */
 @keyframes draw { from { transform: scaleX(0); } }
@@ -132,25 +111,13 @@ html:has(.screen) { scrollbar-gutter: auto; }
 .fly { fill: var(--b); animation: fly .8s var(--ease-settle) both; animation-delay: calc(var(--i) * 32ms); }
 
 /* Waiting and working. At rest, each of these still looks finished, for people who turned movement off. */
-@keyframes carry { 0% { transform: translate(var(--dx), var(--dy)); fill: var(--a); opacity: 0; } 12%, 85% { opacity: 1; } 100% { fill: var(--b); opacity: 0; } }
-@keyframes wave { 0%, 55%, 100% { opacity: .16; } 25% { opacity: 1; } }
 @keyframes blink { 0%, 60%, 100% { opacity: .12; } 25% { opacity: 1; } }
-@keyframes glow { 0%, 70%, 100% { opacity: 1; } 35% { opacity: .45; } }
-@keyframes late { from { opacity: 0; } }
-.arrive { fill: var(--b); transition: transform .9s var(--ease-settle), fill .9s var(--ease-settle); }
-.arrive.away { fill: var(--a); transform: translate(var(--dx), var(--dy)); }
-.pair { transition: fill .5s linear; }
-.carry { opacity: 0; animation: carry 1.8s var(--ease-settle) infinite; animation-delay: calc(var(--i) * .3s); }
-.wave { opacity: .4; animation: wave 2s linear infinite; animation-delay: calc(var(--i) * 70ms - 2s); }
 .blink { opacity: .6; animation: blink 1.2s linear infinite; animation-delay: calc(var(--i) * 110ms - 1.2s); }
-.glow { animation: glow 2s linear infinite; animation-delay: calc(var(--i) * 40ms); }
-.appear { animation: late .25s linear; }
-.late { animation: late .3s linear .18s both; }
 
 [data-motion='reduced'] *, [data-motion='reduced'] *::before, [data-motion='reduced'] *::after {
   animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important;
 }
-@media (forced-colors: active) { [data-slot='progress-indicator'], .badge { forced-color-adjust: none; } }
+@media (forced-colors: active) { [data-slot='progress-indicator'] { forced-color-adjust: none; } }
 
 /* The Windows app has no title bar of its own. The top bar moves the window, and leaves room for the buttons of Windows. */
 [data-bar] .title-bar { app-region: drag; }

@@ -20,7 +20,7 @@ export function SettingsPage() {
   const [tab, setTab] = useState('look');
   return (
     <Screen>
-      <Intro title={<>Your <span className="text-to">settings</span></>} art="settings" action={<Segments label="What to change" value={tab} onChange={setTab} options={TABS} />}>Changes apply straight away, and are remembered on this computer.</Intro>
+      <Intro title={<>Your <span className="text-to">settings</span></>} art="settings" action={<Segments label="What to change" value={tab} onChange={setTab} options={TABS} />}>Changes apply straight away.</Intro>
       {tab === 'look' && <Panes cols="1fr 1fr">
       <Section title="Seeing" className="gap-0 py-2">
         <Pick name="theme" title="Colours" options={[['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']]} />

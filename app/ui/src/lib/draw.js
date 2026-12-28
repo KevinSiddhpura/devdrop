@@ -2,7 +2,7 @@
 
 export const COLORS = ['#ff3b30', '#ffb800', '#34c759', '#2f7bff', '#111111', '#ffffff'];
 /** How thick lines are, so they can be seen on a large picture too. */
-export const unitOf = (picture) => Math.max(3, Math.round(Math.max(picture.width, picture.height) / 400));
+const unitOf = (picture) => Math.max(3, Math.round(Math.max(picture.width, picture.height) / 400));
 export const sizeOfText = (picture) => unitOf(picture) * 7;
 export const boxOf = ([a, b]) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
 const dark = (color) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)); return r * 0.3 + g * 0.6 + b * 0.1 < 128; };

@@ -26,6 +26,8 @@ jobs:
         working-directory: app
       - run: npm run ui:install && npm run ui:build
         working-directory: app
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: app/ui
       - run: npm test
         working-directory: app
       - run: npx playwright-core install --with-deps --only-shell chromium
