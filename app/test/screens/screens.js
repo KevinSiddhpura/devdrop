@@ -138,6 +138,7 @@ async function withFiles(links) {
   const id = await links.add({ address: real.address, secret: FULL, name: 'Home server' });
   return { ...real, id, has: (name) => fs.existsSync(path.join(real.files, name)), text: (name) => fs.readFileSync(path.join(real.files, name), 'utf8') };
 }
+const openIt = (page, name) => page.locator('[data-open]', { hasText: name }).dblclick();
 const row = (page, name) => page.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: `Choose ${name}`, exact: true }) });
 const soon = async (check, what) => { for (let i = 0; i < 100; i++) { if (await check()) return; await new Promise((r) => { setTimeout(r, 50); }); } throw new Error(`Waited too long for ${what}`); };
 /** Lets go of files from the computer above something. */
@@ -199,7 +200,7 @@ inBrowser('files are browsed, uploaded, moved, renamed, deleted and put back', a
   await row(page, 'beach.jpg').waitFor();
   assert.equal(await page.getByRole('checkbox').count(), 2);
   await page.getByRole('searchbox').fill('');
-  await button(page, 'Photos').click();
+  await openIt(page, 'Photos');
   await button(page, 'New folder').click();
   await page.getByRole('dialog').getByLabel('Name').fill('Winter');
   await button(page.getByRole('dialog'), 'Make').click();
@@ -232,7 +233,7 @@ inBrowser('text is edited, saved exactly, and never lost', async (page, { open, 
   await soon(() => s.text('server.js').endsWith('// end'), 'the save');
   assert.equal(s.text('server.js'), 'const port = 3000; // The usual one\r\nconsole.log(`Hello ${port}`);\r\n// end', 'the line ends stay as they were');
   await button(page, 'Home server').click();
-  await button(page, 'Notes.md').click();
+  await openIt(page, 'Notes.md');
   await page.getByRole('article').getByRole('heading', { name: 'Plans' }).waitFor();
   await page.getByRole('article').getByText('<img src=x').waitFor();
   await picture('editor-markdown');
@@ -263,6 +264,119 @@ inBrowser('large and empty files go up', async (page, { open, links }) => {
   await row(page, 'ok.txt').waitFor();
   assert.equal(s.has('ok.txt'), true);
 }, { skip: skipReal });
+
+inBrowser('a click chooses, a double-click opens, and folders remember how they are shown', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const drawn = await page.evaluate(async () => { const c = new OffscreenCanvas(1600, 1000); const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#f7b267'); g.addColorStop(0.6, '#f25c54'); g.addColorStop(1, '#355070'); x.fillStyle = g; x.fillRect(0, 0, 1600, 1000); return [...new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())]; });
+  fs.writeFileSync(path.join(s.files, 'sunset.jpg'), Buffer.from(drawn));
+  const face = (name) => page.locator('[data-open]', { hasText: name });
+  const chosen = () => page.locator('[data-open][aria-pressed=true]').allTextContents();
+  const details = page.getByRole('complementary', { name: 'Details' });
+  await open('#/files');
+  await details.getByText('3 folders, 6 files').waitFor();
+  await face('sunset.jpg').click();
+  await details.locator('[data-thumb]').waitFor();
+  await details.getByText('JPG file').waitFor();
+  assert.deepEqual(await chosen(), ['sunset.jpg']);
+  await picture('ui-list');
+  // The keyboard and several at once.
+  await page.keyboard.press('ArrowUp');
+  assert.deepEqual(await chosen(), ['server.js']);
+  await face('budget.xlsx').click();
+  await face('Notes.md').click({ modifiers: ['Shift'] });
+  assert.deepEqual(await chosen(), ['budget.xlsx', 'dot.png', 'Notes.md']);
+  await face('dot.png').click({ modifiers: ['ControlOrMeta'] });
+  assert.deepEqual(await chosen(), ['budget.xlsx', 'Notes.md']);
+  await details.getByText('2 chosen').waitFor();
+  await page.keyboard.press('Control+a');
+  assert.equal((await chosen()).length, 9);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await chosen(), []);
+  // Cut and paste, with the keys and with the menus.
+  await face('budget.xlsx').click();
+  await page.keyboard.press('Control+x');
+  await openIt(page, 'Invoices');
+  await page.getByText('2026-11.pdf').first().waitFor();
+  await page.evaluate(() => document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })));
+  await soon(() => s.has('Invoices/budget.xlsx') && !s.has('budget.xlsx'), 'the paste');
+  await face('budget.xlsx').click({ button: 'right' });
+  assert.deepEqual(await chosen(), ['budget.xlsx']);
+  await page.getByRole('menuitem', { name: 'Cut' }).click();
+  await page.getByRole('link', { name: 'All files' }).click({ button: 'right' });
+  await picture('ui-path-menu');
+  await page.getByRole('menuitem', { name: 'Paste budget.xlsx' }).click();
+  await soon(() => s.has('budget.xlsx'), 'the way back');
+  // Files that were copied in the file manager.
+  await page.evaluate(() => { const data = new DataTransfer(); data.items.add(new File(['x'], 'copied.txt')); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); });
+  await soon(() => s.has('Invoices/copied.txt'), 'the copied file');
+  await page.getByRole('radio', { name: 'Compact list' }).click();
+  await page.getByRole('link', { name: 'All files' }).click();
+  await page.getByRole('radio', { name: 'List', exact: true, checked: true }).waitFor();
+  // The empty space has a menu too.
+  const list = page.locator('.browser-body > div').first();
+  const { height } = await list.boundingBox();
+  await list.click({ button: 'right', position: { x: 300, y: height - 20 } });
+  await page.getByRole('menuitem', { name: 'Show as grid with previews' }).waitFor();
+  await picture('ui-empty-menu');
+  await page.getByRole('menuitem', { name: 'Show as grid with previews' }).click();
+  await list.locator('[data-thumb]').nth(1).waitFor();
+  await face('sunset.jpg').click();
+  await picture('ui-grid');
+  await openIt(page, 'Invoices');
+  await page.getByRole('radio', { name: 'Compact list', checked: true }).waitFor();
+  await picture('ui-compact');
+  await page.keyboard.press('Alt+ArrowUp');
+  await face('Notes.md').waitFor();
+  await button(page, 'Details').click();
+  await details.waitFor({ state: 'hidden' });
+  await page.reload();
+  await face('Photos').focus();
+  await page.keyboard.press('Enter');
+  await face('Summer').waitFor();
+}, { skip: skipReal });
+
+inBrowser('connections are put in groups, and the sidebar can be dragged', async (page, { open, picture, links }) => {
+  for (const name of ['Home server', 'Photos', 'Client files', 'Archive']) await links.add({ address: (await backend()).address, secret: TOKEN, name, group: name === 'Archive' ? 'Old' : '' });
+  await open('#/files');
+  const places = page.getByRole('navigation', { name: 'Places' });
+  await places.getByText('Photos').click({ button: 'right' });
+  await picture('ui-sidebar-menu');
+  await page.getByRole('menuitem', { name: 'Move to group…' }).click();
+  await page.getByRole('dialog').getByText('New group').click();
+  await page.getByRole('dialog').getByLabel('Name of the new group').fill('Work');
+  await button(page.getByRole('dialog'), 'Move').click();
+  const work = places.getByRole('region', { name: 'Work' });
+  await work.getByText('Photos').waitFor();
+  await places.getByText('Client files').dragTo(work);
+  await work.getByText('Client files').waitFor();
+  assert.deepEqual(links.list().map((c) => c.group ?? ''), ['', 'Work', 'Work', 'Old']);
+  // An empty place in the sidebar makes a group of several.
+  const side = page.locator('.split-list');
+  const { x, y, width, height } = await side.boundingBox();
+  await page.mouse.click(x + width / 2, y + height - 10, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'New group' }).click();
+  const form = page.getByRole('dialog', { name: 'New group' });
+  await form.getByLabel('Name', { exact: true }).fill('Mine');
+  await form.getByRole('checkbox', { name: 'Home server' }).check();
+  await picture('ui-new-group');
+  await button(form, 'Make group').click();
+  await places.getByRole('region', { name: 'Mine' }).getByText('Home server').waitFor();
+  await places.getByRole('button', { name: /^Old/ }).first().click();
+  await places.getByText('Archive').waitFor({ state: 'hidden' });
+  const edge = page.getByRole('separator', { name: 'Width of the list of places' });
+  const box = await edge.boundingBox();
+  await page.mouse.move(box.x + 6, 400);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 86, 400, { steps: 4 });
+  await page.mouse.up();
+  const wide = (more) => soon(async () => Math.abs((await side.boundingBox()).width - width - more) < 3, `a width of ${width + more}`);
+  await wide(80);
+  await picture('ui-sidebar');
+  await page.reload();
+  await wide(80); // It's remembered.
+  await edge.dblclick();
+  await wide(0);
+});
 
 /** The parts of a Word or Excel file, as text. */
 const partsOf = (bytes) => Object.fromEntries(Object.entries(unzipSync(new Uint8Array(bytes))).map(([name, data]) => [name, strFromU8(data)]));
@@ -415,7 +529,7 @@ inBrowser('Google Drive and OneDrive are signed in to in the browser, and used l
   await page.waitForFunction(() => document.body.innerText.includes('1 file done'));
   assert.ok(fs.existsSync(path.join(dataDir, 'downloads', 'Budget 2027.xlsx')));
   // Editing.
-  await page.getByText('notes.txt').click();
+  await openIt(page, 'notes.txt');
   await page.locator('.cm-content').click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type(', and paid');

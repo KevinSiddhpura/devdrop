@@ -84,6 +84,17 @@ html:has(.screen) { scrollbar-gutter: auto; }
 /* The same for Explore: the list and the page beside it each scroll by themselves. */
 .screen > .split { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .screen :is(.split-list, .split-page) { position: relative; top: 0; min-height: 0; height: 100%; max-height: none; overflow-y: auto; scrollbar-width: thin; }
+/* The list on the left and the page beside it each scroll by themselves. */
+.screen > .split { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.screen .split-list { position: relative; top: 0; height: 100%; max-height: none; overflow-y: auto; scrollbar-width: thin; }
+.screen .split-page { min-height: 0; height: 100%; overflow-y: auto; scrollbar-width: thin; }
+/* Files: what's above the list stays, and the list and the details beside it each scroll. */
+.browser { display: flex; flex-direction: column; min-height: 100%; }
+.browser-body { display: grid; flex: 1 1 0; min-height: 22rem; }
+.screen .browser { height: 100%; }
+.screen .browser-body { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.screen .browser-body > * { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.browser .stick { position: sticky; top: 0; z-index: 10; background: var(--background); }
 .panes:not(.screen > .panes) > * + * { border-top: 1px solid var(--border); }
 .screen .part-bar { top: 0; margin-inline: 0; }
 .part-bar { position: sticky; top: 3.0625rem; z-index: 20; margin-inline: 1px; background: var(--background); }

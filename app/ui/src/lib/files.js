@@ -184,6 +184,26 @@ export const restore = (id, items) => each(items, (i) => api('files/restore', { 
 export const purge = (id, items) => each(items, (i) => api('files/purge', { id, item: i.id }), 'Deleted for good');
 export const emptyTrash = async (id) => { await api('files/purge', { id, all: true }); touch(); tell('The trash is empty'); };
 
+// ---------- cut and paste ----------
+set({ clip: null });
+/** Remembers things for pasting them into another folder. Nothing moves before that. */
+export function cut(id, items) {
+  set({ clip: { id, items } });
+  // Files that were copied on the computer earlier would be pasted instead otherwise.
+  navigator.clipboard?.writeText(items.map((i) => i.name).join('\n')).catch(() => {});
+  tell(`${items.length === 1 ? items[0].name : `${num(items.length)} things`} cut. Paste ${items.length === 1 ? 'it' : 'them'} into another folder`);
+}
+/** Whether what was cut can go to a folder: not to another connection, and not into itself. */
+export const canPaste = (id, folder) => { const { clip } = get(); return Boolean(clip && clip.id === id && clip.items.some((i) => parent(i.path) !== folder) && !clip.items.some((i) => folder === i.path || folder.startsWith(`${i.path}/`))); };
+export async function paste(id, folder) {
+  const { clip } = get();
+  if (!clip) return;
+  if (clip.id !== id) throw { title: 'Things can\'t be moved to another connection yet', detail: `They are in ${connection(clip.id)?.name ?? 'another one'}.`, fix: 'Download them there, then upload them here.' };
+  if (!canPaste(id, folder)) throw { title: 'This can\'t be pasted here', detail: 'It\'s in this folder already, or this folder is a part of it.' };
+  set({ clip: null });
+  await moveTo(id, clip.items, folder);
+}
+
 // ---------- opening ----------
 const TEXT = new Set('txt md markdown log csv tsv json jsonc json5 xml yaml yml toml ini cfg conf config env properties html htm css scss sass less js mjs cjs jsx ts mts cts tsx vue svelte astro py rb php java kt kts c h cpp cc hpp cs go rs swift dart lua r pl sh bash zsh fish ps1 bat cmd sql graphql gql proto diff patch tex srt vtt gitignore gitattributes editorconfig dockerfile makefile'.split(' '));
 const PICTURE = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', svg: 'image/svg+xml' };

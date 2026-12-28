@@ -121,6 +121,17 @@ export async function fetchFile(service, url, { signal, from = 0 }) {
   await cancel(res);
   throw coded('lost', new Problem(`${service.name} didn't give out the file`, `It answered with ${res.status}.`, 'Try again.'));
 }
+const SMALL = 3 * 1024 * 1024;
+/** A small picture of a file, from an address that a service made for it, or null. It's never worth an error. */
+export async function fetchPicture(service, url, { signal } = {}) {
+  try {
+    const res = await fetchFile(service, url, { signal });
+    const parts = [];
+    let got = 0;
+    for await (const part of res.body) { got += part.length; if (got > SMALL) return null; parts.push(part); }
+    return Buffer.concat(parts);
+  } catch { return null; }
+}
 /** Writes an answer into `sink`. Returns how many bytes came. */
 export async function receive(service, res, { sink, start = 0, signal, onBytes = () => {} }) {
   let got = start;

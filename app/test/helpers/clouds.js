@@ -40,7 +40,7 @@ export async function allow(url, user, { scope, error } = {}) {
 const real = globalThis.fetch;
 globalThis.fetch = async (input, options = {}) => {
   const url = new URL(input);
-  const answer = { 'https://oauth2.googleapis.com': googleAuth, 'https://www.googleapis.com': google, 'https://login.microsoftonline.com': microsoftAuth, 'https://graph.microsoft.com': graph, 'https://upload.example': session, 'https://download.example': link }[url.origin];
+  const answer = { 'https://oauth2.googleapis.com': googleAuth, 'https://www.googleapis.com': google, 'https://login.microsoftonline.com': microsoftAuth, 'https://graph.microsoft.com': graph, 'https://upload.example': session, 'https://download.example': link, 'https://lh3.googleusercontent.com': link }[url.origin];
   if (!answer) { if (!['127.0.0.1', 'localhost'].includes(url.hostname)) throw new Error(`Nothing may ask ${url.origin}`); return real(input, options); }
   options.signal?.throwIfAborted();
   const asked = { url, method: options.method ?? 'GET', headers: new Headers(options.headers), body: options.body };
@@ -91,7 +91,7 @@ const change = (file, body) => Object.assign(file, { body: Buffer.from(body), ed
 // ---------- Google Drive ----------
 const googleFile = (f) => ({
   id: f.id, name: f.name, mimeType: f.folder ? FOLDER : f.type, createdTime: new Date(1.7e12 + (f.order ?? 0) * 1000).toISOString(), modifiedTime: f.changed, webViewLink: `https://drive.google.com/${f.id}`, trashed: Boolean(f.trashed), explicitlyTrashed: Boolean(f.trashed),
-  ...(f.parent && { parents: [f.parent] }), ...(!f.folder && !f.type.startsWith(GOOGLE) && { size: String(f.body.length), md5Checksum: md5(f.body) }), ...(f.target && { shortcutDetails: { targetId: f.target.id, targetMimeType: f.target.folder ? FOLDER : f.target.type } }),
+  ...(f.parent && { parents: [f.parent] }), ...(f.picture && { thumbnailLink: `https://lh3.googleusercontent.com/${f.id}=s220` }), ...(!f.folder && !f.type.startsWith(GOOGLE) && { size: String(f.body.length), md5Checksum: md5(f.body) }), ...(f.target && { shortcutDetails: { targetId: f.target.id, targetMimeType: f.target.folder ? FOLDER : f.target.type } }),
 });
 function google(asked) {
   const { url, method, headers } = asked;
@@ -161,7 +161,7 @@ function graph(asked) {
   const search = /^\/drive\/root\/search\(q='(.*)'\)$/.exec(path);
   if (search) return page(all.filter((f) => f.name.toLowerCase().includes(decodeURIComponent(search[1]).replaceAll('\'\'', '\'').toLowerCase())), user.includes('work'));
 
-  const [, id, names, action] = /^\/drive\/(?:items\/([^/:]+)|root(?::\/(.+?))?)(?::?\/(children|content|createUploadSession))?$/.exec(path) ?? [];
+  const [, id, names, action] = /^\/drive\/(?:items\/([^/:]+)|root(?::\/(.+?))?)(?::?\/(children|content|createUploadSession|thumbnails))?$/.exec(path) ?? [];
   if (id) return files.has(id) ? json(item(files.get(id))) : no(404, 'itemNotFound');
   const parts = (names ?? '').split('/').filter(Boolean).map(decodeURIComponent);
   const name = parts.at(-1);
@@ -181,6 +181,7 @@ function graph(asked) {
   }
   if (action === 'content' && method === 'PUT') return json(save(url.searchParams.get('@microsoft.graph.conflictBehavior'), asked.body), 201);
   if (!f) return no(404, 'itemNotFound');
+  if (action === 'thumbnails') { const key = randomUUID(); now.links.set(key, f.body); return json({ value: f.picture ? [{ large: { url: `https://download.example/${key}` } }] : [] }); }
   if (action === 'content') { const key = randomUUID(); now.links.set(key, f.body); return json(null, 302, { Location: `https://download.example/${key}` }); }
   if (action === 'children' && method === 'POST') {
     const { name: wanted } = JSON.parse(asked.body);
@@ -201,7 +202,7 @@ function graph(asked) {
 }
 
 // ---------- the addresses without a token ----------
-function link({ url, headers }) { return headers.has('authorization') ? no(401, 'noTokenHere') : content(now.links.get(url.pathname.slice(1)), headers); }
+function link({ url, headers }) { return headers.has('authorization') ? no(401, 'noTokenHere') : content(now.links.get(url.pathname.slice(1)) ?? [...now.drives.values()].map((d) => d.get(/^\/(\w+)=s480$/.exec(url.pathname)?.[1])).find(Boolean).body, headers); }
 function session({ url, method, headers, body }) {
   const id = url.pathname.slice(1);
   const s = now.sessions.get(id);

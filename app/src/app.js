@@ -52,6 +52,8 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
       await kind.download(to, { path: at, sink: () => new Writable({ write(part, _, next) { parts.push(part); next(); } }), onStart: (a) => { if (a.size > OPENED) throw new Problem('This file is too large to open here', '', 'Download it instead.'); about = a; } });
       return { bytes: Buffer.concat(parts), edition: about.edition };
     }),
+    // Own servers have none. The page makes them itself then.
+    'POST /api/files/thumbnail': files(async (kind, to, { path: at }) => { const bytes = await kind.thumbnail?.(to, at ?? '').catch(() => null); return bytes ? { bytes } : {}; }),
     'POST /api/files/search': files((kind, to, { text }) => kind.search(to, text ?? '')),
     'POST /api/files/folder': files((kind, to, { path: at }) => kind.createFolder(to, at ?? '')),
     'POST /api/files/move': files((kind, to, { from, into }) => kind.move(to, from, into)),

@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 const QUESTIONS = [
   ['Can DevDrop see my Google or Microsoft password?', 'No. You sign in on their own page in your browser. DevDrop only gets a key to your files, which is encrypted on this computer.'],
   ['It asks me to sign in again', 'Google and Microsoft end a sign-in after a password change, or when it wasn\'t used for months. Choose Sign in next to the connection. Your files aren\'t affected.'],
+  ['How do I open and choose files?', 'A click chooses a file, and a double-click opens it. Hold Ctrl to choose more, or Shift for everything in between. The buttons above the list switch between a grid, a list and a compact list, and each folder remembers its own.'],
+  ['How do I put connections in groups?', 'Right-click a connection and choose Move to group, or drag it onto another group. Click the name of a group to fold it up.'],
   ['How do I open a Google Doc or Sheet?', 'It opens in your browser, because it only exists in Google Drive. Right-click it to download it as a Word or Excel file.'],
   ['How do I connect another computer to my server?', 'Each link works for one computer. For another one, run sudo devdrop connect on the server, or open its address in a browser, sign in and choose Connect the app.'],
   ['The server doesn\'t accept my token', 'Make a new connection link on the server and paste that instead. With a token, use AUTH_TOKEN, not UPLOAD_TOKEN, and copy all of it. After changing it on the server, DevDrop has to be restarted there.'],

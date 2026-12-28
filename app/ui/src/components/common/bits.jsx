@@ -27,7 +27,7 @@ export function useWide(rem, high = 0) {
 }
 
 /** Whether a page is shown as one screen. In a small window, or with larger text, its parts are below each other and it scrolls. */
-const useFits = () => useWide(72, 38);
+export const useFits = () => useWide(72, 38);
 /** A page that's as high as the window. Its Panes take the room that's left, so the buttons below them are always in view.
  *  It's the same element in a small window too. With another one, resizing would start the page again and lose what's typed in it. */
 export const Screen = ({ children }) => <div className={useFits() ? 'screen' : undefined}>{children}</div>;
