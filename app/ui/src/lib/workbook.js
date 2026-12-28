@@ -17,6 +17,10 @@ const SHIFTS = ['insertRows', 'insertColumns', 'deleteRows', 'deleteColumns', 'm
 
 const HIDDEN = ['charts', 'pictures', 'drawings', 'comments', 'pivot tables', 'macros', 'sparklines', 'controls and embedded objects'];
 
+/** Functions that came after Excel 2007. In a file they carry a mark, which the engine leaves out for some of them, and Excel then doesn't know them. */
+const NEWER = new Set('ACOT ACOTH AGGREGATE ARABIC BASE BETA.DIST BETA.INV BINOM.DIST BINOM.DIST.RANGE BINOM.INV BITAND BITLSHIFT BITOR BITRSHIFT BITXOR CEILING.MATH CEILING.PRECISE CHISQ.DIST CHISQ.DIST.RT CHISQ.INV CHISQ.INV.RT CHISQ.TEST COMBINA CONCAT CONFIDENCE.NORM CONFIDENCE.T COT COTH COVARIANCE.P COVARIANCE.S CSC CSCH DAYS DECIMAL ERF.PRECISE ERFC.PRECISE EXPON.DIST F.DIST F.DIST.RT F.INV F.INV.RT F.TEST FILTERXML FLOOR.MATH FLOOR.PRECISE FORECAST.ETS FORECAST.LINEAR FORMULATEXT GAMMA GAMMA.DIST GAMMA.INV GAMMALN.PRECISE GAUSS HYPGEOM.DIST IFNA IFS IMCOSH IMCOT IMCSC IMCSCH IMSEC IMSECH IMSINH IMTAN ISFORMULA ISOWEEKNUM LOGNORM.DIST LOGNORM.INV MAXIFS MINIFS MODE.MULT MODE.SNGL MUNIT NEGBINOM.DIST NORM.DIST NORM.INV NORM.S.DIST NORM.S.INV NUMBERVALUE PDURATION PERCENTILE.EXC PERCENTILE.INC PERCENTRANK.EXC PERCENTRANK.INC PERMUTATIONA PHI POISSON.DIST QUARTILE.EXC QUARTILE.INC RANK.AVG RANK.EQ RRI SEC SECH SHEET SHEETS SKEW.P STDEV.P STDEV.S SWITCH T.DIST T.DIST.2T T.DIST.RT T.INV T.INV.2T T.TEST TEXTJOIN UNICHAR UNICODE VAR.P VAR.S WEBSERVICE WEIBULL.DIST XOR Z.TEST ARRAYTOTEXT BYCOL BYROW CHOOSECOLS CHOOSEROWS DROP EXPAND HSTACK LAMBDA LET MAKEARRAY MAP RANDARRAY REDUCE SCAN SEQUENCE SORTBY TAKE TEXTAFTER TEXTBEFORE TEXTSPLIT TOCOL TOROW UNIQUE VALUETOTEXT VSTACK WRAPCOLS WRAPROWS XLOOKUP XMATCH'.split(' '));
+const marked = (formula) => formula.split(/("[^"]*"|'[^']*')/).map((part, i) => (i % 2 ? part : part.replace(/(?<![\w.])([A-Z][A-Z0-9.]*)(?=\()/g, (name) => (NEWER.has(name) ? `_xlfn.${name}` : name)))).join('');
+
 let ready;
 const engine = () => (ready ??= init({ module_or_path: wasm }).catch((err) => { ready = null; throw err; }));
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -49,6 +53,7 @@ export async function openWorkbook(bytes) {
     save() {
       const after = unpack(model.toXlsx());
       const kept = shifted ? null : carry(original, before, after);
+      if (kept === original) return { bytes, lost: [] };
       if (kept) { const out = zipSync(kept); if (same(out, after)) return { bytes: out, lost: [] }; }
       return { bytes: zipSync(dress(after, original)), lost: extras(original) };
     },
@@ -111,7 +116,7 @@ function sheetOf(parts, file, sheet) {
 function same(bytes, after) {
   const model = load(bytes);
   let again;
-  try { again = unpack(model.toXlsx()); } finally { model.free(); }
+  try { model.evaluate(); again = unpack(model.toXlsx()); } finally { model.free(); }
   const shape = (parts) => {
     const file = read(parts);
     return JSON.stringify([file.view, file.names, file.sheets.map((s) => {
@@ -125,10 +130,12 @@ function same(bytes, after) {
 /** The original with the changes in it, or null when they are of a kind that can't be carried over. */
 function carry(original, before, after) {
   const from = read(before), to = read(after), file = read(original), parts = { ...original };
-  if (from.view !== to.view || from.view !== file.view || from.names !== to.names || !file.styles.doc) return null;
+  // A sheet that only holds a chart is one that the engine passes over.
+  const sheets = from.sheets.map((s) => file.sheets.find((own) => own.name === s.name));
+  if (from.view !== to.view || sheets.some((s) => !s) || from.names !== to.names || !file.styles.doc) return null;
   const restyle = styler(file.styles, from.styles, to.styles);
   let formulas = false, touched = false;
-  for (const [i, sheet] of file.sheets.entries()) {
+  for (const [i, sheet] of sheets.entries()) {
     const was = sheetOf(before, from, from.sheets[i]), is = sheetOf(after, to, to.sheets[i]);
     if (was.rest !== is.rest) return null;
     const refs = [...new Set([...was.cells.keys(), ...is.cells.keys()])].filter((ref) => { const a = was.cells.get(ref), b = is.cells.get(ref); return !a || !b || a.formula !== b.formula || a.type !== b.type || a.value !== b.value || a.look !== b.look; });
@@ -154,13 +161,13 @@ function carry(original, before, after) {
         const table = headers.find((t) => at.row === t.a.row && inside(t, at));
         if (table && !table.rename(at.column - table.a.column, b)) return null;
         // Cells that share a formula refer to the first of them. Each gets its own, so that one can change.
-        for (const f of shared) { const own = was.cells.get(f.parentNode.getAttribute('r'))?.f; if (!own) return null; for (const n of ['t', 'ref', 'si']) f.removeAttribute(n); f.textContent = own.textContent; }
+        for (const f of shared) { const own = was.cells.get(f.parentNode.getAttribute('r'))?.f; if (!own) return null; for (const n of ['t', 'ref', 'si']) f.removeAttribute(n); if (!f.textContent) f.textContent = marked(own.textContent); }
         shared = [];
       }
       for (const c of [...cell.children]) if (['v', 'is'].includes(c.localName) || (c.localName === 'f' && !results)) c.remove();
       for (const n of ['t', 'vm', ...(results ? [] : ['cm'])]) cell.removeAttribute(n);
       if (!b || (b.formula == null && b.value === '')) continue;
-      if (!results && b.f) { const f = make('f'); f.textContent = b.f.textContent; if (b.f.getAttribute('t') === 'array') { f.setAttribute('t', 'array'); f.setAttribute('ref', b.f.getAttribute('ref')); } cell.append(f); }
+      if (!results && b.f) { const f = make('f'); f.textContent = marked(b.f.textContent); if (b.f.getAttribute('t') === 'array') { f.setAttribute('t', 'array'); f.setAttribute('ref', b.f.getAttribute('ref')); } cell.append(f); }
       if (b.type === 's') { const is_ = make('is'), t = make('t'); t.setAttribute('xml:space', 'preserve'); t.textContent = b.value; is_.append(t); cell.append(is_); cell.setAttribute('t', 'inlineStr'); continue; }
       // Something that this engine can't work out is left to the program that opens the file next.
       if (b.type === 'e' && !/^#(DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!)$/.test(b.value)) continue;
@@ -194,7 +201,7 @@ function carry(original, before, after) {
     write(parts, sheet.part, doc);
     for (const t of headers) t.write(parts);
   }
-  if (!touched) return parts;
+  if (!touched) return original;
   write(parts, file.stylesPart, file.styles.doc);
   if (formulas) recalculate(parts, file);
   return parts;
@@ -301,9 +308,12 @@ const PRINTING = ['printOptions', 'pageMargins', 'pageSetup', 'headerFooter'];
 function dress(after, original) {
   const parts = { ...after }, to = read(after), file = read(original);
   for (const sheet of to.sheets) {
+    const doc = xml(after, sheet.part), root = doc.documentElement;
+    for (const f of all(root, 'f')) f.textContent = marked(f.textContent);
+    write(parts, sheet.part, doc);
     const own = file.sheets.find((s) => s.name === sheet.name);
     if (!own) continue;
-    const old = xml(original, own.part).documentElement, doc = xml(after, sheet.part), root = doc.documentElement;
+    const old = xml(original, own.part).documentElement;
     const format = child(old, 'sheetFormatPr');
     if (format && !child(root, 'sheetFormatPr')) put(root, doc.importNode(format, true), ['sheetPr', 'dimension', 'sheetViews']);
     const end = child(root, 'extLst');
