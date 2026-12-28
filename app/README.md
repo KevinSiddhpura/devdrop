@@ -10,11 +10,11 @@ A Windows app that manages your files in Google Drive, in OneDrive and on your o
 
 Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move DevDrop, quit it and move the whole folder. On another computer, it asks for each token and sign-in once more.
 
-Choose **Files** next to a connection to browse it. A click chooses something and a double-click opens it. Each folder can be shown as a grid with small pictures, a list or a compact list. You can drag files and folders in from your computer, and drag them from one folder to another, or cut and paste them with Ctrl+X and Ctrl+V. Right-click a connection, a folder or an empty place to see what else you can do. Connections can be put in groups, and the edge of the list on the left can be dragged. What you delete goes to the trash of the server, for 30 days unless its `TRASH_DAYS` says otherwise. The server has to run the version that belongs to this app, or a newer one.
+Choose **Files** next to a connection to browse it. A click chooses something and a double-click opens it. Each folder can be shown as a grid with small pictures, a list or a compact list. You can drag files and folders in from your computer, and drag them from one folder to another, or cut and paste them with Ctrl+X and Ctrl+V. Right-click a connection, a folder or an empty place to see what else you can do. PDF files, pictures, films and music open in the app, and the arrow keys go to the next file. Connections can be put in groups, and the edge of the list on the left can be dragged. What you delete goes to the trash of the server, for 30 days unless its `TRASH_DAYS` says otherwise. The server has to run the version that belongs to this app, or a newer one.
 
 ### Google Drive and OneDrive
 
-- Google Docs, Sheets and Slides open in your browser. Right-click one to download it as an Office file.
+- Google Docs, Sheets and Slides are shown for reading. **Edit in Google Drive** opens them in your browser. Right-click one to download it as an Office file.
 - Saving or replacing a file makes a new version of it, and the service keeps the one before for a while.
 - Files you delete go to the trash of the service. Microsoft doesn't let apps look into OneDrive's recycle bin, so DevDrop links to it on the web.
 - When two things in a Google Drive folder have the same name, DevDrop shows the second one as `name (2)`. Its real name stays as it is.

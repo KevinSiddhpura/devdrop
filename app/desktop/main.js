@@ -149,7 +149,7 @@ function makeWindow() {
   });
   win.setMenuBarVisibility(false);
   const page = win.webContents;
-  const allowed = (permission) => permission === 'clipboard-sanitized-write';
+  const allowed = (permission) => ['clipboard-sanitized-write', 'fullscreen'].includes(permission); // Copying, and films in full screen.
   page.session.setPermissionRequestHandler((_, permission, answer, about) => answer(allowed(permission) && ours(about.requestingUrl)));
   page.session.setPermissionCheckHandler((_, permission, origin) => allowed(permission) && ours(origin));
   page.setWindowOpenHandler((about) => { if (!ours(about.url)) outside(about.url); return { action: 'deny' }; });

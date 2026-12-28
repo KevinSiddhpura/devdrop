@@ -1,0 +1,55 @@
+// Looking at pictures, films and music.
+import { useEffect, useRef, useState } from 'react';
+import { Maximize, ZoomIn, ZoomOut } from 'lucide-react';
+import { api } from '@/lib/store';
+import { pictureType } from '@/lib/files';
+import { cn } from 'cn';
+import { ErrorNote } from '@/components/common/bits';
+import { Dots } from '@/components/common/pixels';
+import { Button } from '@/components/ui/button';
+
+export const Tool = ({ label, Icon, ...props }) => <Button size="icon" variant="ghost" className="size-9" aria-label={label} title={label} {...props}><Icon aria-hidden="true" /></Button>;
+
+const [LEAST, MOST] = [0.05, 16];
+export function Picture({ name, bytes }) {
+  const [url, setUrl] = useState(null);
+  const [bad, setBad] = useState(false);
+  const [zoom, setZoom] = useState(null); // null fits it into the window.
+  const [own, setOwn] = useState(null);
+  const img = useRef(null);
+  const box = useRef(null);
+  useEffect(() => { const made = URL.createObjectURL(new Blob([bytes], { type: pictureType(name) })); setUrl(made); return () => URL.revokeObjectURL(made); }, [bytes]);
+  const by = (times) => setZoom((old) => Math.min(MOST, Math.max(LEAST, (old ?? img.current.clientWidth / img.current.naturalWidth) * times)));
+  useEffect(() => {
+    const turn = (e) => { if (!e.ctrlKey || !img.current) return; e.preventDefault(); by(e.deltaY < 0 ? 1.15 : 1 / 1.15); };
+    box.current.addEventListener('wheel', turn, { passive: false });
+    return () => box.current?.removeEventListener('wheel', turn);
+  }, []);
+  if (bad) return <div ref={box} className="p-6"><p>This picture can't be shown. It may be damaged.</p></div>;
+  return (
+    <>
+      <div className="flex min-h-11 items-center gap-1 border-b px-6 text-sm">
+        <span className="mr-auto text-muted-foreground tabular-nums">{own && own[0] > 0 && `${own[0]} × ${own[1]}`}</span>
+        <Tool label="Zoom out" Icon={ZoomOut} onClick={() => by(0.8)} /><span className="w-14 text-center tabular-nums">{zoom ? `${Math.round(zoom * 100)}%` : 'Fits'}</span><Tool label="Zoom in" Icon={ZoomIn} onClick={() => by(1.25)} /><Tool label="Fit into the window" Icon={Maximize} onClick={() => setZoom(null)} />
+      </div>
+      <div ref={box} className={cn('grid min-h-60 flex-1 overflow-auto bg-sunken', !zoom && 'p-6')}>
+        {url && <img ref={img} src={url} alt={name} draggable={false} className={cn('m-auto', zoom ? 'max-w-none' : 'max-h-full max-w-full object-contain')} style={zoom && own ? { width: own[0] * zoom } : undefined}
+          onLoad={(e) => setOwn([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} onDoubleClick={() => setZoom(zoom ? null : 1)} onError={() => setBad(true)} />}
+      </div>
+    </>
+  );
+}
+
+/** It plays while it's coming in, so a long film starts right away. */
+export function Player({ id, path, name, kind }) {
+  const [url, setUrl] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => { let mine = true; api('files/play', { id, path }).then((r) => mine && setUrl(r.url), (e) => mine && setError(e)); return () => { mine = false; }; }, [id, path]);
+  const failed = () => setError({ title: 'This can\'t be played here', detail: 'It may be in a format that DevDrop doesn\'t know, or the connection was lost.', fix: 'Try again, or download it and open it with another program.' });
+  const Kind = kind;
+  return (
+    <div className={cn('grid min-h-60 flex-1 place-items-center overflow-hidden', kind === 'video' ? 'bg-black' : 'bg-sunken p-6')}>
+      {error ? <div className="bg-background p-6"><ErrorNote error={error} /></div> : !url ? <Dots /> : <Kind src={url} controls autoPlay aria-label={name} className={kind === 'video' ? 'size-full min-h-0 object-contain' : 'w-full max-w-xl'} onError={failed} />}
+    </div>
+  );
+}

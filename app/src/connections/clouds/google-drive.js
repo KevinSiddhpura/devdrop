@@ -225,13 +225,14 @@ export async function upload(to, { path, body, size, conflict, version, signal, 
   return describe(made, place(to, up(path), made));
 }
 
-export async function download(to, { path, from = 0, version, sink, signal, onStart = () => {}, onBytes }) {
+/** With `preview`, one of Google's own documents comes as a PDF, for looking at it. */
+export async function download(to, { path, from = 0, version, preview, sink, signal, onStart = () => {}, onBytes }) {
   let f = await fresh(to, path, { signal });
   if (f.shortcutDetails) f = await askJson(service, to, fileUrl(idOf(f), { fields: FIELDS }), { signal });
   if (f.mimeType === FOLDER) throw REASONS.not_found();
   if (online(f.mimeType)) {
     if (!EXPORTS[f.mimeType]) throw new Problem('This can\'t be downloaded', 'It only exists in Google Drive itself.', 'Open it there.');
-    const res = await ask(service, to, `${API}/files/${f.id}/export?${new URLSearchParams({ mimeType: EXPORTS[f.mimeType][1] })}`, { signal });
+    const res = await ask(service, to, `${API}/files/${f.id}/export?${new URLSearchParams({ mimeType: preview ? 'application/pdf' : EXPORTS[f.mimeType][1] })}`, { signal });
     onStart({ start: 0, size: 0, version: null, edition: null }); // Nobody knows how large it gets.
     return receive(service, res, { sink, signal, onBytes });
   }

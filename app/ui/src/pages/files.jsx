@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronDown, ClipboardPaste, Download, File, Folder, FolderInput, FolderPlus, Grid2x2, Image, LayoutList, List as Lines, ListChecks, PanelRight, Pencil, FilePlus, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ClipboardPaste, Download, File, Folder, FolderInput, FolderPlus, Eye, Grid2x2, LayoutList, List as Lines, ListChecks, PanelRight, Pencil, FilePlus, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
 import { cn } from 'cn';
-import { api, at, go, showError, useApp, visit } from '@/lib/store';
+import { api, at, go, set, showError, useApp, visit } from '@/lib/store';
 import { change, setView, useSettings, viewOf } from '@/lib/settings';
-import { askRemove, base, canPaste, cut, download, fromPicker, moveTo, opensIn, parent, paste, unpackDrop, upload } from '@/lib/files';
+import { askRemove, base, canPaste, cut, download, fromPicker, isView, moveTo, opensIn, parent, paste, unpackDrop, upload } from '@/lib/files';
 import { num, plural } from '@/lib/format';
 import { isCloud, kindOf, webOf } from '@/lib/kinds';
 import { ErrorNote, Screen, Section } from '@/components/common/bits';
@@ -101,13 +101,13 @@ function Browser({ connection, path }) {
   const clear = () => setPicked(new Set());
   const cloud = isCloud(connection);
 
+  const onWeb = (item) => window.open(item.web ?? webOf(connection), '_blank', 'noopener');
   const open = (item) => {
     if (item.type === 'folder') visit(at('files', id, item.path));
-    else if (item.online) window.open(item.web ?? webOf(connection), '_blank', 'noopener');
-    else if (opensIn(item)) visit(at('open', id, item.path));
-    else download(id, [item]).catch(showError);
+    else if (item.online && !opensIn(item)) onWeb(item);
+    else if (opensIn(item)) { set({ beside: { id, folder: found ? null : path, items: rows } }); visit(at('open', id, item.path)); } else download(id, [item]).catch(showError);
   };
-  const opening = (item) => (item.type === 'folder' ? 'Open' : item.online ? `Open in ${its.name}` : opensIn(item) ? 'Open' : 'Download');
+  const opening = (item) => (item.type === 'folder' ? 'Open' : opensIn(item) ? 'Open' : item.online ? `Open in ${its.name}` : 'Download');
   const range = (item) => {
     const [a, b] = [rows.findIndex((r) => r.path === last.current), rows.indexOf(item)];
     return a < 0 ? [item] : rows.slice(Math.min(a, b), Math.max(a, b) + 1);
@@ -156,8 +156,8 @@ function Browser({ connection, path }) {
     const one = all.length === 1;
     return [
       one && item.type === 'folder' && { label: 'Open', Icon: Folder, run: () => open(item) },
-      one && opensIn(item) && { label: opensIn(item) === 'picture' ? 'Look at it' : 'Open and edit', Icon: opensIn(item) === 'picture' ? Image : SquarePen, run: () => open(item) },
-      one && item.online && { label: `Open in ${its.name}`, Icon: ArrowUpRight, run: () => open(item) },
+      one && opensIn(item) && { label: isView(opensIn(item)) ? 'Open' : 'Open and edit', Icon: isView(opensIn(item)) ? Eye : SquarePen, run: () => open(item) },
+      one && item.online && { label: `Open in ${its.name}`, Icon: ArrowUpRight, run: () => onWeb(item) },
       (!one || !item.online || (item.saveAs && item.saveAs !== item.name)) && { label: one ? (item.online ? `Download as ${item.saveAs.split('.').at(-1).toUpperCase()}` : 'Download') : `Download ${all.length} things`, Icon: Download, run: () => download(id, all) },
       one && item.url && copyItem('Copy link', item.url, 'Link copied. Anyone who has it can open the file'),
       one && item.url && { label: 'Open link in browser', Icon: ArrowUpRight, run: () => window.open(item.url) },

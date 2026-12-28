@@ -378,6 +378,55 @@ inBrowser('connections are put in groups, and the sidebar can be dragged', async
   await wide(0);
 });
 
+inBrowser('PDFs, pictures and sounds open in the app, one after another', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const put = (name, body) => fs.writeFileSync(path.join(s.files, 'Photos', name), body);
+  const paper = await page.context().newPage();
+  await paper.setContent(`<style>body{font:14px sans-serif}section{break-after:page}h1{font-size:34px}</style>${[1, 2, 3, 4, 5].map((n) => `<section><h1>Chapter ${n}</h1><p>The river ran past the old mill.</p>${'<p>Boats came and went all summer, and nobody counted them.</p>'.repeat(12)}<a href="https://example.com/${n}">A link</a></section>`).join('')}`);
+  put('b book.pdf', await paper.pdf({ format: 'A4' }));
+  await paper.close();
+  put('a dot.png', fs.readFileSync(path.join(s.files, 'dot.png')));
+  const sound = Buffer.alloc(44 + 16000);
+  sound.write('RIFF'); sound.writeUInt32LE(36 + 16000, 4); sound.write('WAVEfmt ', 8); sound.writeUInt32LE(16, 16); sound.writeUInt16LE(1, 20); sound.writeUInt16LE(1, 22); sound.writeUInt32LE(8000, 24); sound.writeUInt32LE(8000, 28); sound.writeUInt16LE(1, 32); sound.writeUInt16LE(8, 34); sound.write('data', 36); sound.writeUInt32LE(16000, 40); sound.fill(128, 44);
+  put('c song.wav', sound);
+  put('d broken.pdf', 'not a pdf');
+  await open(`#/files/${s.id}/Photos`);
+  await openIt(page, 'b book.pdf');
+  await page.getByText('of 5', { exact: true }).waitFor();
+  await page.locator('.textLayer').getByText('Chapter 1').waitFor();
+  await page.getByText('2 of 4').waitFor(); // The folder and the picture of nothing that can be opened are left out.
+  // Search goes through every page.
+  await page.keyboard.press('Control+f');
+  await page.keyboard.type('chapter 4');
+  await page.getByText('1 of 1', { exact: true }).waitFor();
+  await soon(async () => await page.getByLabel('Page', { exact: true }).inputValue() === '4', 'the page with the word');
+  await page.locator('.textLayer .highlight').waitFor();
+  await picture('view-pdf');
+  await page.getByRole('searchbox').fill('river');
+  await page.getByText(/of 5$/).nth(1).waitFor();
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Page 2' }).click();
+  await soon(async () => await page.getByLabel('Page', { exact: true }).inputValue() === '2', 'page 2');
+  const zoom = () => page.getByRole('toolbar').getByText(/%$/).textContent();
+  const before = await zoom();
+  await button(page, 'Zoom in').click();
+  await soon(async () => await zoom() !== before, 'the zoom');
+  // The arrows go to the next file.
+  await page.getByRole('document', { name: 'b book.pdf' }).focus();
+  await page.keyboard.press('ArrowRight');
+  const song = page.locator('audio');
+  await soon(() => song.evaluate((el) => el.duration === 2).catch(() => false), 'the sound');
+  await picture('view-sound');
+  await button(page, 'Next file').click();
+  await page.getByText('This PDF can\'t be opened here').waitFor();
+  await page.keyboard.press('Escape');
+  await openIt(page, 'a dot.png');
+  await page.getByRole('img', { name: 'a dot.png' }).waitFor();
+  await page.getByText('1 × 1').waitFor();
+  await button(page, 'Zoom in').click();
+  await page.keyboard.press('ArrowRight');
+  await page.getByRole('heading', { name: 'b book.pdf' }).waitFor();
+}, { skip: skipReal });
+
 /** The parts of a Word or Excel file, as text. */
 const partsOf = (bytes) => Object.fromEntries(Object.entries(unzipSync(new Uint8Array(bytes))).map(([name, data]) => [name, strFromU8(data)]));
 const sample = (name) => fs.readFileSync(path.join(import.meta.dirname, 'files', name));
@@ -528,6 +577,13 @@ inBrowser('Google Drive and OneDrive are signed in to in the browser, and used l
   await page.getByRole('menuitem', { name: 'Download as XLSX' }).click();
   await page.waitForFunction(() => document.body.innerText.includes('1 file done'));
   assert.ok(fs.existsSync(path.join(dataDir, 'downloads', 'Budget 2027.xlsx')));
+  // One of Google's own documents is shown as a PDF.
+  now.pdf = await page.context().newPage().then(async (p) => { await p.setContent('<h1>Budget 2027</h1><p>Rent, food and travel</p>'); const pdf = await p.pdf(); await p.close(); return pdf; });
+  await openIt(page, 'Budget 2027');
+  await page.locator('.textLayer').getByText('Rent, food and travel').waitFor();
+  await page.getByRole('link', { name: 'Edit in Google Drive' }).waitFor();
+  await picture('view-google');
+  await page.keyboard.press('Escape');
   // Editing.
   await openIt(page, 'notes.txt');
   await page.locator('.cm-content').click();
