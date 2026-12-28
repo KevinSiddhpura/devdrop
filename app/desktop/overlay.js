@@ -5,7 +5,12 @@ const cancel = () => main.choose(null);
 window.addEventListener('contextmenu', (e) => { e.preventDefault(); cancel(); });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') cancel(); });
 
-function chooseArea(picture) {
+const HINTS = {
+  area: 'Drag over what you want to capture. Enter takes the whole screen, Esc cancels.',
+  text: 'Drag over the text you want to copy. Esc cancels.',
+  record: 'Drag over what you want to record. Enter records the whole screen, Esc cancels.',
+};
+function chooseArea({ way, picture }) {
   const [area, cut, size] = [$('area'), $('cut'), $('size')];
   let start = null;
   const box = (e) => {
@@ -32,6 +37,7 @@ function chooseArea(picture) {
   });
   window.addEventListener('keydown', (e) => { if (e.key === 'Enter') main.choose({ x: 0, y: 0, width: innerWidth, height: innerHeight }); });
   const screen = $('screen');
+  $('hint').textContent = HINTS[way];
   screen.hidden = area.hidden = false;
   screen.src = picture;
   return screen.decode().catch(() => {});
@@ -71,6 +77,6 @@ function chooseWindow(all) {
 
 main.about().then(async (about) => {
   if (!about) return cancel();
-  if (about.way === 'area') await chooseArea(about.picture); else chooseWindow(about.windows);
+  if (about.way === 'window') chooseWindow(about.windows); else await chooseArea(about);
   return main.ready();
 }).catch(cancel);

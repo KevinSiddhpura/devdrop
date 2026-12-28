@@ -601,6 +601,88 @@ inBrowser('a capture is marked, cropped, sent, and its link copied', async (page
   await picture('captures-sent');
 });
 
+inBrowser('the text in a picture is read, and a recording is sent as a film or a GIF', async (page, { dataDir, open, picture, links }) => {
+  const s = await withFiles(links);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { origin } = new URL(await open().then(() => page.url()));
+  // Small light letters on dark, as in many programs.
+  const shot = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(900, 420);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#1b1f27'; ctx.fillRect(0, 0, 900, 420);
+    ctx.fillStyle = '#2f3542'; ctx.fillRect(0, 0, 900, 48);
+    ctx.fillStyle = '#e8eaee'; ctx.font = '600 20px sans-serif'; ctx.fillText('Delivery details', 40, 32);
+    ctx.font = '16px sans-serif';
+    ['Order number 48213 was sent on Monday.', 'It should arrive before 5 March 2027.', 'Questions? Write to help@example.com'].forEach((line, i) => ctx.fillText(line, 40, 110 + i * 40));
+    const res = await fetch('/api/captures/keep', { method: 'PUT', headers: { 'x-devdrop': '1' }, body: await canvas.convertToBlob({ type: 'image/png' }) });
+    return (await res.json()).key;
+  });
+  await open(`#/capture/${shot}/text`);
+  const found = page.getByRole('dialog', { name: 'Text in this picture' });
+  const text = found.getByRole('textbox', { name: 'Text' });
+  await text.waitFor({ timeout: 40_000 });
+  for (const part of ['Delivery details', 'Order number 48213 was sent on Monday.', 'before 5 March 2027', 'help@example.com']) assert.ok((await text.inputValue()).includes(part), `${part} is missing in ${await text.inputValue()}`);
+  await soon(async () => (await page.evaluate(() => navigator.clipboard.readText())).includes('48213'), 'the copied text');
+  await picture('captures-text');
+  await text.fill('Corrected');
+  await button(found, 'Copy').click();
+  await soon(async () => await page.evaluate(() => navigator.clipboard.readText()) === 'Corrected', 'the corrected text');
+  await found.locator('button', { hasText: 'Close' }).first().click();
+  await button(page, 'Copy the text in it').waitFor();
+
+  // Two seconds of a film: a bar that fills up.
+  const record = async () => {
+    const film = await page.evaluate(async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 960, height: 540 });
+      const ctx = canvas.getContext('2d');
+      let n = 0;
+      const draw = () => { ctx.fillStyle = '#f4f5f7'; ctx.fillRect(0, 0, 960, 540); ctx.fillStyle = '#12151b'; ctx.font = '600 34px sans-serif'; ctx.fillText('Uploading holiday photos', 120, 200); ctx.fillStyle = '#d5d9e0'; ctx.fillRect(120, 250, 720, 36); ctx.fillStyle = '#2f6feb'; ctx.fillRect(120, 250, Math.min(720, n++ * 12), 36); };
+      draw();
+      const made = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/mp4;codecs=vp9' });
+      const parts = [];
+      made.ondataavailable = (e) => parts.push(e.data);
+      const done = new Promise((r) => { made.onstop = r; });
+      made.start();
+      const t = setInterval(draw, 33);
+      await new Promise((r) => setTimeout(r, 2000));
+      made.stop(); await done; clearInterval(t);
+      return [...new Uint8Array(await new Blob(parts).arrayBuffer())];
+    });
+    fs.writeFileSync(path.join(dataDir, 'captures/recording.part'), Buffer.from(film));
+    return page.evaluate(async () => (await (await fetch('/api/captures/recorded', { method: 'PUT', headers: { 'x-devdrop': '1' }, body: '' })).json()).key);
+  };
+  const first = await record();
+  await open('#/captures');
+  await button(page.getByRole('region', { name: 'Not sent yet' }), 'Watch').waitFor();
+  await picture('captures-start');
+  await button(page, 'Watch').click();
+  await page.waitForURL(`${origin}/#/capture/${first}`);
+  const film = page.getByLabel('Your recording', { exact: true });
+  await soon(() => film.evaluate((v) => v.readyState >= 2 && v.duration > 1.5 && v.videoWidth === 960), 'the film');
+  await film.evaluate((v) => { v.currentTime = 1.2; });
+  await soon(() => film.evaluate((v) => !v.seeking), 'another place in the film');
+  await picture('captures-film');
+  await button(page, 'Send and copy link').click();
+  await button(page.getByRole('dialog', { name: 'Where do captures go?' }), 'Send there').click();
+  await page.waitForURL(`${origin}/#/captures`);
+  const sent = async (n) => { await soon(async () => (await page.evaluate(async () => (await (await fetch('/api/captures', { headers: { 'x-devdrop': '1' } })).json()).sent.length)) === n, 'what was sent'); const link = await page.evaluate(() => navigator.clipboard.readText()); assert.equal(new URL(link).port, String(s.port)); return { link, bytes: Buffer.from(await (await fetch(link)).arrayBuffer()) }; };
+  await soon(async () => (await page.evaluate(() => navigator.clipboard.readText())).includes('.mp4'), 'the link');
+  assert.equal((await sent(1)).bytes.toString('latin1', 4, 8), 'ftyp');
+
+  const second = await record();
+  await open(`#/capture/${second}`);
+  await button(page, 'Make a GIF').click();
+  await page.getByRole('img', { name: 'Your recording as a GIF' }).waitFor({ timeout: 40_000 });
+  await picture('captures-gif');
+  await button(page, 'Send GIF and copy link').click();
+  await page.waitForURL(`${origin}/#/captures`);
+  await soon(async () => (await page.evaluate(() => navigator.clipboard.readText())).includes('.gif'), 'the link of the GIF');
+  const gif = (await sent(2)).bytes;
+  assert.equal(gif.toString('latin1', 0, 6), 'GIF89a');
+  assert.deepEqual([gif.readUInt16LE(6), gif.readUInt16LE(8)], [800, 450]);
+  assert.deepEqual(fs.readdirSync(path.join(dataDir, 'captures')), [`${shot}.png`]);
+});
+
 inBrowser('the details on the right can be dragged wider', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   await open(`#/files/${s.id}`);

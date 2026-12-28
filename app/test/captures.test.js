@@ -29,7 +29,7 @@ test('captures are kept until they are sent, and get a link that can\'t be guess
   assert.match(key, /^[0-9a-f]{32}$/);
   const bytes = async (k) => { const r = await s.ask('api/captures/open', { body: { key: k } }); return r.ok ? Buffer.from(await r.arrayBuffer()) : (await r.json()).title; };
   assert.ok((await bytes(key)).equals(PNG));
-  for (const odd of ['../captures', '', undefined, `${key}/../${key}`]) assert.equal(await bytes(odd), 'That picture isn\'t there any more');
+  for (const odd of ['../captures', '', undefined, `${key}/../${key}`]) assert.equal(await bytes(odd), 'That capture isn\'t there any more');
 
   await s.call('captures/change', { id, folder: 'Pictures/Screen', after: 'send', on: true });
   assert.deepEqual([told.at(-1).after, told.at(-1).keys.area], ['send', 'Control+PrintScreen']);
@@ -53,6 +53,39 @@ test('captures are kept until they are sent, and get a link that can\'t be guess
   assert.equal((await s.call('captures/take', { way: 'area' })).status, 200);
   assert.equal(told.at(-1), 'area');
   assert.equal((await s.call('captures/take', { way: 'rm' })).status, 400);
+});
+
+test('a recording is kept as a file, played from any place, and sent', { skip: skipReal }, async () => {
+  const dataDir = tempDir();
+  const film = Buffer.concat([Buffer.from('\0\0\0\x18ftypisom'), Buffer.alloc(300_000, 7)]);
+  // DevDrop was closed while it was recording: what's there isn't lost.
+  fs.mkdirSync(path.join(dataDir, 'captures'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'captures/recording.part'), film);
+  const s = await startService({ dataDir, connections: new Connections({ dataDir, vault: vault(dataDir) }) });
+  const { body: { drafts: [one] } } = await s.call('captures');
+  assert.equal(one.kind, 'film');
+  assert.equal((await put(s, 'recorded', '')).body.title, 'Nothing was recorded');
+  for (const odd of ['../captures', undefined, '0'.repeat(32)]) assert.equal((await s.call('captures/play', { key: odd })).status, 400);
+  const { body: { url } } = await s.call('captures/play', { key: one.key });
+  const part = await s.ask(url.slice(1), { headers: { range: 'bytes=299990-' } });
+  assert.deepEqual([part.status, part.headers.get('content-type'), part.headers.get('content-range')], [206, 'video/mp4', `bytes 299990-${film.length - 1}/${film.length}`]);
+  assert.ok(Buffer.from(await part.arrayBuffer()).equals(film.subarray(299_990)));
+  const real = await realBackend();
+  const { body: { id } } = await s.call('connections/add', { address: real.address, secret: FULL, name: 'Mine' });
+  await s.call('captures/change', { id });
+  assert.equal((await put(s, 'send?kind=gif', PNG)).body.title, 'That isn\'t a GIF');
+  for (const odd of ['constructor', 'mp4']) assert.equal((await put(s, `send?kind=${odd}`, PNG)).body.title, 'That can\'t be sent');
+  const { body: sent } = await put(s, `send?kind=film&key=${one.key}`, '');
+  assert.match(sent.name, /^Recording .* [0-9a-f]{16}\.mp4$/);
+  assert.ok(fs.readFileSync(path.join(real.files, sent.path)).equals(film));
+  assert.deepEqual((await s.call('captures')).body.drafts, []);
+});
+
+test('a new shortcut doesn\'t take one that was chosen before', async () => {
+  const dataDir = tempDir();
+  fs.writeFileSync(path.join(dataDir, 'captures.json'), JSON.stringify({ on: true, keys: { area: 'Shift+PrintScreen' } }));
+  const { keys } = (await (await startService({ dataDir })).call('captures')).body;
+  assert.deepEqual([keys.area, keys.record, keys.text], ['Shift+PrintScreen', '', 'Control+Alt+T']);
 });
 
 test('shortcuts are checked, and remembered', async () => {

@@ -1,6 +1,6 @@
-// Pictures of the screen: how to take one, where they go, and the links of those that were sent.
+// Pictures and films of the screen: how to take one, where they go, and the links of those that were sent.
 import { useCallback, useEffect, useState } from 'react';
-import { AppWindow, ClipboardPaste, Copy, Crop, ImageOff, Monitor, Pencil, Trash2, X } from 'lucide-react';
+import { AppWindow, ClipboardPaste, Copy, Crop, Film, ImageOff, Monitor, Pencil, Play, ScanText, Trash2, Video, X } from 'lucide-react';
 import { api, ask, at, showError, tell, useApp, visit } from '@/lib/store';
 import { copyLink, openCapture, pressed, shown, takeOne, WAYS } from '@/lib/captures';
 import { when } from '@/lib/format';
@@ -13,7 +13,7 @@ import { Thumb } from '@/components/files/items';
 import { FormDialog } from '@/components/connections/dialogs';
 import { Button } from '@/components/ui/button';
 
-const ICONS = { area: Crop, window: AppWindow, screen: Monitor, paste: ClipboardPaste };
+const ICONS = { area: Crop, window: AppWindow, screen: Monitor, record: Video, text: ScanText, paste: ClipboardPaste };
 
 export function CapturesPage() {
   const { saved } = useApp();
@@ -28,7 +28,7 @@ export function CapturesPage() {
   const target = saved.find((c) => c.id === all?.id);
   return (
     <Screen>
-      <Intro title={<>Capture and <span className="text-to">share</span></>} action={all?.can && <div className="flex flex-wrap gap-2">{['area', 'window', 'screen'].map((way) => { const Icon = ICONS[way]; return <Button key={way} size="sm" variant={way === 'area' ? 'default' : 'outline'} onClick={() => takeOne(way)}><Icon aria-hidden="true" />{WAYS[way]}</Button>; })}</div>}>Take a picture of your screen, mark what matters, and get a link to paste anywhere.</Intro>
+      <Intro title={<>Capture and <span className="text-to">share</span></>} action={all?.can && <div className="flex flex-wrap gap-2">{['area', 'window', 'screen', 'record', 'text'].map((way) => { const Icon = ICONS[way]; return <Button key={way} size="sm" variant={way === 'area' ? 'default' : 'outline'} onClick={() => takeOne(way)}><Icon aria-hidden="true" />{WAYS[way]}</Button>; })}</div>}>Take a picture or a video of your screen, mark what matters, and get a link to paste anywhere. Text on the screen can be copied too.</Intro>
       {all && <Panes cols="1fr 1.2fr">
         <Section title="How it works" className="gap-0 py-2">
           <Setting title={<p className="font-medium">Where captures go</p>} text={target ? `${target.name}${all.folder ? `, in ${all.folder}` : ''}` : 'Not chosen yet. You\'re asked the first time you send one.'}><Button size="sm" variant="outline" disabled={!saved.length} onClick={() => setChoosing(true)}>{target ? 'Change' : 'Choose'}</Button></Setting>
@@ -71,13 +71,14 @@ function KeyDialog({ way, now, onSave, onClose }) {
 
 function Draft({ one, onGone }) {
   const [url, setUrl] = useState(null);
-  useEffect(() => { let made; let mine = true; openCapture(one.key).then((b) => { if (mine) setUrl(made = URL.createObjectURL(b)); }, () => {}); return () => { mine = false; if (made) URL.revokeObjectURL(made); }; }, [one.key]);
+  const film = one.kind === 'film';
+  useEffect(() => { if (film) return undefined; let made; let mine = true; openCapture(one.key).then((b) => { if (mine) setUrl(made = URL.createObjectURL(b)); }, () => {}); return () => { mine = false; if (made) URL.revokeObjectURL(made); }; }, [one.key]);
   const open = () => visit(`#/capture/${one.key}`);
   return (
     <li className="flex items-center gap-4 border-b px-6 py-3">
-      <button type="button" className="h-14 w-20 shrink-0 bg-muted" aria-label={`Edit the capture from ${when(one.when)}`} onClick={open}>{url && <img src={url} alt="" className="size-full object-cover" />}</button>
-      <p className="min-w-0 flex-1">{when(one.when)}</p>
-      <Button size="sm" variant="outline" onClick={open}><Pencil aria-hidden="true" />Edit</Button>
+      <button type="button" className="h-14 w-20 shrink-0 bg-muted" aria-label={`${film ? 'Open the recording' : 'Edit the capture'} from ${when(one.when)}`} onClick={open}>{film ? <Film className="mx-auto size-5 text-muted-foreground" aria-hidden="true" /> : url && <img src={url} alt="" className="size-full object-cover" />}</button>
+      <p className="min-w-0 flex-1">{film && 'Recording, '}{when(one.when)}</p>
+      <Button size="sm" variant="outline" onClick={open}>{film ? <><Play aria-hidden="true" />Watch</> : <><Pencil aria-hidden="true" />Edit</>}</Button>
       <Act size="icon" variant="ghost" busy="" aria-label="Delete this capture" title="Delete" onError={showError} onAct={async () => onGone(await api('captures/discard', { key: one.key }))}><Trash2 aria-hidden="true" /></Act>
     </li>
   );

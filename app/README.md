@@ -16,7 +16,9 @@ Choose **Files** next to a connection to browse it. A click opens something. Onc
 
 **Captures** takes a picture of an area, a window or the whole screen. Before it's sent, you can crop it, draw arrows, boxes and lines, write on it, highlight parts and hide private details. **Send and copy link** uploads it to the connection and folder you chose. Captures can also be sent right away.
 
-- The keyboard shortcuts are off until you turn them on. They then work in every program while DevDrop is running, and each one can be changed: Ctrl+Print Screen for an area, Ctrl+Alt+Print Screen for a window, Ctrl+Shift+Print Screen for the whole screen, and Ctrl+Alt+V to upload a copied picture or text.
+**Record the screen** makes a video of an area or the whole screen, for up to an hour and without sound. A bar with the time and a **Stop** button lies next to it, and the shortcut stops it as well. Before it's sent, the first minute can be turned into a GIF. **Copy text from the screen** reads the text in an area and copies it, and pictures you open have a button for the same. The reading happens on this computer, for English and other languages in Latin letters.
+
+- The keyboard shortcuts are off until you turn them on. They then work in every program while DevDrop is running, and each one can be changed: Ctrl+Print Screen for an area, Ctrl+Alt+Print Screen for a window, Ctrl+Shift+Print Screen for the whole screen, Shift+Print Screen to record, Ctrl+Alt+T to copy text, and Ctrl+Alt+V to upload a copied picture or text.
 - What's hidden or cropped away isn't in the file that's sent.
 - On your own server, anybody with the link can open a capture, and its name can't be guessed. Links to Google Drive and OneDrive only open for people who can already open the file there.
 - Captures that aren't sent yet stay in the `data` folder, the newest 10 of them. The list of the last 100 that were sent is kept there too.

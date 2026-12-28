@@ -114,6 +114,76 @@ test('a window of another program is captured too', { timeout: 60_000 }, async (
   return undefined;
 });
 
+test('a part of the screen is recorded, until it\'s stopped', { timeout: 90_000 }, async () => {
+  const { scale } = await display();
+  /** Chooses 300 x 200 of the green window, and gives the bar that records it. */
+  const start = async () => {
+    let coming = app.waitForEvent('window');
+    await begin('Record the screen');
+    const over = await coming;
+    await over.locator('#area').waitFor();
+    const bar = app.waitForEvent('window', { predicate: (w) => w.url().endsWith('recorder.html') || w.waitForURL(/recorder\.html$/, { timeout: 5000 }).then(() => true, () => false) });
+    await over.mouse.move(100, 120);
+    await over.mouse.down();
+    await over.mouse.move(400, 320, { steps: 4 });
+    await over.mouse.up().catch(() => {}); // It closes at that moment.
+    return bar;
+  };
+  const film = () => fs.readdirSync(path.join(home, 'data/captures')).filter((n) => !n.endsWith('.png'));
+  let bar = await start();
+  await bar.getByText('0:01').waitFor();
+  const thrown = bar.waitForEvent('close');
+  await bar.getByRole('button', { name: 'Throw away' }).click().catch(() => {});
+  await thrown;
+  await page.getByRole('button', { name: 'Record the screen', exact: true }).waitFor();
+  await waitFor(() => !film().length, 'the recording to be gone');
+
+  bar = await start();
+  await bar.getByText('0:02').waitFor();
+  if (process.env.SCREENS) { fs.mkdirSync(process.env.SCREENS, { recursive: true }); await bar.screenshot({ path: path.join(process.env.SCREENS, 'desktop-recorder.png') }); }
+  // As the shortcut does it.
+  await page.evaluate(() => fetch('/api/captures/take', { method: 'POST', body: '{"way":"record"}', headers: { 'x-devdrop': '1' } }));
+  await page.waitForURL(/#\/capture\/[0-9a-f]{32}$/, { timeout: 20_000 }).catch((err) => { throw new Error(`${err.message}\n${fs.readFileSync(path.join(home, 'data/devdrop.log'), 'utf8')}`); });
+  const video = page.getByLabel('Your recording', { exact: true });
+  await video.waitFor();
+  await waitFor(() => video.evaluate((v) => v.readyState >= 2), 'the film');
+  const seen = await video.evaluate(async (v) => {
+    v.currentTime = 1;
+    await new Promise((done) => { v.onseeked = done; });
+    const c = new OffscreenCanvas(v.videoWidth, v.videoHeight);
+    const ctx = c.getContext('2d');
+    ctx.drawImage(v, 0, 0);
+    const { data } = ctx.getImageData(0, 0, c.width, c.height);
+    let green = 0;
+    for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i]) < 45 && Math.abs(data[i + 1] - 170) < 45 && Math.abs(data[i + 2] - 60) < 45) green++;
+    return { width: c.width, height: c.height, long: v.duration, green: green / (c.width * c.height) };
+  });
+  assert.ok(Math.abs(seen.width - 300 * scale) <= 2 && Math.abs(seen.height - 200 * scale) <= 2, `${seen.width} x ${seen.height}`);
+  assert.ok(seen.long > 1.5 && seen.long < 15, `${seen.long} seconds`);
+  assert.ok(seen.green > 0.95, `${seen.green} of it is green`);
+  await page.evaluate((key) => fetch('/api/captures/discard', { method: 'POST', body: JSON.stringify({ key }), headers: { 'x-devdrop': '1' } }), page.url().slice(-32));
+});
+
+test('text on the screen is copied', { timeout: 90_000 }, async () => {
+  await app.evaluate(async ({ BrowserWindow }) => {
+    const w = new BrowserWindow({ x: 40, y: 40, width: 520, height: 320, title: 'Some text', autoHideMenuBar: true });
+    await w.loadURL('data:text/html,<title>Some text</title><body style="font:16px sans-serif;background:white;color:black;padding:60px 40px">The invoice 7391 is due on Friday.');
+  });
+  const coming = app.waitForEvent('window');
+  await begin('Copy text from the screen');
+  const over = await coming;
+  await over.locator('#area').waitFor();
+  await over.mouse.move(50, 90);
+  await over.mouse.down();
+  await over.mouse.move(540, 340, { steps: 4 });
+  await over.mouse.up().catch(() => {}); // It closes at that moment.
+  const text = page.getByRole('textbox', { name: 'Text' });
+  await text.waitFor({ timeout: 40_000 });
+  assert.match(await text.inputValue(), /The invoice 7391 is due on Friday\./);
+  await waitFor(async () => /invoice 7391/.test(await app.evaluate(({ clipboard }) => clipboard.readText())), 'the copied text');
+  await page.keyboard.press('Escape');
+});
+
 test('shortcuts are only taken once they are turned on', { timeout: 60_000 }, async () => {
   const held = () => app.evaluate(({ globalShortcut }) => ['Control+Shift+F9', 'Control+Alt+V'].map((k) => globalShortcut.isRegistered(k)));
   const change = (body) => page.evaluate((b) => fetch('/api/captures/change', { method: 'POST', body: JSON.stringify(b), headers: { 'x-devdrop': '1' } }).then((r) => r.status), body);

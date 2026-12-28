@@ -80,6 +80,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     'POST /api/captures/change': (body) => { captures.change(body); return captures.view(); },
     'POST /api/captures/take': ({ way }) => { captures.take(way); return {}; },
     'POST /api/captures/open': ({ key }) => ({ bytes: captures.open(key) }),
+    'POST /api/captures/play': ({ key }) => ({ url: media.addFile(captures.film(key)) }),
     'POST /api/captures/discard': ({ key }) => { captures.discard(key); return captures.view(); },
     'POST /api/captures/forget': ({ item }) => { captures.forget(item); return captures.view(); },
     'GET /api/downloads': () => ({ folder: transfers.folder }),
@@ -126,6 +127,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
   const puts = {
     'PUT /api/transfers/upload': (req, about) => transfers.upload(req, about),
     'PUT /api/captures/keep': async (req) => captures.keep(await readBytes(req)),
+    'PUT /api/captures/recorded': async (req) => { await readBytes(req); return captures.recorded(); },
     'PUT /api/captures/send': async (req, about) => captures.send(await readBytes(req), about),
   };
   async function readBytes(req) {

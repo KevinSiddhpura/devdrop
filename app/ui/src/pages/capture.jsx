@@ -1,6 +1,6 @@
 // A picture of the screen that isn't sent yet. Arrows and so on are drawn on top, and what's hidden or cut off never leaves this computer.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Copy, Crop, Download, EyeOff, Highlighter, PenLine, Redo2, Send, Square, Trash2, Type, Undo2 } from 'lucide-react';
+import { ArrowUpRight, Copy, Crop, Download, EyeOff, Highlighter, PenLine, Redo2, ScanText, Send, Square, Trash2, Type, Undo2 } from 'lucide-react';
 import { cn } from 'cn';
 import { api, ask, setUnsaved, showError, tell, useApp, visit } from '@/lib/store';
 import { finished, openCapture, sendCapture } from '@/lib/captures';
@@ -8,24 +8,33 @@ import { boxOf, COLORS, draw, sizeOfText } from '@/lib/draw';
 import { Act, ErrorNote, Screen, Section } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
 import { PlaceDialog } from '@/components/files/dialogs';
+import { TextDialog } from '@/components/files/text-dialog';
 import { Button } from '@/components/ui/button';
+import { Film } from '@/pages/film';
 
 const TOOLS = [['arrow', 'Arrow', ArrowUpRight], ['box', 'Box', Square], ['pen', 'Draw', PenLine], ['text', 'Text', Type], ['highlight', 'Highlight', Highlighter], ['hide', 'Hide private details', EyeOff], ['crop', 'Crop', Crop]];
 const COLOR_NAMES = ['Red', 'Yellow', 'Green', 'Blue', 'Black', 'White'];
 
 export function CapturePage() {
-  const { place: { id: key } } = useApp();
+  const { place: { id: key, path } } = useApp();
+  const [kind, setKind] = useState(null);
   const [picture, setPicture] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => {
     let mine = true;
-    openCapture(key).then((blob) => createImageBitmap(blob)).then((p) => { if (mine) setPicture(p); else p.close(); }, (e) => mine && setError(e));
+    (async () => {
+      setKind(null); setPicture(null); setError(null);
+      const film = (await api('captures')).drafts.find((d) => d.key === key)?.kind === 'film';
+      const p = film ? null : await createImageBitmap(await openCapture(key));
+      if (mine) { setPicture(p); setKind(film ? 'film' : 'picture'); } else p?.close();
+    })().catch((e) => mine && setError(e));
     return () => { mine = false; };
   }, [key]);
-  return <Screen>{error ? <Section title="Capture"><ErrorNote error={error} /><div><Button variant="outline" onClick={() => visit('#/captures')}>Go to your captures</Button></div></Section> : !picture ? <Section title="Capture"><Dots /></Section> : <Editor id={key} picture={picture} />}</Screen>;
+  return <Screen>{error ? <Section title="Capture"><ErrorNote error={error} /><div><Button variant="outline" onClick={() => visit('#/captures')}>Go to your captures</Button></div></Section> : !kind ? <Section title="Capture"><Dots /></Section> : kind === 'film' ? <Film key={key} id={key} /> : <Editor key={key} id={key} picture={picture} reading={path === 'text'} />}</Screen>;
 }
 
-function Editor({ id: key, picture }) {
+/** With `reading`, it begins with the text in the picture. */
+function Editor({ id: key, picture, reading: first }) {
   const [steps, setSteps] = useState([{ shapes: [], crop: { x: 0, y: 0, width: picture.width, height: picture.height } }]);
   const [at, setAt] = useState(0);
   const [tool, setTool] = useState('arrow');
@@ -33,6 +42,7 @@ function Editor({ id: key, picture }) {
   const [going, setGoing] = useState(null); // What's being drawn now.
   const [typing, setTyping] = useState(null);
   const [choosing, setChoosing] = useState(false);
+  const [reading, setReading] = useState(first);
   const canvas = useRef(null);
   const now = steps[at];
   const step = (next) => { setSteps([...steps.slice(0, at + 1), { ...now, ...next }]); setAt(at + 1); };
@@ -84,9 +94,13 @@ function Editor({ id: key, picture }) {
   const part = ({ x, y, width = 0, height = 0 }) => ({ left: `${((x - now.crop.x) / now.crop.width) * 100}%`, top: `${((y - now.crop.y) / now.crop.height) * 100}%`, width: `${(width / now.crop.width) * 100}%`, height: `${(height / now.crop.height) * 100}%` });
 
   // ---------- what happens with it ----------
-  const png = () => {
+  const drawn = () => {
     const out = document.createElement('canvas');
     draw(out, picture, typing?.text.trim() ? { ...now, shapes: [...now.shapes, { tool: 'text', color, points: [typing.point], text: typing.text.trim() }] } : now);
+    return out;
+  };
+  const png = () => {
+    const out = drawn();
     return new Promise((done, fail) => { out.toBlob((b) => (b ? done(b) : fail({ title: 'The picture couldn\'t be made' })), 'image/png'); });
   };
   const deliver = async () => finished(await sendCapture(await png(), key));
@@ -105,6 +119,7 @@ function Editor({ id: key, picture }) {
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Button size="icon" variant="ghost" className="text-destructive hover:text-destructive" aria-label="Delete" title="Delete" onClick={discard}><Trash2 aria-hidden="true" /></Button>
           <Act size="icon" variant="ghost" busy="" aria-label="Save on this computer" title="Save on this computer" onError={showError} onAct={save}><Download aria-hidden="true" /></Act>
+          <Button size="icon" variant="ghost" aria-label="Copy the text in it" title="Copy the text in it" onClick={() => setReading(true)}><ScanText aria-hidden="true" /></Button>
           <Act size="sm" variant="outline" onError={(e) => showError(e.title ? e : { title: 'The picture couldn\'t be copied', detail: e.message })} onAct={copy}><Copy aria-hidden="true" />Copy picture</Act>
           <Act size="sm" busy="Sending…" onError={showError} onAct={send}><Send aria-hidden="true" />Send and copy link</Act>
         </div>
@@ -117,6 +132,7 @@ function Editor({ id: key, picture }) {
           {typing && <input autoFocus aria-label="Text on the picture" className="absolute min-w-32 border-b-2 border-dashed border-foreground bg-background/70 leading-none font-semibold text-foreground outline-none" style={{ ...part(typing.point), width: 'auto', height: 'auto', fontSize: `${(sizeOfText(picture) / now.crop.width) * 100}cqw` }} value={typing.text} onChange={(e) => setTyping({ ...typing, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') endTyping(); else if (e.key === 'Escape') setTyping(null); }} />}
         </div>
       </div>
+      {reading && <TextDialog picture={async () => drawn()} onClose={() => setReading(false)} />}
       {choosing && <PlaceDialog title="Where do captures go?" yes="Send there" folder="Screenshots" onClose={() => setChoosing(false)} onChoose={async (id, folder) => { await api('captures/change', { id, folder }); await deliver(); }} />}
     </>
   );

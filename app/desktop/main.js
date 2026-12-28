@@ -11,7 +11,7 @@ import path from 'node:path';
 import { supervise } from '../src/update/supervise.js';
 import { makeCaptures } from './capture.js';
 
-const SHELL = 2;
+const SHELL = 3;
 /** The folder somebody unzipped, or this project while it's being worked on. */
 const HOME = app.isPackaged ? path.dirname(process.execPath) : process.env.DEVDROP_HOME ?? path.join(import.meta.dirname, '..');
 const ROOT = app.isPackaged ? path.join(HOME, 'app') : path.join(import.meta.dirname, '..');
@@ -76,7 +76,7 @@ function start(port) {
     if (typeof m?.show === 'string') shell.showItemInFolder(m.show);
     if (typeof m?.choose === 'string') pick(m.choose, child);
     if (m?.capturing) { const refused = captures.apply(m.capturing); if (child.connected) child.send({ refused }, () => {}); }
-    if (['area', 'window', 'screen', 'paste'].includes(m?.capture)) captures.take(m.capture, { away: true }); // From a button in the window.
+    if (['area', 'window', 'screen', 'record', 'text', 'paste'].includes(m?.capture)) captures.take(m.capture, { away: true }); // From a button in the window.
   });
   child.send({ session: SESSION }, () => {}); // Not in its environment, where other programs could look. If it closed already, that's noticed anyway.
   return child;
@@ -245,7 +245,7 @@ function menus() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomIn', accelerator: 'CommandOrControl+=' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] }]));
   tray = new Tray(ICON);
   tray.setToolTip('DevDrop');
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open DevDrop', click: open }, { type: 'separator' }, { label: 'Capture an area', click: () => captures.take('area') }, { label: 'Capture a window', click: () => captures.take('window') }, { label: 'Capture the screen', click: () => captures.take('screen') }, { label: 'Upload what\'s copied', click: () => captures.take('paste') }, { type: 'separator' }, { label: 'Show log', click: () => shell.openPath(LOG) }, { type: 'separator' }, { label: 'Quit', click: askQuit }]));
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open DevDrop', click: open }, { type: 'separator' }, { label: 'Capture an area', click: () => captures.take('area') }, { label: 'Capture a window', click: () => captures.take('window') }, { label: 'Capture the screen', click: () => captures.take('screen') }, { label: 'Record the screen, or stop recording', click: () => captures.take('record') }, { label: 'Copy text from the screen', click: () => captures.take('text') }, { label: 'Upload what\'s copied', click: () => captures.take('paste') }, { type: 'separator' }, { label: 'Show log', click: () => shell.openPath(LOG) }, { type: 'separator' }, { label: 'Quit', click: askQuit }]));
   tray.on('click', open);
   tray.on('balloon-click', open);
 }
@@ -265,7 +265,7 @@ async function main() {
     const port = await choosePort();
     url = `http://127.0.0.1:${port}`;
     await session.defaultSession.cookies.set({ url, name: 'devdrop-session', value: SESSION, httpOnly: true, sameSite: 'strict' });
-    captures = makeCaptures({ ask: hand, edit, say, hidden, log: write });
+    captures = makeCaptures({ ask: hand, edit, say, hidden, log: write, part: path.join(DATA, 'captures', 'recording.part') });
     menus();
     makeWindow();
     open();

@@ -1,11 +1,12 @@
 // Looking at pictures, films and music.
 import { useEffect, useRef, useState } from 'react';
-import { Maximize, ZoomIn, ZoomOut } from 'lucide-react';
+import { Maximize, ScanText, ZoomIn, ZoomOut } from 'lucide-react';
 import { api } from '@/lib/store';
 import { pictureType } from '@/lib/files';
 import { cn } from 'cn';
 import { ErrorNote } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
+import { TextDialog } from '@/components/files/text-dialog';
 import { Button } from '@/components/ui/button';
 
 export const Tool = ({ label, Icon, ...props }) => <Button size="icon" variant="ghost" className="size-9" aria-label={label} title={label} {...props}><Icon aria-hidden="true" /></Button>;
@@ -16,6 +17,7 @@ export function Picture({ name, bytes }) {
   const [bad, setBad] = useState(false);
   const [zoom, setZoom] = useState(null); // null fits it into the window.
   const [own, setOwn] = useState(null);
+  const [reading, setReading] = useState(false);
   const img = useRef(null);
   const box = useRef(null);
   useEffect(() => { const made = URL.createObjectURL(new Blob([bytes], { type: pictureType(name) })); setUrl(made); return () => URL.revokeObjectURL(made); }, [bytes]);
@@ -31,7 +33,9 @@ export function Picture({ name, bytes }) {
       <div className="flex min-h-11 items-center gap-1 border-b px-6 text-sm">
         <span className="mr-auto text-muted-foreground tabular-nums">{own && own[0] > 0 && `${own[0]} × ${own[1]}`}</span>
         <Tool label="Zoom out" Icon={ZoomOut} onClick={() => by(0.8)} /><span className="w-14 text-center tabular-nums">{zoom ? `${Math.round(zoom * 100)}%` : 'Fits'}</span><Tool label="Zoom in" Icon={ZoomIn} onClick={() => by(1.25)} /><Tool label="Fit into the window" Icon={Maximize} onClick={() => setZoom(null)} />
+        <Tool label="Copy the text in this picture" Icon={ScanText} disabled={!own?.[0]} onClick={() => setReading(true)} />
       </div>
+      {reading && <TextDialog picture={async () => createImageBitmap(img.current)} onClose={() => setReading(false)} />}
       <div ref={box} className={cn('grid min-h-60 flex-1 overflow-auto bg-sunken', !zoom && 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] p-6')}>
         {url && <img ref={img} src={url} alt={name} draggable={false} className={cn('m-auto', zoom ? 'max-w-none' : 'max-h-full max-w-full object-contain')} style={zoom && own ? { width: own[0] * zoom } : undefined}
           onLoad={(e) => setOwn([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} onDoubleClick={() => setZoom(zoom ? null : 1)} onError={() => setBad(true)} />}
