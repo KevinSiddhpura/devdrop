@@ -1,7 +1,7 @@
 // Pictures of the screen, as the service keeps them.
 import { api, get, setUnsaved, showError, tell, visit } from '@/lib/store';
 
-export const WAYS = { area: 'An area', window: 'A window', screen: 'The whole screen', paste: 'Upload what\'s copied' };
+export const WAYS = { area: 'An area', window: 'A window', screen: 'The whole screen', record: 'Record the screen', text: 'Copy text or a QR code', pin: 'Pin to the screen', color: 'Pick a colour', paste: 'Upload what\'s copied' };
 const NAMES = { Control: 'Ctrl', Super: 'Win', PrintScreen: 'Print Screen', PageUp: 'Page Up', PageDown: 'Page Down' };
 export const shown = (key) => (key ? key.split('+').map((k) => NAMES[k] ?? k).join('+') : 'Off');
 
@@ -20,8 +20,9 @@ export async function openCapture(key) {
   if (!res.ok) throw await res.json();
   return new Blob([await res.arrayBuffer()], { type: 'image/png' });
 }
-export async function sendCapture(blob, key) {
-  const res = await fetch(`/api/captures/send?${new URLSearchParams({ key, kind: 'picture' })}`, { method: 'PUT', body: blob, headers: { 'x-devdrop': '1' } });
+/** A film is with the service already, so it needs no `blob`. */
+export async function sendCapture(blob, key, kind = 'picture') {
+  const res = await fetch(`/api/captures/send?${new URLSearchParams({ key, kind })}`, { method: 'PUT', body: blob ?? '', headers: { 'x-devdrop': '1' } });
   const answer = await res.json();
   if (!res.ok) throw answer;
   return answer;

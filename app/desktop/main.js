@@ -11,7 +11,7 @@ import path from 'node:path';
 import { supervise } from '../src/update/supervise.js';
 import { makeCaptures } from './capture.js';
 
-const SHELL = 2;
+const SHELL = 4;
 /** The folder somebody unzipped, or this project while it's being worked on. */
 const HOME = app.isPackaged ? path.dirname(process.execPath) : process.env.DEVDROP_HOME ?? path.join(import.meta.dirname, '..');
 const ROOT = app.isPackaged ? path.join(HOME, 'app') : path.join(import.meta.dirname, '..');
@@ -34,6 +34,7 @@ let again = false; // Somebody opened DevDrop while it was closing.
 let wake = []; // Waiting for an update to be over, one way or the other.
 let lines = null;
 let captures = null;
+let sharing = {}; // Whether captures are uploaded by themselves, and whether there is a place for them.
 
 // ---------- small things to remember ----------
 const NOTES = path.join(DATA, 'window.json');
@@ -75,8 +76,8 @@ function start(port) {
   child.on('message', (m) => {
     if (typeof m?.show === 'string') shell.showItemInFolder(m.show);
     if (typeof m?.choose === 'string') pick(m.choose, child);
-    if (m?.capturing) { const refused = captures.apply(m.capturing); if (child.connected) child.send({ refused }, () => {}); }
-    if (['area', 'window', 'screen', 'paste'].includes(m?.capture)) captures.take(m.capture, { away: true }); // From a button in the window.
+    if (m?.capturing) { sharing = m.capturing; menu(); const refused = captures.apply(m.capturing); if (child.connected) child.send({ refused }, () => {}); }
+    if (typeof m?.capture === 'string' && captures.can(m.capture)) captures.take(m.capture, { away: true }); // From a button in the window.
   });
   child.send({ session: SESSION }, () => {}); // Not in its environment, where other programs could look. If it closed already, that's noticed anyway.
   return child;
@@ -181,6 +182,15 @@ async function hand(name, bytes) {
   if (!res.ok) throw new Error([answer.title, answer.fix].filter(Boolean).join('. '));
   return answer;
 }
+/** Turns uploading by itself on or off. The first time, somebody has to choose where captures go. */
+async function share() {
+  if (!sharing.ready) { menu(); open(); loaded = true; win.loadURL(`${url}/#/captures`).catch(() => {}); return; }
+  try {
+    const res = await fetch(`${url}/api/captures/change`, { method: 'POST', body: JSON.stringify({ after: sharing.after === 'send' ? 'edit' : 'send' }), headers: { 'x-devdrop': '1', Authorization: `Bearer ${SESSION}` } });
+    if (!res.ok) throw new Error('DevDrop couldn\'t save that.');
+  } catch (err) { say('Nothing was changed', err.message); }
+  menu();
+}
 const say = (title, content) => { if (process.platform === 'win32') tray?.displayBalloon({ title, content: content || ' ', icon: ICON, iconType: 'custom' }); };
 /** Puts the window away while `run` works, so it isn't in the picture. */
 async function hidden(run) {
@@ -245,9 +255,13 @@ function menus() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomIn', accelerator: 'CommandOrControl+=' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] }]));
   tray = new Tray(ICON);
   tray.setToolTip('DevDrop');
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open DevDrop', click: open }, { type: 'separator' }, { label: 'Capture an area', click: () => captures.take('area') }, { label: 'Capture a window', click: () => captures.take('window') }, { label: 'Capture the screen', click: () => captures.take('screen') }, { label: 'Upload what\'s copied', click: () => captures.take('paste') }, { type: 'separator' }, { label: 'Show log', click: () => shell.openPath(LOG) }, { type: 'separator' }, { label: 'Quit', click: askQuit }]));
+  menu();
   tray.on('click', open);
   tray.on('balloon-click', open);
+}
+/** The menu of the icon next to the clock. It's made again when something in it changes. */
+function menu() {
+  tray?.setContextMenu(Menu.buildFromTemplate([{ label: 'Open DevDrop', click: open }, { type: 'separator' }, { label: 'Capture an area', click: () => captures.take('area') }, { label: 'Capture a window', click: () => captures.take('window') }, { label: 'Capture the screen', click: () => captures.take('screen') }, { label: 'Record the screen, or stop recording', click: () => captures.take('record') }, { label: 'Copy text or a QR code from the screen', click: () => captures.take('text') }, { label: 'Pin a part of the screen', click: () => captures.take('pin') }, { label: 'Pick a colour', click: () => captures.take('color') }, { label: 'Upload what\'s copied', click: () => captures.take('paste') }, { label: 'Share captures automatically', type: 'checkbox', checked: sharing.after === 'send', click: share }, { type: 'separator' }, { label: 'Show log', click: () => shell.openPath(LOG) }, { type: 'separator' }, { label: 'Quit', click: askQuit }]));
 }
 
 async function main() {
@@ -265,7 +279,7 @@ async function main() {
     const port = await choosePort();
     url = `http://127.0.0.1:${port}`;
     await session.defaultSession.cookies.set({ url, name: 'devdrop-session', value: SESSION, httpOnly: true, sameSite: 'strict' });
-    captures = makeCaptures({ ask: hand, edit, say, hidden, log: write });
+    captures = makeCaptures({ ask: hand, edit, say, hidden, log: write, part: path.join(DATA, 'captures', 'recording.part') });
     menus();
     makeWindow();
     open();

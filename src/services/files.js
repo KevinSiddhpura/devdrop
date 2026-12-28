@@ -3,8 +3,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config/index.js";
 import { cleanName, splitExtension } from "../utils/helpers.js";
+import { followMove, forget, limit, limitsIn, linkOf, remember, unlimit, whatIsWrong } from "./links.js";
 import { locked } from "./lock.js";
-import { fileUrl, PARTIAL_DIR, randomized, receivePartial } from "./storage.js";
+import { PARTIAL_DIR, randomized, receivePartial } from "./storage.js";
 
 const ROOT = config.UPLOAD_DIR;
 // Dot directories are never served or listed.
@@ -75,7 +76,7 @@ const describe = (parts, stats) => {
         bytes: isFolder ? null : stats.size,
         modified: stats.mtime,
         version: isFolder ? null : versionOf(stats),
-        url: isFolder ? null : fileUrl(parts.join("/"))
+        ...(isFolder ? { url: null } : linkOf(parts.join("/")))
     };
 };
 
@@ -134,6 +135,20 @@ export async function openFile(value) {
     return { place: found.place, name: parts.at(-1), version: versionOf(found.stats) };
 }
 
+/** Changes who can open a file with a link. Without `wish`, everybody who knows its usual address can again. */
+export function changeLink(value, wish) {
+    const problem = wish && whatIsWrong(wish);
+    if (problem) throw new FileError(400, "bad_limit", problem);
+    return locked(async () => {
+        const parts = parse(value);
+        const found = parts.length > 0 && await find(parts);
+        if (!found || !found.stats.isFile()) throw notFound();
+        if (wish) await limit(parts.join("/"), wish);
+        else unlimit(parts.join("/"));
+        return describe(parts, found.stats);
+    });
+}
+
 export function createFolder(value) {
     const { parent, name } = target(value);
     return locked(async () => {
@@ -181,7 +196,7 @@ export async function upload(req, value, conflict = "fail", version) {
 
     return receivePartial(req, (partial) => locked(async () => {
         const { place, name, there } = await check();
-        if (there && conflict === "replace") await discard([...parent, wanted], there.stats);
+        if (there && conflict === "replace") await discard([...parent, wanted], there.stats, { stays: true });
         await fs.rename(partial, path.join(place, name));
         return describe([...parent, name], await fs.lstat(path.join(place, name)));
     }));
@@ -201,7 +216,19 @@ export function move(from, to) {
         const there = await fs.lstat(place).catch(() => null);
         // Where capitals make no difference, the new name can be the same file
         if (there && !(there.ino === found.stats.ino && there.dev === found.stats.dev)) throw taken(name);
-        await fs.rename(found.place, place);
+        const [was, is] = [source.join("/"), [...parent, name].join("/")];
+        if (there) {
+            await fs.rename(found.place, place);
+            followMove(was, is);
+        } else {
+            // At both places while it moves, so its usual address never works for a moment
+            remember(is, limitsIn(was));
+            await fs.rename(found.place, place).catch((err) => {
+                forget(is);
+                throw err;
+            });
+            forget(was);
+        }
         return describe([...parent, name], await fs.lstat(place));
     });
 }
@@ -210,14 +237,21 @@ export function move(from, to) {
 // Each item has its own folder: .trash/<id>/item is the file or folder, and info.json says where it was.
 const isId = (id) => /^[0-9a-f-]{36}$/.test(id ?? "");
 
-async function discard(parts, stats) {
+/** With `stays`, something else takes its place and keeps its link. */
+async function discard(parts, stats, { stays = false } = {}) {
     const place = path.join(ROOT, ...parts);
-    if (config.TRASH_DAYS === 0) return fs.rm(place, { recursive: true, force: true });
+    const at = parts.join("/");
+    if (config.TRASH_DAYS === 0) {
+        await fs.rm(place, { recursive: true, force: true });
+        if (!stays) forget(at);
+        return;
+    }
     const box = path.join(TRASH, randomUUID());
     await fs.mkdir(box, { recursive: true });
     try {
-        await fs.writeFile(path.join(box, "info.json"), JSON.stringify({ path: parts.join("/"), type: stats.isDirectory() ? "folder" : "file", bytes: stats.isDirectory() ? null : stats.size, deleted: new Date() }));
+        await fs.writeFile(path.join(box, "info.json"), JSON.stringify({ path: at, limits: limitsIn(at), type: stats.isDirectory() ? "folder" : "file", bytes: stats.isDirectory() ? null : stats.size, deleted: new Date() }));
         await fs.rename(place, path.join(box, "item"));
+        if (!stays) forget(at);
     } catch (err) {
         await fs.rm(box, { recursive: true, force: true });
         throw err;
@@ -248,7 +282,7 @@ async function boxes() {
 }
 export async function listTrash() {
     const items = await boxes();
-    return { days: config.TRASH_DAYS, items: items.sort((a, b) => b.deleted.localeCompare(a.deleted)) };
+    return { days: config.TRASH_DAYS, items: items.map(({ limits, ...item }) => item).sort((a, b) => b.deleted.localeCompare(a.deleted)) };
 }
 
 /** Puts something back where it was, under a free name if that one is taken by now. */
@@ -267,6 +301,8 @@ export function restore(id) {
         }
         const place = await folder(parts);
         const name = await freeName(place, wanted);
+        // Before the file is there, so its usual address never works for a moment
+        remember([...parts, name].join("/"), box.limits);
         await fs.rename(path.join(TRASH, id, "item"), path.join(place, name));
         await fs.rm(path.join(TRASH, id), { recursive: true, force: true });
         return describe([...parts, name], await fs.lstat(path.join(place, name)));

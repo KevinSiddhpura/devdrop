@@ -23,7 +23,7 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devdrop-pack-'));
 try {
   // The part around the server. It has its own copy of what installs updates, because those replace the other one.
   const source = path.join(temp, 'shell');
-  for (const name of ['desktop/main.js', 'desktop/capture.js', 'desktop/overlay.html', 'desktop/overlay.js', 'desktop/overlay-preload.cjs', 'desktop/icon.ico', 'src/update/install.js', 'src/update/supervise.js']) fs.cpSync(path.join(root, name), path.join(source, name));
+  for (const name of ['desktop/main.js', 'desktop/capture.js', 'desktop/overlay.html', 'desktop/overlay.js', 'desktop/overlay-preload.cjs', 'desktop/pin.html', 'desktop/pin.js', 'desktop/recorder.html', 'desktop/recorder.js', 'desktop/icon.ico', 'src/update/install.js', 'src/update/supervise.js']) fs.cpSync(path.join(root, name), path.join(source, name));
   fs.writeFileSync(path.join(source, 'package.json'), JSON.stringify({ name: 'devdrop-app', productName: 'DevDrop', version, type: 'module', main: 'desktop/main.js' }, null, 2));
   const [made] = await packager({
     dir: source, out: temp, name: 'DevDrop', platform: 'win32', arch: 'x64', electronVersion: electron, icon: path.join(import.meta.dirname, 'icon.ico'), asar: false, prune: false, quiet: true,

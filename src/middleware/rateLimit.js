@@ -15,6 +15,15 @@ export const generalLimiter = rateLimit({
     message: { error: "Too many requests, please try again later" }
 });
 
+/** Slows down guessing the password of a link. Only wrong ones count. */
+export const passwordLimiter = (handler) => rateLimit({
+    ...commonOptions,
+    windowMs: config.RATE_LIMIT_WINDOW,
+    limit: config.AUTH_FAIL_MAX,
+    skipSuccessfulRequests: true,
+    handler
+});
+
 export const uploadLimiter = rateLimit({
     ...commonOptions,
     windowMs: config.UPLOAD_LIMIT_WINDOW,

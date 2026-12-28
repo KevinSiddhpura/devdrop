@@ -7,10 +7,12 @@ import { replaceFile } from '../shared/list-file.js';
 /** The key is gone for good, such as when the data folder came from another computer. */
 export class KeyLost extends Error {}
 
+/** The first PowerShell after a computer was started can take more than half a minute, while an antivirus program looks at it. */
+const LONGEST = 90_000;
 /** Runs a system program. Secrets go through its input, because other programs can see its arguments. */
 function run(file, args, input = '') {
   return new Promise((resolve, reject) => {
-    const child = spawn(file, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], timeout: 30_000 });
+    const child = spawn(file, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], timeout: LONGEST });
     let out = '';
     child.stdout.setEncoding('utf8').on('data', (d) => { out += d; });
     child.stdin.on('error', () => {}); // It may stop before reading everything. The exit code tells.

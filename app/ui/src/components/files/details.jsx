@@ -1,6 +1,7 @@
 import { Folder } from 'lucide-react';
 import { ending, opensIn, parent } from '@/lib/files';
 import { num, plural, size, when } from '@/lib/format';
+import { aboutLink } from '@/lib/links';
 import { iconOf, isCloud, kindOf } from '@/lib/kinds';
 import { MenuItems } from '@/components/common/right-click';
 import { Thumb } from '@/components/files/items';
@@ -37,7 +38,7 @@ export function DetailsPanel({ connection, path, items, chosen, on }) {
             {opensIn(item) && <Button size="sm" variant="outline" onClick={() => on.look(item)}>Preview</Button>}
             <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="ghost">More</Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={on.menu(item)} /></DropdownMenuContent></DropdownMenu>
           </div>
-          <Facts facts={[['Kind', item.online ? `Online document in ${kindOf(connection).name}` : what(item)], ['Size', size(item.bytes)], ['Changed', when(item.modified)], ['Folder', parent(item.path) || 'All files']]} />
+          <Facts facts={[['Kind', item.online ? `Online document in ${kindOf(connection).name}` : what(item)], ['Size', size(item.bytes)], ['Changed', when(item.modified)], ['Folder', parent(item.path) || 'All files'], ['Link', item.type === 'file' && connection.does.links && aboutLink(item.limit)]]} />
         </div>
       )}
     </aside>

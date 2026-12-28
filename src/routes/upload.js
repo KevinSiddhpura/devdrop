@@ -2,7 +2,8 @@ import express from "express";
 import { config } from "../config/index.js";
 import { requireUploader } from "../middleware/auth.js";
 import { uploadLimiter } from "../middleware/rateLimit.js";
-import { FileTooLargeError, fileUrl, saveUpload } from "../services/storage.js";
+import { linkOf } from "../services/links.js";
+import { FileTooLargeError, saveUpload } from "../services/storage.js";
 import { formatBytes, sanitizeFilename } from "../utils/helpers.js";
 
 const router = express.Router();
@@ -18,7 +19,7 @@ async function receive(req, res, rawName) {
 
     try {
         const stored = await saveUpload(req, name);
-        res.json({ url: fileUrl(stored), name: stored });
+        res.json({ url: linkOf(stored).url, name: stored });
     } catch (err) {
         if (req.destroyed && !req.complete) return; // The client went away
         req.resume(); // Discard the rest, or the connection stalls

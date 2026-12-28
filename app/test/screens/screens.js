@@ -601,6 +601,181 @@ inBrowser('a capture is marked, cropped, sent, and its link copied', async (page
   await picture('captures-sent');
 });
 
+inBrowser('the text in a picture is read, and a recording is sent as a film or a GIF', async (page, { dataDir, open, picture, links }) => {
+  const s = await withFiles(links);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { origin } = new URL(await open().then(() => page.url()));
+  // Small light letters on dark, as in many programs.
+  const shot = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(900, 420);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#1b1f27'; ctx.fillRect(0, 0, 900, 420);
+    ctx.fillStyle = '#2f3542'; ctx.fillRect(0, 0, 900, 48);
+    ctx.fillStyle = '#e8eaee'; ctx.font = '600 20px sans-serif'; ctx.fillText('Delivery details', 40, 32);
+    ctx.font = '16px sans-serif';
+    ['Order number 48213 was sent on Monday.', 'It should arrive before 5 March 2027.', 'Questions? Write to help@example.com'].forEach((line, i) => ctx.fillText(line, 40, 110 + i * 40));
+    const res = await fetch('/api/captures/keep', { method: 'PUT', headers: { 'x-devdrop': '1' }, body: await canvas.convertToBlob({ type: 'image/png' }) });
+    return (await res.json()).key;
+  });
+  await open(`#/capture/${shot}/text`);
+  const found = page.getByRole('dialog', { name: 'Text in this picture' });
+  const text = found.getByRole('textbox', { name: 'Text' });
+  await text.waitFor({ timeout: 40_000 });
+  for (const part of ['Delivery details', 'Order number 48213 was sent on Monday.', 'before 5 March 2027', 'help@example.com']) assert.ok((await text.inputValue()).includes(part), `${part} is missing in ${await text.inputValue()}`);
+  await soon(async () => (await page.evaluate(() => navigator.clipboard.readText())).includes('48213'), 'the copied text');
+  await picture('captures-text');
+  await text.fill('Corrected');
+  await button(found, 'Copy').click();
+  await soon(async () => await page.evaluate(() => navigator.clipboard.readText()) === 'Corrected', 'the corrected text');
+  await found.locator('button', { hasText: 'Close' }).first().click();
+  await button(page, 'Copy the text in it').waitFor();
+
+  // Two seconds of a film: a bar that fills up.
+  const record = async () => {
+    const film = await page.evaluate(async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 960, height: 540 });
+      const ctx = canvas.getContext('2d');
+      let n = 0;
+      const draw = () => { ctx.fillStyle = '#f4f5f7'; ctx.fillRect(0, 0, 960, 540); ctx.fillStyle = '#12151b'; ctx.font = '600 34px sans-serif'; ctx.fillText('Uploading holiday photos', 120, 200); ctx.fillStyle = '#d5d9e0'; ctx.fillRect(120, 250, 720, 36); ctx.fillStyle = '#2f6feb'; ctx.fillRect(120, 250, Math.min(720, n++ * 12), 36); };
+      draw();
+      const made = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/mp4;codecs=vp9' });
+      const parts = [];
+      made.ondataavailable = (e) => parts.push(e.data);
+      const done = new Promise((r) => { made.onstop = r; });
+      made.start();
+      const t = setInterval(draw, 33);
+      await new Promise((r) => setTimeout(r, 2000));
+      made.stop(); await done; clearInterval(t);
+      return [...new Uint8Array(await new Blob(parts).arrayBuffer())];
+    });
+    fs.writeFileSync(path.join(dataDir, 'captures/recording.part'), Buffer.from(film));
+    return page.evaluate(async () => (await (await fetch('/api/captures/recorded', { method: 'PUT', headers: { 'x-devdrop': '1' }, body: '' })).json()).key);
+  };
+  const first = await record();
+  await open('#/captures');
+  await button(page.getByRole('region', { name: 'Not sent yet' }), 'Watch').waitFor();
+  await picture('captures-start');
+  await button(page, 'Watch').click();
+  await page.waitForURL(`${origin}/#/capture/${first}`);
+  const film = page.getByLabel('Your recording', { exact: true });
+  await soon(() => film.evaluate((v) => v.readyState >= 2 && v.duration > 1.5 && v.videoWidth === 960), 'the film');
+  await film.evaluate((v) => { v.currentTime = 1.2; });
+  await soon(() => film.evaluate((v) => !v.seeking), 'another place in the film');
+  await picture('captures-film');
+  await button(page, 'Send and copy link').click();
+  await button(page.getByRole('dialog', { name: 'Where do captures go?' }), 'Send there').click();
+  await page.waitForURL(`${origin}/#/captures`);
+  const sent = async (n) => { await soon(async () => (await page.evaluate(async () => (await (await fetch('/api/captures', { headers: { 'x-devdrop': '1' } })).json()).sent.length)) === n, 'what was sent'); const link = await page.evaluate(() => navigator.clipboard.readText()); assert.equal(new URL(link).port, String(s.port)); return { link, bytes: Buffer.from(await (await fetch(link)).arrayBuffer()) }; };
+  await soon(async () => (await page.evaluate(() => navigator.clipboard.readText())).includes('.mp4'), 'the link');
+  assert.equal((await sent(1)).bytes.toString('latin1', 4, 8), 'ftyp');
+
+  const second = await record();
+  await open(`#/capture/${second}`);
+  await button(page, 'Make a GIF').click();
+  await page.getByRole('img', { name: 'Your recording as a GIF' }).waitFor({ timeout: 40_000 });
+  await picture('captures-gif');
+  await button(page, 'Send GIF and copy link').click();
+  await page.waitForURL(`${origin}/#/captures`);
+  await soon(async () => (await page.evaluate(() => navigator.clipboard.readText())).includes('.gif'), 'the link of the GIF');
+  const gif = (await sent(2)).bytes;
+  assert.equal(gif.toString('latin1', 0, 6), 'GIF89a');
+  assert.deepEqual([gif.readUInt16LE(6), gif.readUInt16LE(8)], [800, 450]);
+  assert.deepEqual(fs.readdirSync(path.join(dataDir, 'captures')), [`${shot}.png`]);
+});
+
+inBrowser('a link is shown as a QR code, and one in a picture is read', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(`#/files/${s.id}`);
+  const offer = async (label) => { await row(page, 'Notes.md').click({ button: 'right' }); await page.getByRole('menuitem', { name: label }).click(); };
+  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  await offer('Copy link');
+  await soon(async () => /^http/.test(await copied()), 'the link');
+  const link = await copied();
+  await offer('Show link as a QR code');
+  const code = page.getByRole('img', { name: 'QR code of the link to Notes.md' });
+  await code.waitFor();
+  await picture('qr-link');
+  // The same code as a picture of the screen, once alone and once very small between other things.
+  const dots = await code.locator('path').getAttribute('d');
+  const size = Number((await code.getAttribute('viewBox')).split(' ')[2]);
+  const keep = (box, text) => page.evaluate(async ([d, wide, [width, height, x, y, scale], words]) => {
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#eef0f4'; ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#12151b'; ctx.font = '22px sans-serif'; ctx.fillText(words, 30, 50);
+    ctx.setTransform(scale, 0, 0, scale, x, y);
+    ctx.fillStyle = 'white'; ctx.fillRect(0, 0, wide, wide);
+    ctx.fillStyle = 'black'; ctx.fill(new Path2D(d));
+    const res = await fetch('/api/captures/keep', { method: 'PUT', headers: { 'x-devdrop': '1' }, body: await canvas.convertToBlob({ type: 'image/png' }) });
+    return (await res.json()).key;
+  }, [dots, size, box, text]);
+  const found = page.getByRole('dialog', { name: 'QR code in this picture' });
+  for (const box of [[size * 6, size * 6, 0, 0, 6], [1920, 1080, 1200, 640, 3]]) {
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await open(`#/capture/${await keep(box, 'Scan me')}/text`);
+    await found.waitFor();
+    assert.equal(await found.getByRole('textbox', { name: 'Text' }).inputValue(), link);
+    await soon(async () => await copied() === link, 'the copied link');
+    assert.equal(await button(found, 'Open link').count(), 0, 'only a secure address can be opened from here');
+  }
+  await picture('qr-read');
+  await button(found, 'Read the text instead').click();
+  const text = page.getByRole('dialog', { name: 'Text in this picture' }).getByRole('textbox', { name: 'Text' });
+  await text.waitFor({ timeout: 40_000 });
+  assert.match(await text.inputValue(), /Scan me/);
+});
+
+inBrowser('a link gets an end and a password, and is turned off', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(`#/files/${s.id}`);
+  const offer = async (label) => { await row(page, 'Notes.md').click({ button: 'right' }); await page.getByRole('menuitem', { name: label }).click(); };
+  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  await offer('Copy link');
+  await soon(async () => /^http/.test(await copied()), 'the link');
+  const usual = await copied();
+  assert.equal((await fetch(usual)).status, 200);
+  await offer('Who can open the link…');
+  const form = page.getByRole('dialog', { name: 'Link to Notes.md' });
+  await form.getByRole('radio', { name: 'With a limit' }).click();
+  await form.getByRole('radio', { name: 'Yes' }).click();
+  await button(form, 'Make one up').click();
+  const password = await form.getByLabel('Password', { exact: true }).inputValue();
+  assert.match(password, /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+  await picture('link-dialog');
+  await button(form, 'Save and copy link').click();
+  await page.getByText('Link copied. Send the password in another message').first().waitFor();
+  const own = await copied();
+  assert.match(own, /\/s\/[\w-]{22}$/);
+  assert.equal((await fetch(usual)).status, 404);
+  // What the person who gets the link sees.
+  const guest = await browser.newContext({ viewport: { width: 390, height: 720 }, deviceScaleFactor: 2 });
+  try {
+    const visit = await guest.newPage();
+    await visit.goto(own);
+    await visit.getByLabel('Password').fill('wrong');
+    await button(visit, 'Open').click();
+    await visit.getByText('That password isn’t right.').waitFor();
+    if (process.env.SCREENS) await visit.screenshot({ path: path.join(process.env.SCREENS, 'link-password.png') });
+    await visit.getByLabel('Password').fill(password);
+    await Promise.all([visit.waitForResponse((r) => r.url() === own && r.status() === 200), button(visit, 'Open').click()]);
+  } finally { await guest.close(); }
+  await page.getByRole('checkbox', { name: 'Choose Notes.md', exact: true }).click();
+  await page.getByRole('complementary', { name: 'Details' }).getByText(/^Needs a password, ends on /).waitFor();
+  await picture('link-details');
+  await offer('Who can open the link…');
+  await form.getByRole('radio', { name: 'Nobody' }).click();
+  await button(form, 'Turn the link off').click();
+  await page.getByText('Off. Only you can open it').waitFor();
+  assert.equal((await fetch(own)).status, 404);
+  await offer('Who can open the link…');
+  await form.getByRole('radio', { name: 'Anybody' }).click();
+  await button(form, 'Save and copy link').click();
+  await soon(async () => await copied() === usual, 'the usual link');
+  assert.equal((await fetch(usual)).status, 200);
+});
+
 inBrowser('the details on the right can be dragged wider', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   await open(`#/files/${s.id}`);

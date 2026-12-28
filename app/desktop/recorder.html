@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; media-src blob: mediastream:">
+<title>DevDrop is recording</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: #12151b; color: #f1f2f4; font: 15px/1.4 'Segoe UI', system-ui, sans-serif; user-select: none; }
+  body { display: flex; align-items: center; gap: 10px; padding: 0 10px 0 16px; border: 1px solid #3a404b; -webkit-app-region: drag; }
+  #dot { width: 12px; height: 12px; background: #6b7280; }
+  .on #dot { background: #e5484d; }
+  #time { flex: 1; font-variant-numeric: tabular-nums; }
+  button { font: inherit; color: inherit; background: #1c2028; border: 1px solid #3a404b; padding: 6px 14px; cursor: pointer; -webkit-app-region: no-drag; }
+  #stop { background: #e5484d; border-color: #e5484d; color: #fff; font-weight: 600; }
+  button:hover, button:focus-visible { outline: 2px solid #6aa5ff; }
+</style>
+</head>
+<body>
+<span id="dot"></span><span id="time" role="timer" aria-label="Recorded so far">Starting…</span>
+<button type="button" id="drop">Throw away</button><button type="button" id="stop">Stop</button>
+<script src="recorder.js"></script>
+</body>
+</html>
