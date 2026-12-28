@@ -46,7 +46,13 @@ function readRoute(first) {
   const [route, id = null, ...rest] = parts;
   set({ route: ROUTES.includes(route) ? route : 'connections', place: { id, path: rest.join('/') }, from: leaving });
   leaving = null;
-  if (first !== true) requestAnimationFrame(() => { document.getElementById('main')?.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  if (first === true) return;
+  // The next frame can be late. Whoever went to something on the new page by then stays there.
+  const before = document.activeElement;
+  requestAnimationFrame(() => {
+    if ([before, document.body].includes(document.activeElement)) document.getElementById('main')?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  });
 }
 
 // ---------- dialogs ----------
