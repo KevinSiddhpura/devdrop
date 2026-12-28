@@ -24,6 +24,18 @@ test("sizes, durations and addresses are read or explained", () => {
     }
 });
 
+test("DevDrop does HTTPS itself only when nothing in front does", () => {
+    const own = (settings) => { const { HTTPS, TRUST_PROXY } = load({ PORT: "2031", ...settings }); return [HTTPS, TRUST_PROXY]; };
+    assert.deepEqual(own({ DOMAIN: "https://files.example.com" }), [false, 0]);
+    assert.deepEqual(own({ HTTPS: "true", DOMAIN: "https://203.0.113.5:2031" }), [true, 0]);
+    assert.deepEqual(own({ HTTPS: "auto", DOMAIN: "https://203.0.113.5:2031" }), [true, 0]);
+    assert.deepEqual(own({ HTTPS: "auto", DOMAIN: "https://files.example.com" }), [false, 1]);
+    assert.deepEqual(own({ HTTPS: "auto", DOMAIN: "http://localhost:2031" }), [false, 0]);
+    assert.deepEqual(own({ HTTPS: "auto", PORT: "443", DOMAIN: "https://files.example.com" }), [true, 0]);
+    assert.throws(() => load({ HTTPS: "true", DOMAIN: "http://files.example.com" }), /https:/);
+    assert.throws(() => load({ HTTPS: "maybe" }), /HTTPS/);
+});
+
 test("file names are cleaned", () => {
     assert.equal(sanitizeFilename("C:\\Users\\me\\shot.png"), "shot.png");
     assert.equal(sanitizeFilename(".env"), "env");

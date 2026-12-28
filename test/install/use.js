@@ -6,9 +6,10 @@ import { Readable } from "node:stream";
 import { connect, list, parseAddress, parseLink, upload } from "../../app/src/connections/own-server.js";
 
 const again = process.argv[2] === "again";
+const port = process.argv[3]; // Of a DevDrop that does HTTPS itself
 const link = parseLink(/https:\/\/\S+/.exec(execFileSync("/usr/local/bin/devdrop", ["connect"], { encoding: "utf8" }))[0]);
 link.address = parseAddress(link.address);
-assert.equal(link.address, "https://127.0.0.1");
+assert.equal(link.address, `https://127.0.0.1${port ? `:${port}` : ""}`);
 const { secret, about } = await connect(link, { name: "Test" });
 assert.ok(about.manage);
 const to = { address: link.address, secret };
@@ -21,6 +22,9 @@ assert.deepEqual(items.map((item) => item.bytes), [body.length], "the file is th
 
 // Neither program can be reached around HTTPS, and the settings are only for root
 assert.equal(fs.statSync("/etc/devdrop/devdrop.env").mode & 0o777, 0o600);
-const plain = await fetch("http://127.0.0.1/", { redirect: "manual" });
-assert.ok([301, 308].includes(plain.status) && plain.headers.get("location").startsWith("https://"), "plain HTTP leads to HTTPS");
+if (port) await assert.rejects(fetch("http://127.0.0.1/"), "the web server of before is gone");
+else {
+    const plain = await fetch("http://127.0.0.1/", { redirect: "manual" });
+    assert.ok([301, 308].includes(plain.status) && plain.headers.get("location").startsWith("https://"), "plain HTTP leads to HTTPS");
+}
 console.log("It works");

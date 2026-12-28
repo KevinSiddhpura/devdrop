@@ -1,6 +1,7 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after } from 'node:test';
@@ -60,15 +61,26 @@ const REPO = path.join(import.meta.dirname, '../../..');
 /** Without "npm ci" in the main folder, the tests that need the real backend are skipped. */
 export const skipReal = !fs.existsSync(path.join(REPO, 'node_modules/express')) && 'the backend isn\'t installed';
 export const FULL = 'full-0123456789abcdef0123456789abcdef';
-/** The backend from this same project, in a folder of its own. `files` is where it keeps them. */
-export async function realBackend(settings = {}) {
-  const [port, dir] = [await freePort(), tempDir()];
+const answers = (port) => new Promise((resolve) => { const line = net.connect(port, '127.0.0.1', () => { line.destroy(); resolve(true); }).on('error', () => resolve(false)); });
+/** The backend from this same project, in a folder of its own. `files` is where it keeps them. With `HTTPS`, DOMAIN has to have its port. */
+export async function realBackend(settings = {}, port) {
+  port ??= await freePort();
+  const dir = tempDir();
   const files = path.join(dir, 'uploads');
   const env = { ...process.env, PORT: port, HOST: '127.0.0.1', AUTH_TOKEN: FULL, UPLOAD_DIR: files, LOG_DIR: path.join(dir, 'logs'), MAX_FILE_SIZE: '50MB', ...settings };
   let child;
-  const start = async () => { child = spawn(process.execPath, [path.join(REPO, 'server.js')], { cwd: dir, stdio: 'ignore', env }); await waitFor(() => fetch(`http://127.0.0.1:${port}`).then(() => true, () => false), 'the backend'); };
+  const start = async () => { child = spawn(process.execPath, [path.join(REPO, 'server.js')], { cwd: dir, stdio: 'ignore', env }); await waitFor(() => answers(port), 'the backend'); };
   const stop = async () => { if (child.exitCode !== null || child.signalCode) return; const gone = new Promise((r) => child.once('exit', r)); child.kill('SIGKILL'); await gone; };
   await start();
   after(stop);
   return { address: `http://127.0.0.1:${port}`, port, files, start, stop };
+}
+/** The same, doing HTTPS itself. `link` makes a new connection link, with the script that's there for it. */
+export async function ownServer() {
+  const port = await freePort();
+  const address = `https://127.0.0.1:${port}`;
+  const s = await realBackend({ HTTPS: 'true', DOMAIN: address }, port);
+  const env = { ...process.env, PORT: port, HOST: '127.0.0.1', AUTH_TOKEN: FULL, UPLOAD_DIR: s.files, HTTPS: 'true', DOMAIN: address };
+  const link = () => /https:\/\/\S+#connect=\S+/.exec(execFileSync(process.execPath, [path.join(REPO, 'scripts/connect.js')], { cwd: tempDir(), env, encoding: 'utf8' }))[0];
+  return { ...s, address, link };
 }

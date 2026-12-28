@@ -188,7 +188,7 @@ test("a connection link lets one computer in, once, and nothing else", async () 
 test("a connection link stops working after an hour", async (t) => {
     const { invite, isInvite } = await import("../src/services/devices.js");
     t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-    const { code } = invite();
+    const code = invite().link.split("#connect=")[1];
     t.mock.timers.tick(59 * 60 * 1000);
     assert.ok(isInvite(code));
     t.mock.timers.tick(60 * 1000);

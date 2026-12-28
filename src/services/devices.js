@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { config } from "../config/index.js";
+import { ownCertificate } from "./certificate.js";
 
 // Next to the files, so that a server needs no other place to keep things. Dot directories are never served.
 const FILE = path.join(config.UPLOAD_DIR, ".devdrop", "devices.json");
@@ -61,12 +62,14 @@ const INVITE_LASTS = HOUR;
 const MAX_INVITES = 20;
 let invites = []; // Kept in memory only, so a restart ends them
 
-/** A code that lets one computer in, once. It is what a connection link ends with. */
+/** A link that connects one computer, once. The code in it lets that computer in. */
 export function invite() {
     const code = `ddc_${randomBytes(24).toString("base64url")}`;
     const expires = Date.now() + INVITE_LASTS;
     invites = [...invites.filter((one) => one.expires > Date.now()), { digest: digest(code), expires }].slice(-MAX_INVITES);
-    return { code, expires: new Date(expires).toISOString() };
+    // Not every server has a certificate that browsers know. The app then needs its fingerprint.
+    const certificate = config.HTTPS ? `&cert=${ownCertificate(config.UPLOAD_DIR).fingerprint}` : "";
+    return { link: `${config.DOMAIN}/#connect=${code}${certificate}`, expires: new Date(expires).toISOString() };
 }
 export const isInvite = (code) => invites.some((one) => one.digest === digest(code) && one.expires > Date.now());
 export function useUpInvite(code) {
