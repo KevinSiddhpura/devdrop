@@ -2,11 +2,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config/index.js";
-import { formatBytes, isPlainName, splitExtension } from "../utils/helpers.js";
+import { formatBytes, splitExtension } from "../utils/helpers.js";
+import { locked } from "./lock.js";
 
 // Inside the upload directory, so that a finished file can be renamed into place.
 // Dot directories are never served or listed.
-const PARTIAL_DIR = path.join(config.UPLOAD_DIR, ".partial");
+export const PARTIAL_DIR = path.join(config.UPLOAD_DIR, ".partial");
 const STALE_PARTIAL_MS = 24 * 60 * 60 * 1000;
 
 export class FileTooLargeError extends Error {}
@@ -15,18 +16,24 @@ export async function ensureDirs() {
     await fs.mkdir(PARTIAL_DIR, { recursive: true });
     await fs.mkdir(config.LOG_DIR, { recursive: true });
 
-    // Left behind only if the server was killed during an upload
+    // Left behind only if the server was killed during an upload, or while it emptied the trash
     for (const name of await fs.readdir(PARTIAL_DIR)) {
         const file = path.join(PARTIAL_DIR, name);
         const stats = await fs.stat(file);
-        if (Date.now() - stats.mtimeMs > STALE_PARTIAL_MS) await fs.rm(file, { force: true });
+        if (Date.now() - stats.mtimeMs > STALE_PARTIAL_MS) await fs.rm(file, { recursive: true, force: true });
     }
+}
+
+/** With RANDOM_NAMES, adds characters that nobody can guess. */
+export function randomized(name) {
+    if (!config.RANDOM_NAMES) return name;
+    const { stem, ext } = splitExtension(name);
+    return `${stem}-${randomBytes(9).toString("base64url")}${ext}`;
 }
 
 /** Creates an empty file under the first free name, so two uploads never share one. */
 async function reserveName(wanted) {
-    let { stem, ext } = splitExtension(wanted);
-    if (config.RANDOM_NAMES) stem += `-${randomBytes(9).toString("base64url")}`;
+    const { stem, ext } = splitExtension(randomized(wanted));
 
     for (let counter = 0; ; counter++) {
         const name = counter === 0 ? stem + ext : `${stem}(${counter})${ext}`;
@@ -39,8 +46,8 @@ async function reserveName(wanted) {
     }
 }
 
-/** Streams a request to disk and returns the stored name. Incomplete uploads leave nothing behind. */
-export async function saveUpload(req, wantedName) {
+/** Streams a request to disk, then lets `finish` put the file in its place. Incomplete uploads leave nothing behind. */
+export async function receivePartial(req, finish) {
     const partial = path.join(PARTIAL_DIR, randomUUID());
 
     try {
@@ -57,23 +64,29 @@ export async function saveUpload(req, wantedName) {
             await file.close();
         }
 
-        const name = await reserveName(wantedName);
-        const destination = path.join(config.UPLOAD_DIR, name);
-        try {
-            await fs.rename(partial, destination);
-        } catch (err) {
-            await fs.rm(destination, { force: true });
-            throw err;
-        }
-        return name;
+        return await finish(partial);
     } catch (err) {
         await fs.rm(partial, { force: true });
         throw err;
     }
 }
 
+/** Stores an upload directly in the upload directory and returns its name. */
+export const saveUpload = (req, wantedName) => receivePartial(req, (partial) => locked(async () => {
+    const name = await reserveName(wantedName);
+    const destination = path.join(config.UPLOAD_DIR, name);
+    try {
+        await fs.rename(partial, destination);
+    } catch (err) {
+        await fs.rm(destination, { force: true });
+        throw err;
+    }
+    return name;
+}));
+
+/** The public link of a file, which can be in a folder. */
 export function fileUrl(name) {
-    return `${config.DOMAIN}/files/${encodeURIComponent(name)}`;
+    return `${config.DOMAIN}/files/${name.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 export async function listFiles() {
@@ -93,30 +106,4 @@ export async function listFiles() {
         })
     );
     return files.filter(Boolean).sort((a, b) => b.created - a.created);
-}
-
-/** Returns false when there is no such file. */
-export async function deleteFile(name) {
-    if (!isPlainName(name)) return false;
-    const file = path.join(config.UPLOAD_DIR, name);
-    try {
-        if (!(await fs.lstat(file)).isFile()) return false;
-        await fs.unlink(file);
-        return true;
-    } catch (err) {
-        if (err.code === "ENOENT") return false;
-        throw err;
-    }
-}
-
-export async function getStorageStats() {
-    const files = await listFiles();
-    const totalSize = files.reduce((sum, file) => sum + file.bytes, 0);
-
-    return {
-        totalFiles: files.length,
-        totalSize,
-        totalSizeFormatted: formatBytes(totalSize),
-        maxFileSize: config.MAX_FILE_SIZE
-    };
 }

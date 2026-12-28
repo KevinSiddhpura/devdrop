@@ -11,7 +11,7 @@ export async function api(path, body) {
   return data;
 }
 
-let state = { loaded: false, closed: false, desktop: null, update: null, updateOpen: false, newsOpen: false, adding: false, route: 'connections', from: null, saved: [], message: '', dialog: null, toast: null };
+let state = { loaded: false, closed: false, desktop: null, update: null, updateOpen: false, newsOpen: false, adding: false, route: 'connections', place: { id: null, path: '' }, from: null, saved: [], unsaved: null, message: '', dialog: null, toast: null };
 const listeners = new Set();
 export const get = () => state;
 export function set(patch) { state = { ...state, ...patch }; listeners.forEach((f) => f()); }
@@ -20,15 +20,31 @@ export const useApp = () => useSyncExternalStore((f) => { listeners.add(f); retu
 export const opens = () => 'opens in your browser';
 
 // ---------- moving around ----------
-const ROUTES = ['connections', 'help', 'settings'];
+const ROUTES = ['connections', 'files', 'trash', 'open', 'help', 'settings'];
+/** Where a folder, a file or a trash is: `files`, `open` or `trash`, the connection, and the path in it. */
+export const at = (route, id, path = '') => `#/${[route, id, ...path.split('/').filter(Boolean)].map(encodeURIComponent).join('/')}`;
+let here = ''; // The address of what's open now.
 let leaving = null; // The page a button was pressed on, until the next one is open.
 /** Opens another page from a button on this one, which then has a link back. The menu's own links don't leave one. */
 export const go = (route) => { if (route === state.route) return; leaving = state.route; window.location.hash = `/${route}`; };
+export const visit = (hash) => { window.location.hash = hash; };
 /** Goes to the page you came from, without a link back again. */
 export const goBack = () => { window.location.hash = `/${state.from}`; };
+/** `unsaved` is the name of what was changed, or null. An update and quitting wait for it too. */
+export function setUnsaved(name) { if (state.unsaved === name) return; const told = Boolean(state.unsaved) !== Boolean(name); set({ unsaved: name }); if (told) api('unsaved', { on: Boolean(name) }).catch(() => {}); }
 function readRoute(first) {
-  const route = window.location.hash.replace(/^#\/?/, '');
-  set({ route: ROUTES.includes(route) ? route : 'connections', from: leaving });
+  // What isn't saved yet stays open until somebody says that it can go.
+  if (state.unsaved && window.location.hash !== here) {
+    const next = window.location.hash;
+    window.history.replaceState(null, '', here);
+    ask('Leave without saving?', `Your changes to ${state.unsaved} are lost then.`, 'Leave', () => { set({ unsaved: null }); window.location.hash = next; }, true);
+    return;
+  }
+  here = window.location.hash;
+  let parts;
+  try { parts = here.replace(/^#\/?/, '').split('/').map(decodeURIComponent); } catch { parts = []; }
+  const [route, id = null, ...rest] = parts;
+  set({ route: ROUTES.includes(route) ? route : 'connections', place: { id, path: rest.join('/') }, from: leaving });
   leaving = null;
   if (first !== true) requestAnimationFrame(() => { document.getElementById('main')?.focus({ preventScroll: true }); window.scrollTo(0, 0); });
 }

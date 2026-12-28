@@ -1,0 +1,84 @@
+// What the DevDrop app uses. Paths are written like "photos/summer.jpg", and "" is the top folder.
+import express from "express";
+import { config } from "../config/index.js";
+import { requireOwner, requireAdmin } from "../middleware/auth.js";
+import { addDevice, listDevices, removeDevice } from "../services/devices.js";
+import { createFolder, FileError, list, listTrash, move, openFile, purge, remove, restore, search, upload } from "../services/files.js";
+import { FileTooLargeError } from "../services/storage.js";
+import { formatBytes } from "../utils/helpers.js";
+
+const router = express.Router();
+const json = express.json({ limit: "16kb" });
+
+router.use((_, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+});
+
+// Only AUTH_TOKEN can let a new computer in. A computer can be removed from any other one.
+router.post("/devices", requireAdmin, json, (req, res) => {
+    const device = addDevice(req.body?.name);
+    if (!device) return res.status(409).json({ code: "too_many", error: "Too many computers are connected. Remove one first" });
+    res.status(201).json(device);
+});
+
+router.use(requireOwner);
+
+router.get("/devices", (req, res) => res.json({ items: listDevices(), current: req.device?.id ?? null }));
+router.delete("/devices/:id", (req, res) => {
+    const id = req.params.id === "current" ? req.device?.id : req.params.id;
+    if (!removeDevice(id)) throw new FileError(404, "not_found", "This computer is not connected");
+    res.json({});
+});
+
+router.get("/items", async (req, res) => res.json(await list(req.query.path ?? "")));
+router.delete("/items", async (req, res) => {
+    await remove(req.query.path);
+    res.json({});
+});
+router.get("/search", async (req, res) => res.json(await search(req.query.q)));
+router.post("/folders", json, async (req, res) => res.status(201).json(await createFolder(req.body?.path)));
+router.post("/move", json, async (req, res) => res.json(await move(req.body?.from, req.body?.to)));
+
+router.get("/content", async (req, res) => {
+    const { place, name, version } = await openFile(req.query.path);
+    res.set("X-Version", version);
+    // Always a download, never a page that runs in the browser
+    res.attachment(name);
+    res.type("bin");
+    await new Promise((resolve, reject) => {
+        res.sendFile(place, { dotfiles: "allow", cacheControl: false }, (err) => {
+            // The client went away, or the headers are out already
+            if (err && !res.headersSent && err.code !== "ECONNABORTED") reject(err);
+            else resolve();
+        });
+    });
+});
+router.put("/content", async (req, res) => {
+    if (Number(req.headers["content-length"]) > config.MAX_FILE_SIZE) throw new FileTooLargeError();
+    res.status(201).json(await upload(req, req.query.path, req.query.conflict, req.query.version));
+});
+
+router.get("/trash", async (_, res) => res.json(await listTrash()));
+router.delete("/trash", async (_, res) => {
+    await purge();
+    res.json({});
+});
+router.post("/trash/:id/restore", async (req, res) => res.json(await restore(req.params.id)));
+router.delete("/trash/:id", async (req, res) => {
+    await purge(req.params.id);
+    res.json({});
+});
+
+router.use((err, req, res, next) => {
+    if (res.headersSent || (req.destroyed && !req.complete)) return; // The client went away
+    req.resume(); // Discard the rest of an upload, or the connection stalls
+    if (err instanceof FileError) return res.status(err.status).json({ code: err.code, error: err.message });
+    if (err instanceof FileTooLargeError) {
+        return res.status(413).json({ code: "too_large", error: `File too large. The limit is ${formatBytes(config.MAX_FILE_SIZE)}`, limit: config.MAX_FILE_SIZE });
+    }
+    if (err.code === "ENOSPC") return res.status(507).json({ code: "disk_full", error: "The server is out of disk space" });
+    next(err);
+});
+
+export default router;

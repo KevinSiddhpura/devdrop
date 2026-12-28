@@ -18,7 +18,7 @@ function GroupField({ value, onChange }) {
 const unfold = (group) => change({ closed: current().closed.filter((n) => n.toLowerCase() !== group.trim().toLowerCase()) });
 
 /** A form in a window that stays open, with what went wrong, until it worked. */
-function FormDialog({ title, about, yes, busyText = 'One moment…', ready = true, onSave, onClose, children }) {
+export function FormDialog({ title, about, yes, busyText = 'One moment…', ready = true, onSave, onClose, children }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const save = async () => { setBusy(true); setError(null); try { await onSave(); onClose(); } catch (e) { setError(e); setBusy(false); } };

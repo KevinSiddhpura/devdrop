@@ -59,6 +59,7 @@ Settings come from `.env` or from real environment variables, which win. Restart
 | `HOST` | `0.0.0.0` | Network address to listen on |
 | `TRUST_PROXY` | `0` | Number of proxies in front of DevDrop |
 | `MAX_FILE_SIZE` | `50MB` | Largest upload: `500KB`, `50MB`, `2GB`, or a number of bytes |
+| `TRASH_DAYS` | `30` | How long deleted files stay in the trash. `0` deletes them for good right away |
 | `UPLOAD_DIR` | `./uploads` | Where files are stored |
 | `LOG_DIR` | `./logs` | Where daily request logs are written |
 | `RATE_LIMIT_WINDOW` | `15m` | Period for the next two limits |
@@ -78,17 +79,38 @@ Send the token as `Authorization: Bearer YOUR_TOKEN`. Errors look like `{"error"
 | `POST /upload` | either | The same, with the name in an `x-filename` header |
 | `GET /files/:name` | none | The file |
 | `GET /files` | `AUTH_TOKEN` | All files, newest first |
-| `DELETE /files/:name` | `AUTH_TOKEN` | Deletes a file |
+| `DELETE /files/:name` | `AUTH_TOKEN` | Moves a file to the trash. Its link stops working right away |
 | `GET /storage` | `AUTH_TOKEN` | Number of files, space used and the size limit |
 | `GET /config` | `AUTH_TOKEN` | The ShareX file |
 
-The upload body is the raw file, not a multipart form. An upload returns:
+`GET /files` lists the top folder only. The upload body is the raw file, not a multipart form. An upload returns:
 
 ```json
 { "url": "https://files.example.com/files/photo.png", "name": "photo.png" }
 ```
 
 Always use the returned `url` or `name`. The stored name can differ from the one you sent, because DevDrop removes unsafe characters, adds `(1)` when a name is taken, and adds random characters when `RANDOM_NAMES` is on.
+
+### Folders, moving and the trash
+
+The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected computer. Errors also have a `code`, such as `exists`. Paths look like `photos/summer.jpg`, and an empty path is the top folder.
+
+| Request | Result |
+|---|---|
+| `GET /api/items?path=` | What is in a folder |
+| `GET /api/search?q=` | Everything with `q` in its name, in all folders |
+| `POST /api/folders` | Makes the folder in `{"path"}` |
+| `POST /api/move` | Moves or renames `{"from", "to"}`. It never overwrites |
+| `GET /api/content?path=` | Downloads a file |
+| `PUT /api/content?path=&conflict=` | Stores the request body. If the name is taken, `fail` refuses, `keep` picks a free name, and `replace` moves the old file to the trash. With `&version=`, it is only replaced if it is still that version |
+| `DELETE /api/items?path=` | Moves a file or folder to the trash |
+| `GET /api/trash` | What is in the trash |
+| `POST /api/trash/:id/restore` | Puts an item back |
+| `DELETE /api/trash/:id`, `DELETE /api/trash` | Deletes one item, or everything in the trash, for good |
+| `POST /api/devices` | Gives a computer its own token, for `{"name"}`. Needs `AUTH_TOKEN` |
+| `GET /api/devices`, `DELETE /api/devices/:id` | Lists the connected computers, and disconnects one |
+
+Trash and connected computers are kept in hidden folders inside `UPLOAD_DIR`, so a backup of that folder has everything.
 
 ## Deploying
 
@@ -170,6 +192,8 @@ On the host, use the Nginx configuration above with `proxy_pass http://SERVER_IP
 - **Use HTTPS**, or your token can be read on the network.
 - **Give scripts and other devices `UPLOAD_TOKEN`**, so that a leaked copy cannot list or delete files. To replace a token, change it in `.env` and restart.
 - **Set `TRUST_PROXY` to the real number of proxies.** If it is too high, visitors can fake their address and avoid the limits.
+- **Each computer with the desktop app has its own token.** It cannot see the other tokens or let others in. If you lose a computer, remove it in the app under **Computers**.
+- Links to files in folders are public too. A folder's name is part of the link, and cannot be listed without a token.
 - Uploaded web pages and SVG images open with scripts turned off, because they share an address with the dashboard.
 - The dashboard keeps your token only until you close the tab.
 

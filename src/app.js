@@ -5,6 +5,7 @@ import { config } from "./config/index.js";
 import { identify } from "./middleware/auth.js";
 import { logger } from "./middleware/logger.js";
 import { generalLimiter } from "./middleware/rateLimit.js";
+import apiRoutes from "./routes/api.js";
 import fileRoutes from "./routes/file.js";
 import systemRoutes from "./routes/system.js";
 import uploadRoutes from "./routes/upload.js";
@@ -39,6 +40,7 @@ app.use(
 app.use(identify);
 app.use(generalLimiter);
 
+app.use("/api", apiRoutes);
 app.use(systemRoutes);
 app.use(uploadRoutes);
 app.use(fileRoutes);

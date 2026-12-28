@@ -88,6 +88,8 @@ export function loadConfig(source) {
         UPLOAD_DIR: path.resolve(env("UPLOAD_DIR") ?? "./uploads"),
         LOG_DIR: path.resolve(env("LOG_DIR") ?? "./logs"),
         MAX_FILE_SIZE: size("MAX_FILE_SIZE", "50MB"),
+        // 0 deletes for good right away
+        TRASH_DAYS: integer("TRASH_DAYS", 30, 0, 3650),
         RANDOM_NAMES: boolean("RANDOM_NAMES"),
 
         // Number of reverse proxies in front of DevDrop (Nginx, Cloudflare, etc.)

@@ -3,23 +3,30 @@ import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/lib/settings';
 import { begin, useApp } from '@/lib/store';
+import { loadTransfers } from '@/lib/files';
 import { Flakes, Footer, MessageDialog, Toast, TopNav } from '@/components/common/frame';
 import { useWide } from '@/components/common/bits';
 import { useRightClick } from '@/components/common/right-click';
 import { Ruler } from '@/components/common/rail';
 import { NewsDialog, UpdateBar, UpdateDialog } from '@/components/common/update';
 import { AddDialog } from '@/components/connections/dialogs';
+import { Dock } from '@/components/files/dock';
 import { ConnectionsPage } from '@/pages/connections';
+import { FilesPage } from '@/pages/files';
 import { Help } from '@/pages/help';
+import { OpenPage } from '@/pages/open';
 import { SettingsPage } from '@/pages/settings';
+import { TrashPage } from '@/pages/trash';
 
-const PAGES = { connections: [ConnectionsPage, 'Connections'], help: [Help, 'Help'], settings: [SettingsPage, 'Settings'] };
+const PAGES = { connections: [ConnectionsPage, 'Connections'], files: [FilesPage, 'Files'], trash: [TrashPage, 'Trash'], open: [OpenPage, 'Files'], help: [Help, 'Help'], settings: [SettingsPage, 'Settings'] };
 
 function App() {
-  const { route, loaded, closed, message } = useApp();
+  const { route, place, loaded, closed, message } = useApp();
   const [Page, title] = PAGES[route];
   const beside = useWide(84);
   const right = useRightClick();
+  // A file that's dropped beside the list would replace the page otherwise.
+  useEffect(() => { const stop = (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); if (!e.target.closest?.('[data-drop]')) e.dataTransfer.dropEffect = 'none'; } }; for (const name of ['dragover', 'drop']) window.addEventListener(name, stop); return () => { for (const name of ['dragover', 'drop']) window.removeEventListener(name, stop); }; }, []);
   useEffect(() => { document.title = `${title} | DevDrop`; }, [route]);
   if (closed) return <main className="title-bar grid min-h-screen place-content-center gap-4 p-8 text-center"><h1 className="display text-4xl">Closing DevDrop…</h1></main>;
   return (
@@ -28,7 +35,8 @@ function App() {
       <TopNav />
       <Flakes />
       <div className="frame flex flex-1 flex-col">
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-x-clip">{loaded && <><UpdateBar /><Page key={route} /></>}</main>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-x-clip">{loaded && <><UpdateBar /><Page key={route === 'open' ? `${place.id}/${place.path}` : route} /></>}</main>
+        <Dock />
         <Footer />
       </div>
       {beside && loaded && <Ruler />}
@@ -41,4 +49,4 @@ function App() {
   );
 }
 createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>);
-begin();
+begin().then(loadTransfers); // A download goes on when the page is loaded again.

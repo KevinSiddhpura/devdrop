@@ -62,14 +62,14 @@ test('names, groups and tokens can be changed, and a connection removed', async 
   assert.deepEqual([links.list()[0].name, links.list()[0].group], ['Uno', 'C']);
   s.now.token = 'changed';
   await links.check(id);
-  assert.deepEqual([links.list()[0].status, links.list()[0].about.files], ['problem', 12], 'what was known stays');
+  assert.deepEqual([links.list()[0].status, links.list()[0].problem.title], ['locked', 'The server doesn\'t accept this token']);
   await assert.rejects(links.edit({ id, secret: 'wrong' }), { title: /doesn't accept/ });
   await links.edit({ id, secret: 'changed' });
   assert.equal(links.list()[0].status, 'ok');
-  links.remove(id);
+  await links.remove(id);
   assert.deepEqual(links.list(), []);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'sign-ins.json'), 'utf8')).items, {});
-  assert.throws(() => links.remove(id), { title: /isn't there any more/ });
+  await assert.rejects(links.remove(id), { title: /isn't there any more/ });
 });
 
 test('one that is removed while it\'s being checked stays removed', async () => {
@@ -79,7 +79,7 @@ test('one that is removed while it\'s being checked stays removed', async () => 
   s.now.answer = () => {};
   const going = links.check(id);
   assert.equal(links.check(id), going, 'asking twice looks once');
-  links.remove(id);
+  await links.remove(id);
   await going;
   assert.deepEqual(links.list(), []);
 });

@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -53,4 +54,21 @@ export async function startService(options = {}) {
   const ask = (name, { body, headers, ...more } = {}) => fetch(`${url}/${name}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'x-devdrop': '1', Authorization: `Bearer ${SESSION}`, ...headers }, ...more });
   const call = async (name, body) => { const res = await ask(`api/${name}`, { body }); return { status: res.status, body: await res.json() }; };
   return { url, dataDir, ask, call, stop };
+}
+
+const REPO = path.join(import.meta.dirname, '../../..');
+/** Without "npm ci" in the main folder, the tests that need the real backend are skipped. */
+export const skipReal = !fs.existsSync(path.join(REPO, 'node_modules/express')) && 'the backend isn\'t installed';
+export const FULL = 'full-0123456789abcdef0123456789abcdef';
+/** The backend from this same project, in a folder of its own. `files` is where it keeps them. */
+export async function realBackend(settings = {}) {
+  const [port, dir] = [await freePort(), tempDir()];
+  const files = path.join(dir, 'uploads');
+  const env = { ...process.env, PORT: port, HOST: '127.0.0.1', AUTH_TOKEN: FULL, UPLOAD_DIR: files, LOG_DIR: path.join(dir, 'logs'), MAX_FILE_SIZE: '50MB', ...settings };
+  let child;
+  const start = async () => { child = spawn(process.execPath, [path.join(REPO, 'server.js')], { cwd: dir, stdio: 'ignore', env }); await waitFor(() => fetch(`http://127.0.0.1:${port}`).then(() => true, () => false), 'the backend'); };
+  const stop = async () => { if (child.exitCode !== null || child.signalCode) return; const gone = new Promise((r) => child.once('exit', r)); child.kill('SIGKILL'); await gone; };
+  await start();
+  after(stop);
+  return { address: `http://127.0.0.1:${port}`, port, files, start, stop };
 }

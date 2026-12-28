@@ -14,11 +14,17 @@ delete process.env.ELECTRON_RUN_AS_NODE; // Only meant for this process, not for
 const log = createLog();
 const session = await new Promise((done) => { process.once('message', (m) => done(m?.session)); });
 
+/** What only the window's process can do. */
+let chosen = null;
+process.on('message', (m) => { if (m && 'chosen' in m) { chosen?.(m.chosen); chosen = null; } });
+const ask = (m) => { if (process.connected) process.send(m); };
+const window = { show: (file) => ask({ show: file }), choose: (from) => { chosen?.(null); return new Promise((done) => { chosen = done; ask({ choose: from }); }); } };
+
 const quit = () => { log('DevDrop is closed'); process.exit(0); };
 // Tests use a pretend release on this computer.
 const test = process.env.DEVDROP_TEST_RELEASES?.startsWith('http://127.0.0.1:') ? { feed: `${process.env.DEVDROP_TEST_RELEASES}/releases`, files: `${process.env.DEVDROP_TEST_RELEASES}/`, pace: { full: 0, check: 0, countdown: 0 } } : {};
 const { server, shutdown } = createApp({
-  dataDir: DATA, session, log, onQuit: quit, desktop: new Desktop(DATA),
+  dataDir: DATA, session, log, onQuit: quit, window, desktop: new Desktop(DATA),
   updates: { root: ROOT, restart: () => process.exit(UPDATE), desktop: Number(process.env.DEVDROP_DESKTOP) || null, ...test },
 });
 

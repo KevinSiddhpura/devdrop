@@ -151,3 +151,16 @@ html[data-bar] { scrollbar-color: auto; }
 [data-bar]::-webkit-scrollbar-track { margin-top: 48px; }
 [data-bar]::-webkit-scrollbar-thumb { background: var(--input); border: 4px solid var(--background); border-radius: 7px; }
 [data-bar]::-webkit-scrollbar-thumb:hover { background: var(--muted-foreground); }
+
+/* A Markdown file as it reads. */
+.prose-view { max-width: 80ch; overflow-wrap: anywhere; }
+.prose-view > * + * { margin-top: 1rem; }
+.prose-view :is(h1, h2, h3, h4) { font-family: var(--display-font); font-weight: 630; line-height: 1.2; margin-top: 1.75rem; }
+.prose-view h1 { font-size: 1.875rem; } .prose-view h2 { font-size: 1.5rem; } .prose-view h3 { font-size: 1.25rem; }
+.prose-view > :first-child { margin-top: 0; }
+.prose-view a { color: var(--to); text-decoration: underline; text-underline-offset: .2em; }
+.prose-view :is(ul, ol) { padding-left: 1.5rem; } .prose-view ul { list-style: square; } .prose-view ol { list-style: decimal; }
+.prose-view :is(code, pre) { font-family: var(--label-font); font-size: .9em; background: var(--raised); }
+.prose-view code { padding: .1em .3em; } .prose-view pre { overflow-x: auto; border: 1px solid var(--border); padding: 1rem; } .prose-view pre code { padding: 0; }
+.prose-view blockquote { border-left: 3px solid var(--to); padding-left: 1rem; color: var(--muted-foreground); }
+.prose-view table { display: block; overflow-x: auto; border-collapse: collapse; } .prose-view :is(th, td) { border: 1px solid var(--border); padding: .4rem .75rem; text-align: left; }

@@ -8,3 +8,5 @@ const HOME = process.env.DEVDROP_HOME ?? ROOT;
 export const PUBLIC = path.join(ROOT, 'public');
 /** Connections, locked sign-ins, settings and the log. Never part of the project itself. */
 export const DATA = path.join(HOME, 'data');
+/** Where downloaded files go, until somebody chooses another folder. */
+export const DOWNLOADS = path.join(HOME, 'downloads');

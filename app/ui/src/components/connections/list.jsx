@@ -1,8 +1,8 @@
 import { Fragment, useState } from 'react';
-import { ArrowUpRight, ChevronRight, ChevronsDownUp, ChevronsUpDown, Ellipsis, Laptop, Pencil, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, ChevronsDownUp, ChevronsUpDown, Ellipsis, FolderOpen, Laptop, Pencil, RefreshCw, Server, Trash2 } from 'lucide-react';
 import { cn } from 'cn';
 import { change, useSettings } from '@/lib/settings';
-import { api, ask, check, loadSaved, showError, tell, useApp } from '@/lib/store';
+import { api, ask, at, check, loadSaved, showError, tell, useApp, visit } from '@/lib/store';
 import { num, plural, size } from '@/lib/format';
 import { Act, Note, Row, Segments } from '@/components/common/bits';
 import { Dots, Stream } from '@/components/common/pixels';
@@ -27,6 +27,7 @@ const held = (c) => c.about && `${plural(c.about.files, 'file')}, ${size(c.about
 
 /** What can be done with a connection. */
 const itemsFor = (c, on) => [
+  { label: 'Open its files', Icon: FolderOpen, run: () => visit(at('files', c.id)) },
   { label: 'Check again', Icon: RefreshCw, run: () => on.check(c) },
   { label: 'Open its web page', Icon: ArrowUpRight, run: () => window.open(c.address) },
   copyItem('Copy address', c.address, 'Address copied'),
@@ -43,7 +44,8 @@ const More = ({ c, on, className }) => (
 /** Fixing a connection comes first when there's something to fix. */
 const Main = ({ c, on, variant = 'outline' }) => (c.status === 'locked'
   ? <Button size="sm" variant={variant} aria-label={`Type the token of ${c.name}`} onClick={() => on.edit(c)}>Type token</Button>
-  : <Act size="sm" variant={variant} busy="Checking…" aria-label={`Check ${c.name}`} onError={showError} onAct={() => on.check(c)}>Check</Act>);
+  : c.status === 'problem' ? <Act size="sm" variant={variant} busy="Checking…" aria-label={`Check ${c.name}`} onError={showError} onAct={() => on.check(c)}>Check</Act>
+    : <Button asChild size="sm" variant={variant}><a href={at('files', c.id)} aria-label={`Files of ${c.name}`}>Files</a></Button>);
 
 function Rows({ list, on }) {
   return (

@@ -8,6 +8,9 @@ const QUESTIONS = [
   ['The server doesn\'t accept my token', 'Use AUTH_TOKEN, not UPLOAD_TOKEN, and copy all of it. After changing it on the server, DevDrop has to be restarted there.'],
   ['It says the server needs a secure address', 'Over plain http://, anyone on the same network could read your token. Set up HTTPS on the server and use its https:// address. Only a server on this very computer may do without.'],
   ['It asks for a token again', 'Tokens are locked to your Windows account on this computer. After moving the DevDrop folder to another computer, type each token once more.'],
+  ['I deleted something by mistake','It\'s in the trash of that server for 30 days. Open Files, choose the server, then Trash, and put it back.'],
+  ['Who can open my files?', 'Anyone who has the link of a file can open it, but nobody can list your files without a token. On the server, RANDOM_NAMES=true makes links that can\'t be guessed.'],
+  ['I lost a computer', 'Open Files, choose the server, then Computers, and remove it. It\'s shut out right away.'],
   ['Where is everything kept?', 'In the data folder next to DevDrop.exe. To move DevDrop, quit it and move the whole folder.'],
   ['How do I quit?', 'Closing the window leaves DevDrop running next to the clock. Use the power button at the top, or right-click the icon and choose Quit. You can change this in Settings.'],
 ];

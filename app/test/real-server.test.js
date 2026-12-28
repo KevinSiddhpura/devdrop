@@ -1,26 +1,20 @@
 // The app and the backend from this same project, talking to each other. It needs "npm ci" in the main folder.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
-import { after, test } from 'node:test';
-import { inspect } from '../src/connections/own-server.js';
-import { freePort, tempDir, waitFor } from './helpers/harness.js';
+import { test } from 'node:test';
+import { connect, inspect } from '../src/connections/own-server.js';
+import { FULL, realBackend, skipReal } from './helpers/harness.js';
 
-const ROOT = path.join(import.meta.dirname, '../..');
-const ready = fs.existsSync(path.join(ROOT, 'node_modules/express'));
-
-test('the real backend is understood', { skip: !ready && 'the backend isn\'t installed' }, async () => {
-  const [port, dir] = [await freePort(), tempDir()];
-  const [all, upload] = ['full-0123456789abcdef0123456789abcdef', 'upload-0123456789abcdef0123456789abcdef'];
-  const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: dir, stdio: 'ignore', env: { ...process.env, PORT: port, HOST: '127.0.0.1', AUTH_TOKEN: all, UPLOAD_TOKEN: upload, UPLOAD_DIR: path.join(dir, 'uploads'), LOG_DIR: path.join(dir, 'logs'), MAX_FILE_SIZE: '50MB' } });
-  after(() => child.kill());
-  const address = `http://127.0.0.1:${port}`;
-  await waitFor(() => fetch(address).then(() => true, () => false), 'the backend');
-  assert.deepEqual(await inspect({ address, secret: all }), { files: 0, size: 0, largest: 50 * 1024 * 1024 });
-  const sent = await fetch(`${address}/upload/a.txt`, { method: 'PUT', headers: { Authorization: `Bearer ${all}` }, body: 'hello' });
+test('the real backend is understood, and gives this computer its own token', { skip: skipReal }, async () => {
+  const upload = 'upload-0123456789abcdef0123456789abcdef';
+  const { address } = await realBackend({ UPLOAD_TOKEN: upload });
+  const empty = { files: 0, size: 0, largest: 50 * 1024 * 1024, manage: true };
+  assert.deepEqual(await inspect({ address, secret: FULL }), empty);
+  const sent = await fetch(`${address}/upload/a.txt`, { method: 'PUT', headers: { Authorization: `Bearer ${FULL}` }, body: 'hello' });
   assert.ok(sent.ok, String(sent.status));
-  assert.deepEqual(await inspect({ address, secret: all }), { files: 1, size: 5, largest: 50 * 1024 * 1024 });
+  assert.deepEqual(await inspect({ address, secret: FULL }), { ...empty, files: 1, size: 5 });
   await assert.rejects(inspect({ address, secret: upload }), { title: /isn't allowed/ });
   await assert.rejects(inspect({ address, secret: 'wrong' }), { title: /doesn't accept/ });
+  const { secret } = await connect({ address, secret: FULL }, { name: 'Laptop' });
+  assert.notEqual(secret, FULL);
+  assert.equal((await connect({ address, secret }, { name: 'Again' })).secret, secret, 'a computer\'s token can be typed on another one, but makes no new ones');
 });

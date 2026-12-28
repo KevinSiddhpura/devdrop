@@ -2,18 +2,19 @@ import "./src/env.js";
 import { styleText } from "node:util";
 
 // Loaded after env.js, so that a bad setting can be explained without a stack trace
-const { config, app, getStorageStats } = await load();
+const { config, app, usage, formatBytes, watchTrash } = await load();
 
 const server = app.listen(config.PORT, config.HOST, async (err) => {
     if (err) {
         fail(err.code === "EADDRINUSE" ? `Port ${config.PORT} is already in use. Set PORT to a free one.` : err.message);
     }
 
-    const stats = await getStorageStats();
+    const { files, bytes } = await usage();
+    watchTrash();
     console.log(styleText(["green", "bold"], "DevDrop is running"));
     console.log(`  Address  ${config.DOMAIN}`);
     console.log(`  Listens  ${config.HOST}:${server.address().port}`);
-    console.log(`  Storage  ${stats.totalFiles} files, ${stats.totalSizeFormatted}`);
+    console.log(`  Storage  ${files} files, ${formatBytes(bytes)}`);
     for (const warning of config.WARNINGS) console.warn(styleText("yellow", `Warning: ${warning}`));
 });
 
@@ -36,8 +37,9 @@ async function load() {
     try {
         const { config } = await import("./src/config/index.js");
         const { default: app } = await import("./src/app.js");
-        const { getStorageStats } = await import("./src/services/storage.js");
-        return { config, app, getStorageStats };
+        const { usage, watchTrash } = await import("./src/services/files.js");
+        const { formatBytes } = await import("./src/utils/helpers.js");
+        return { config, app, usage, formatBytes, watchTrash };
     } catch (err) {
         if (err.name === "ConfigError") fail(err.message);
         throw err;

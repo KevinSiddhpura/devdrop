@@ -1,16 +1,19 @@
 // The saved connections. The list holds no secrets: those are in the vault, tied to the connection and its address.
 import { randomUUID } from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 import { readList, writeList } from '../shared/list-file.js';
 import { Problem } from '../shared/problem.js';
-import { inspect, parseAddress } from './own-server.js';
+import * as server from './own-server.js';
 import { Vault } from './vault.js';
 
 /** What each kind of connection can do. Google Drive and OneDrive join here in the same shape. */
-const KINDS = { server: { parseAddress, inspect } };
+const KINDS = { server };
 
 const cleaned = (text, most) => String(text ?? '').replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').trim().slice(0, most);
 const same = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0;
+
+const plain = (err) => { const { title = 'Something went wrong', detail = err.message, fix = '' } = err instanceof Problem ? err : {}; return { title, detail, fix }; };
 
 export class Connections {
   #live = new Map(); // id -> { status, about, problem, at }
@@ -54,12 +57,12 @@ export class Connections {
     const secret = this.#secret(given);
     this.#once(address, this.#read());
     this.#name(name, address, this.#read());
-    const about = await to.inspect({ address, secret });
+    const { secret: own, about } = await to.connect({ address, secret }, { name: os.hostname() });
     // Something may have been added while the server was answering.
     const list = this.#read();
     this.#once(address, list);
     const entry = { id: randomUUID(), kind, name: this.#name(name, address, list), group: cleaned(group, 40), address };
-    await this.vault.save(entry.id, address, secret);
+    await this.vault.save(entry.id, address, own);
     writeList(this.file, [...this.#read(), entry]);
     this.#live.set(entry.id, { status: 'ok', about, problem: null, at: Date.now() });
     this.log(`Connected to ${entry.name}`);
@@ -78,10 +81,11 @@ export class Connections {
     this.#name(name ?? old.name, address, list, id);
     if (given) {
       const secret = this.#secret(given);
-      const about = await to.inspect({ address, secret });
+      const { secret: own, about } = await to.connect({ address, secret }, { name: os.hostname() });
       this.#find(id); // It may have been removed meanwhile.
       this.#checks.get(id)?.stop.abort();
-      await this.vault.save(id, address, secret);
+      await this.#leave(old);
+      await this.vault.save(id, address, own);
       this.#live.set(id, { status: 'ok', about, problem: null, at: Date.now() });
     }
     const now = this.#read();
@@ -94,13 +98,32 @@ export class Connections {
     writeList(this.file, this.#read().map((c) => (c.group === from ? { ...c, group: wanted } : c)));
   }
 
-  remove(id) {
-    const { name } = this.#find(id);
+  /** Tells a server that this computer's token isn't used any more. It's fine if it can't be reached: then somebody can still do that from another computer. */
+  async #leave({ id, kind, name, address }) {
+    const secret = await this.vault.load(id, address).catch(() => null);
+    if (secret) this.kinds[kind].disconnect({ address, secret }).catch((err) => { if (!['not_found', 'old', 'token'].includes(err.code)) this.log(`${name} wasn't told that this computer is disconnected: ${err.title ?? err.message}`); });
+  }
+
+  async remove(id) {
+    const entry = this.#find(id);
+    const { name } = entry;
     this.#checks.get(id)?.stop.abort();
+    await this.#leave(entry);
     this.vault.remove(id); // First, so a list that can't be saved never leaves a secret behind.
     writeList(this.file, this.#read().filter((c) => c.id !== id));
     this.#live.delete(id);
     this.log(`Removed ${name}`);
+  }
+
+  /** Runs something on a connection: `run(kind, to)`. A token that isn't accepted any more is noted, so the page asks for it. */
+  async use(id, run) {
+    const { kind, name, address } = this.#find(id);
+    const secret = await this.vault.load(id, address);
+    if (secret === null) throw new Problem(`Type the token of ${name} again`, 'It was saved by another Windows account or on another computer, so it can\'t be opened here.', 'Go to Connections and choose Type token.');
+    try { return await run(this.kinds[kind], { address, secret }); } catch (err) {
+      if (err.code === 'token' && this.#live.get(id)) this.#live.set(id, { status: 'locked', about: null, problem: plain(err), at: Date.now() });
+      throw err;
+    }
   }
 
   /** Looks whether a connection still works. What it found is in list(). Pressing twice asks once. */
@@ -120,15 +143,15 @@ export class Connections {
       if (secret === null) next = { status: 'locked', about: null, problem: { title: 'Type the token again', detail: 'It was saved by another Windows account or on another computer, so it can\'t be opened here.', fix: '' } };
       else next = { status: 'ok', about: await this.kinds[kind].inspect({ address, secret }, { signal }), problem: null };
     } catch (err) {
-      const { title = 'Something went wrong', detail = err.message, fix = '' } = err instanceof Problem ? err : {};
-      next = { status: 'problem', about: this.#live.get(id)?.about ?? null, problem: { title, detail, fix } };
+      next = err.code === 'token' ? { status: 'locked', about: null, problem: plain(err) } : { status: 'problem', about: this.#live.get(id)?.about ?? null, problem: plain(err) };
     }
     if (signal.aborted) return; // It was removed or changed meanwhile, so this says nothing about it any more.
     const before = this.#live.get(id)?.status;
     this.#live.set(id, { ...next, at: Date.now() });
     if (before !== next.status) this.log(next.status === 'ok' ? `Connected to ${name}` : `${name}: ${next.problem.title}`, { bad: next.status !== 'ok' });
   }
-  checkAll() { return Promise.all(this.#read().map((c) => this.check(c.id))); }
+  /** Leaves out a token that was refused. Trying it again and again would make the server block this computer. */
+  checkAll() { return Promise.all(this.#read().filter((c) => this.#live.get(c.id)?.status !== 'locked').map((c) => this.check(c.id))); }
 
   stop() { for (const { stop } of this.#checks.values()) stop.abort(); }
 }

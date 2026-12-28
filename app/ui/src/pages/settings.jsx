@@ -3,7 +3,7 @@ import { change, chime, DEFAULTS, PRESETS, useSettings } from '@/lib/settings';
 import { say } from '@/lib/store';
 import { Bar, Intro, Panes, Screen, Section, Segments } from '@/components/common/bits';
 import { Setting, SwitchSetting } from '@/components/common/setting';
-import { Closing, Updates } from '@/components/common/update';
+import { Closing, Downloads, Updates } from '@/components/common/update';
 import { Button } from '@/components/ui/button';
 
 const TABS = [['look', 'Seeing and reading'], ['move', 'Moving and hearing'], ['app', 'Updates and closing']];
@@ -44,7 +44,7 @@ export function SettingsPage() {
         <Pick name="announce" title="Read out progress" text="For screen readers. Finished and failed work is always read out." options={[['0', 'Off'], ['25', 'Every 25%'], ['10', 'Every 10%']]} />
       </Section>
       </Panes>}
-      {tab === 'app' && <Panes cols="1fr 1fr"><Updates /><Closing /></Panes>}
+      {tab === 'app' && <Panes cols="1fr 1fr"><Updates /><div><Downloads /><Closing /></div></Panes>}
       {tab !== 'app' && <Bar><span className="mr-1 font-medium">Quick set-ups</span>{Object.entries(PRESETS).map(([name, patch]) => <Button key={name} size="sm" variant="outline" onClick={() => { change(patch); say(`${name} is on`); }}>{name}</Button>)}<Button variant="link" className="ml-auto" onClick={() => { change(DEFAULTS); say('All display options are back to normal'); }}>Reset display options</Button></Bar>}
     </Screen>
   );

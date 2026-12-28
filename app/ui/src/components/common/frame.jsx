@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { ArrowUpRight, Check, Menu, Moon, Power, Settings, Sun, X } from 'lucide-react';
 import { cn } from 'cn';
 import { change, inBar, isDark, isStill, useSettings } from '@/lib/settings';
-import { api, checkUpdate, go, opens, openUpdate, set, showError, useApp } from '@/lib/store';
+import { allTransfers } from '@/lib/files';
+import { api, ask, checkUpdate, get, go, opens, openUpdate, set, showError, useApp } from '@/lib/store';
 import { AUTHOR } from '@/lib/author';
 import { MENU, PAGE } from '@/lib/pages';
 import { Act, useWide } from '@/components/common/bits';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
-const quit = async () => { set({ closed: true }); await api('quit', {}).catch(() => {}); };
+const quit = () => { const going = allTransfers(get()).filter((t) => ['waiting', 'running'].includes(t.state)).length; if (get().unsaved || going) ask('Quit anyway?', get().unsaved ? `Your changes to ${get().unsaved} aren't saved, and are lost then.` : 'Files are still on their way. They stop, and have to be started again.', 'Quit', leave, true); else leave(); };
+const leave = async () => { set({ closed: true }); await api('quit', {}).catch(() => {}); };
 
 export function TopNav() {
   const { route } = useApp();
@@ -19,7 +21,7 @@ export function TopNav() {
   useEffect(() => setOpen(false), [route, wide]);
   const cell = 'grid min-w-12 place-items-center border-l text-muted-foreground transition-colors hover:bg-muted hover:text-foreground';
   const link = (id) => (
-    <a key={id} href={`#/${id}`} aria-current={route === id ? 'page' : undefined} className={cn('group flex items-center text-muted-foreground transition-colors hover:text-foreground', wide ? 'px-2' : 'min-h-12 border-b px-5')}>
+    <a key={id} href={`#/${id}`} aria-current={route === id || (id === 'files' && ['trash', 'open'].includes(route)) ? 'page' : undefined} className={cn('group flex items-center text-muted-foreground transition-colors hover:text-foreground', wide ? 'px-2' : 'min-h-12 border-b px-5')}>
       <span className={cn('caps px-1.5 py-0.5', route === id && 'bg-primary text-primary-foreground')}>{PAGE[id].name}</span>
     </a>
   );
@@ -85,7 +87,7 @@ export function MessageDialog() {
         <AlertDialogHeader className="place-items-start text-left"><AlertDialogTitle>{d?.title}</AlertDialogTitle><AlertDialogDescription className="break-words">{d?.text}</AlertDialogDescription></AlertDialogHeader>
         {d?.fix && <p><strong>What to do: </strong>{d.fix}</p>}
         <AlertDialogFooter>
-          {d?.yes ? <><AlertDialogCancel>Go back</AlertDialogCancel><AlertDialogAction variant={d.danger ? 'destructive' : 'default'} onClick={() => { const run = d.onYes; Promise.resolve().then(run).catch((e) => set({ dialog: { title: e.title ?? 'Something went wrong', text: e.detail ?? e.message ?? '', fix: e.fix } })); }}>{d.yes}</AlertDialogAction></> : <AlertDialogAction>OK</AlertDialogAction>}
+          {d?.choices ? <><AlertDialogCancel>Go back</AlertDialogCancel>{d.choices.map(([label, run], i) => <AlertDialogAction key={label} variant={i ? 'outline' : 'default'} onClick={() => { Promise.resolve().then(run).catch(showError); }}>{label}</AlertDialogAction>)}</> : d?.yes ? <><AlertDialogCancel>Go back</AlertDialogCancel><AlertDialogAction variant={d.danger ? 'destructive' : 'default'} onClick={() => { const run = d.onYes; Promise.resolve().then(run).catch((e) => set({ dialog: { title: e.title ?? 'Something went wrong', text: e.detail ?? e.message ?? '', fix: e.fix } })); }}>{d.yes}</AlertDialogAction></> : <AlertDialogAction>OK</AlertDialogAction>}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

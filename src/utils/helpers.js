@@ -7,6 +7,9 @@ export function splitExtension(name) {
     return { stem: name.slice(0, name.length - ext.length), ext };
 }
 
+/** The name as it can be stored: no control characters, nothing that Windows refuses, and not too long. */
+export const cleanName = (name) => (/[\\/]/.test(name) ? null : sanitizeFilename(name));
+
 /** Turns a client-supplied name into one that is safe to store, or returns null. */
 export function sanitizeFilename(name) {
     if (typeof name !== "string") return null;

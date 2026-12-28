@@ -1,8 +1,12 @@
 // Talking to a DevDrop backend that somebody hosts. The token only ever goes to the address it was saved for.
+import http from 'node:http';
+import https from 'node:https';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { Problem } from '../shared/problem.js';
 
 const TIMEOUT = 15_000;
-const LARGEST = 1024 * 1024;
+const LARGEST = 1024 * 1024; // An answer that isn't a file.
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
 
 /** Turns what somebody typed into the address that's kept. Without HTTPS, anyone on the way could read the token. */
@@ -32,6 +36,7 @@ const CODES = {
 };
 const isCertificate = (code) => /CERT|SELF_SIGNED|UNABLE_TO_|ERR_TLS|ERR_SSL/.test(code);
 function unreachable(err) {
+  if (err.code === 'ENOSPC' || (['EACCES', 'EPERM', 'EROFS', 'ENOENT'].includes(err.code) && err.path)) return new Problem('The file couldn\'t be saved on this computer', err.code === 'ENOSPC' ? 'The disk is full.' : err.message, 'Check the folder for downloads, then try again.');
   const code = err.cause?.code ?? err.code ?? '';
   if (err.name === 'TimeoutError') return new Problem(...pair(CODES.UND_ERR_CONNECT_TIMEOUT));
   if (isCertificate(code)) return new Problem('The server\'s security certificate can\'t be trusted', `The check said ${code}.`, 'Nothing was sent. Renew or repair the certificate on the server, for example with Certbot.');
@@ -39,34 +44,158 @@ function unreachable(err) {
 }
 const pair = ([title, fix]) => [title, '', fix];
 
-async function readJson(res) {
+/** The whole answer as JSON, or null when it isn't. `body` is what comes in. */
+async function readJson(body, most = LARGEST) {
   const parts = [];
   let got = 0;
-  for await (const part of res.body ?? []) {
+  for await (const part of body ?? []) {
     got += part.length;
-    if (got > LARGEST) throw new Problem('This isn\'t a DevDrop server', 'Its answer is much longer than it should be.', 'Check the address.');
+    if (got > most) throw new Problem('This isn\'t a DevDrop server', 'Its answer is much longer than it should be.', 'Check the address.');
     parts.push(part);
   }
   try { return JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { return null; }
 }
 
-/** Signs in and asks how much is stored there. Throws a Problem when that doesn't work. */
-export async function inspect({ address, secret }, { signal, timeout = TIMEOUT } = {}) {
+const coded = (code, problem) => Object.assign(problem, { code });
+/** What the server's own words mean for somebody who looks at the app. */
+const REFUSED = {
+  exists: () => ['Something with this name is there already', '', 'Choose another name.'],
+  folder_exists: () => ['A folder with this name is there already', '', 'Choose another name.'],
+  changed: () => ['This file was changed meanwhile', 'Somebody else saved it, or it was moved or deleted.', 'Save yours under another name, or open the file again.'],
+  no_folder: () => ['This folder isn\'t there any more', 'It may have been moved or deleted meanwhile.', 'Go back and open it again.'],
+  not_found: () => ['This isn\'t there any more', 'It may have been moved or deleted meanwhile.', ''],
+  bad_name: () => ['This name can\'t be used', 'It can\'t start with a dot, end with a dot or a space, or have any of these in it: \\ / : * ? " < > |', 'Choose another name.'],
+  bad_path: () => ['This name can\'t be used', '', 'Choose another name.'],
+  into_itself: () => ['A folder can\'t be moved into itself', '', 'Choose another folder.'],
+  too_large: ({ limit }) => ['This file is too large for the server', limit ? `Its limit is ${Math.floor(limit / 1024 / 1024) || '<1'} MB.` : '', 'Raise MAX_FILE_SIZE in the .env file on the server, then restart DevDrop there.'],
+  disk_full: () => ['The server is full', '', 'Delete something there and empty its trash, or give the server more space.'],
+  too_many: () => ['Too many computers are connected to this server', '', 'On another computer, remove one you don\'t use any more.'],
+};
+/** Throws when an answer isn't a good one. */
+function judge(status, answer, { location, address }) {
+  if (status >= 300 && status < 400) throw new Problem('This address leads to another one', `It points to ${place(location, address)}.`, 'If that\'s your server, use that address instead.');
+  if (status === 401) throw coded('token', new Problem('The server doesn\'t accept this token', 'It may have been changed, or this computer may have been removed there.', 'Copy AUTH_TOKEN from the .env file on your server.'));
+  if (Object.hasOwn(REFUSED, answer?.code ?? '')) throw coded(answer.code, new Problem(...REFUSED[answer.code](answer)));
+  if (status === 403) throw new Problem('This token isn\'t allowed to manage files', 'It may be the one that can only upload.', 'Use AUTH_TOKEN from the .env file on your server, not UPLOAD_TOKEN.');
+  if (status === 413) throw coded('too_large', new Problem('This file is too large for the server', 'Something in front of DevDrop refused it, such as Nginx.', 'Raise client_max_body_size there.'));
+  if (status === 429) throw new Problem('The server is blocking this computer for now', 'There were too many tries in a short time.', 'Wait 15 minutes, then try again.');
+  if (status >= 500) throw new Problem('The server has a problem', `It answered with ${status}.`, 'Check that DevDrop is running there, and look at its log.');
+}
+
+/** One question and its answer. `most` is how long the answer may be. */
+async function ask({ address, secret }, method, path, { body, signal, timeout = TIMEOUT, most } = {}) {
   const limit = AbortSignal.timeout(timeout);
   let res;
   let answer;
   try {
     // A redirect isn't followed, because the token would go along to wherever it leads.
-    res = await fetch(`${address}/storage`, { redirect: 'manual', headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json' }, signal: signal ? AbortSignal.any([signal, limit]) : limit });
-    answer = await readJson(res);
+    res = await fetch(`${address}/${path}`, { method, redirect: 'manual', headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body), signal: signal ? AbortSignal.any([signal, limit]) : limit });
+    answer = await readJson(res.body, most);
   } catch (err) { throw err instanceof Problem ? err : unreachable(err); }
-  if (res.status >= 300 && res.status < 400) throw new Problem('This address leads to another one', `It points to ${place(res.headers.get('location'), address)}.`, 'If that\'s your server, use that address instead.');
-  if (res.status === 401) throw new Problem('The server doesn\'t accept this token', '', 'Copy AUTH_TOKEN from the .env file on your server.');
-  if (res.status === 403) throw new Problem('This token isn\'t allowed to manage files', 'It may be the one that can only upload.', 'Use AUTH_TOKEN from the .env file on your server, not UPLOAD_TOKEN.');
-  if (res.status === 429) throw new Problem('The server is blocking this computer for now', 'There were too many tries in a short time.', 'Wait 15 minutes, then try again.');
-  if (res.status >= 500) throw new Problem('The server has a problem', `It answered with ${res.status}.`, 'Check that DevDrop is running there, and look at its log.');
-  if (!res.ok || !Number.isFinite(answer?.totalFiles) || !Number.isFinite(answer.totalSize)) throw new Problem('This isn\'t a DevDrop server', 'Something answers, but not the way DevDrop does.', 'Check the address. If it\'s right, update DevDrop on the server.');
-  return { files: answer.totalFiles, size: answer.totalSize, largest: Number.isFinite(answer.maxFileSize) ? answer.maxFileSize : null };
+  judge(res.status, answer, { location: res.headers.get('location'), address });
+  return { ok: res.ok, status: res.status, answer };
+}
+
+/** Signs in and asks how much is stored there. Throws a Problem when that doesn't work. */
+export async function inspect(to, more) {
+  const { ok, answer } = await ask(to, 'GET', 'storage', more);
+  if (!ok || !Number.isFinite(answer?.totalFiles) || !Number.isFinite(answer.totalSize)) throw new Problem('This isn\'t a DevDrop server', 'Something answers, but not the way DevDrop does.', 'Check the address. If it\'s right, update DevDrop on the server.');
+  return { files: answer.totalFiles, size: answer.totalSize, largest: Number.isFinite(answer.maxFileSize) ? answer.maxFileSize : null, manage: answer.api >= 1 };
+}
+
+/** Everything under /api. Servers from before that existed answer with 404 and no code. */
+async function manage(to, method, path, more) {
+  const { ok, answer } = await ask(to, method, `api/${path}`, { timeout: 60_000, most: 64 * LARGEST, ...more });
+  if (!ok || !answer) throw OLD();
+  return answer;
+}
+const OLD = () => coded('old', new Problem('This server is too old to manage files on', 'It runs a DevDrop from before that was possible.', 'On the server, run git pull and npm ci in the DevDrop folder, then restart it.'));
+const q = encodeURIComponent;
+
+/**
+ * Trades AUTH_TOKEN for a token of this computer's own, so the main one isn't kept anywhere, and this computer can be shut out alone.
+ * A server that doesn't know that yet keeps being used with the token somebody typed.
+ */
+export async function connect({ address, secret }, { name, ...more } = {}) {
+  const about = await inspect({ address, secret }, more);
+  if (!about.manage) return { secret, about };
+  try { return { secret: (await manage({ address, secret }, 'POST', 'devices', { ...more, body: { name } })).token, about }; } catch (err) {
+    // It may be the token of a computer that is connected already. That one can be used, but it can't make another.
+    if (err.code === 'too_many' || !/isn't allowed/.test(err.title)) throw err;
+    return { secret, about };
+  }
+}
+/** Makes this computer's token useless. */
+export const disconnect = (to, more) => manage(to, 'DELETE', 'devices/current', { timeout: 5000, ...more });
+export const devices = (to, more) => manage(to, 'GET', 'devices', more);
+export const removeDevice = (to, id, more) => manage(to, 'DELETE', `devices/${q(id)}`, more);
+
+export const list = (to, path, more) => manage(to, 'GET', `items?path=${q(path)}`, more);
+export const search = (to, text, more) => manage(to, 'GET', `search?q=${q(text)}`, more);
+export const createFolder = (to, path, more) => manage(to, 'POST', 'folders', { ...more, body: { path } });
+export const move = (to, from, into, more) => manage(to, 'POST', 'move', { ...more, body: { from, to: into } });
+export const remove = (to, path, more) => manage(to, 'DELETE', `items?path=${q(path)}`, more);
+export const trash = (to, more) => manage(to, 'GET', 'trash', more);
+export const restore = (to, id, more) => manage(to, 'POST', `trash/${q(id)}/restore`, more);
+export const purge = (to, id, more) => manage(to, 'DELETE', id === undefined ? 'trash' : `trash/${q(id)}`, more);
+
+const IDLE = 60_000; // How long a transfer may stand still.
+function counted(onBytes) { return new Transform({ transform(chunk, _, next) { onBytes(chunk.length); next(null, chunk); } }); }
+/** A request whose body or answer is a whole file. It isn't kept in memory, and redirects aren't followed. */
+function open({ address, secret }, method, path, headers, signal) {
+  const url = new URL(`${address}/api/${path}`);
+  const web = url.protocol === 'https:' ? https : http;
+  // Each has a line of its own that stays open, or a server that refuses a file would close it before its reason has come through.
+  const agent = new web.Agent({ keepAlive: true });
+  const out = web.request(url, { method, agent, signal, headers: { Authorization: `Bearer ${secret}`, ...headers } });
+  out.once('close', () => agent.destroy());
+  out.setTimeout(IDLE, () => out.destroy(Object.assign(new Error('It stood still for too long'), { name: 'TimeoutError' })));
+  return out;
+}
+
+/** Sends `body`, which has to be exactly `size` bytes. */
+export async function upload(to, { path, body, size, conflict, version, signal, onBytes = () => {} }) {
+  let through;
+  try {
+    const { status, headers, answer } = await new Promise((resolve, reject) => {
+      const out = open(to, 'PUT', `content?path=${q(path)}&conflict=${q(conflict)}${version ? `&version=${q(version)}` : ''}`, { 'Content-Type': 'application/octet-stream', 'Content-Length': size }, signal);
+      out.on('response', (res) => {
+        // A refusal can come before everything is sent. Its reason is what counts, not that the connection closes then.
+        readJson(res).catch(() => null).then((answer) => resolve({ status: res.statusCode, headers: res.headers, answer }));
+      });
+      out.on('error', reject);
+      // Not pipeline(), because that would close `body` too, and with it the line to whoever has to hear what went wrong.
+      through = counted(onBytes);
+      body.on('error', reject).pipe(through).pipe(out);
+    }).finally(() => { body.unpipe(through); });
+    judge(status, answer, { location: headers.location, address: to.address });
+    if (status !== 201 || !answer?.path) throw OLD();
+    return answer;
+  } catch (err) { throw err instanceof Problem || signal?.aborted ? err : coded('lost', unreachable(err)); }
+}
+
+/**
+ * Writes a file into `sink(start)`, which opens where to write from byte `start`. With `from` and `version`, only the rest is asked for,
+ * if the file is still the same. Returns the size of the whole file.
+ */
+export async function download(to, { path, from = 0, version, sink, signal, onStart = () => {}, onBytes = () => {} }) {
+  let res;
+  try {
+    res = await new Promise((resolve, reject) => {
+      const out = open(to, 'GET', `content?path=${q(path)}`, from && version ? { Range: `bytes=${from}-`, 'If-Range': version } : {}, signal);
+      out.on('response', resolve).on('error', reject).end();
+    });
+    if (![200, 206].includes(res.statusCode)) {
+      judge(res.statusCode, await readJson(res), { location: res.headers.location, address: to.address });
+      throw OLD();
+    }
+    const start = res.statusCode === 206 ? from : 0;
+    const size = start + Number(res.headers['content-length']);
+    if (!Number.isFinite(size) || (start && Number(/^bytes (\d+)-/.exec(res.headers['content-range'] ?? '')?.[1]) !== start)) throw OLD();
+    onStart({ start, size, version: res.headers['last-modified'], edition: res.headers['x-version'] ?? null });
+    await pipeline(res, counted(onBytes), sink(start));
+    return size;
+  } catch (err) { res?.destroy(); throw err instanceof Problem || signal?.aborted ? err : coded('lost', unreachable(err)); }
 }
 /** Where a redirect leads, without anything secret that may be in it. */
 function place(location, from) { try { const to = new URL(location, from); return to.origin + to.pathname; } catch { return 'an address that can\'t be read'; } }

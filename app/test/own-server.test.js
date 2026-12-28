@@ -16,7 +16,7 @@ test('an address is tidied up, and only a secure one is accepted', () => {
 
 test('it signs in and says how much is stored', async () => {
   const s = await backend();
-  assert.deepEqual(await inspect({ address: s.address, secret: TOKEN }), { files: 12, size: 5_452_595, largest: 52_428_800 });
+  assert.deepEqual(await inspect({ address: s.address, secret: TOKEN }), { files: 12, size: 5_452_595, largest: 52_428_800, manage: false });
   assert.deepEqual(s.asked, [{ url: '/storage', authorization: `Bearer ${TOKEN}` }]);
 });
 

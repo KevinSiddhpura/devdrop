@@ -136,3 +136,16 @@ export function Closing() {
     </Section>
   );
 }
+
+/** On the Settings page: where downloaded files go. */
+export function Downloads() {
+  const [folder, setFolder] = useState(null);
+  useEffect(() => { api('downloads').then((d) => setFolder(d.folder), () => {}); }, []);
+  const change = (path) => async () => { const before = folder; const next = (await api(path, {})).folder; setFolder(next); if (next !== before) tell('Downloads go there from now on'); };
+  return (
+    <Section title="Downloads">
+      <p>Downloaded files go to <strong className="wrap-anywhere">{folder ?? '…'}</strong></p>
+      <div className="flex flex-wrap gap-3"><Act size="sm" variant="outline" busy="Choosing…" onError={showError} onAct={change('downloads/choose')}>Choose another folder</Act><Act size="sm" variant="ghost" onError={showError} onAct={change('downloads/usual')}>Use the DevDrop folder</Act></div>
+    </Section>
+  );
+}

@@ -70,8 +70,17 @@ function start(port) {
     env: { ...rest, PORT: String(port), ELECTRON_RUN_AS_NODE: '1', DEVDROP_HOME: HOME, DEVDROP_DESKTOP: String(SHELL) },
   });
   child.once('exit', () => { up = false; });
+  child.on('message', (m) => {
+    if (typeof m?.show === 'string') shell.showItemInFolder(m.show);
+    if (typeof m?.choose === 'string') pick(m.choose, child);
+  });
   child.send({ session: SESSION }, () => {}); // Not in its environment, where other programs could look. If it closed already, that's noticed anyway.
   return child;
+}
+/** Lets somebody choose a folder for downloads. */
+async function pick(defaultPath, from) {
+  const { filePaths } = await dialog.showOpenDialog(win, { title: 'Where should downloads go?', defaultPath, properties: ['openDirectory', 'createDirectory'] }).catch(() => ({ filePaths: [] }));
+  if (from.connected) from.send({ chosen: filePaths[0] ?? null }, () => {});
 }
 /** The setting for closing the window, and what's running now. */
 async function status() {
@@ -167,7 +176,7 @@ function hide() {
   note({ told: true });
   if (process.platform === 'win32') tray.displayBalloon({ title: 'DevDrop is still running', content: 'Click this icon to open it again. You can change this under Settings.', icon: ICON, iconType: 'custom' });
 }
-const about = (work) => (work === 'unknown' ? { type: 'question', message: 'DevDrop isn\'t answering right now', detail: 'It may still be working. If you stop it now, that work may have to be started again.' } : { type: 'question', message: `${work[0].toUpperCase()}${work.slice(1)} is still running`, detail: 'If you stop it now, it has to be started again.' });
+const about = (work) => (work.includes('unsaved') ? { type: 'warning', message: 'A document isn\'t saved yet', detail: 'If you quit now, your changes to it are lost.' } : work === 'unknown' ? { type: 'question', message: 'DevDrop isn\'t answering right now', detail: 'It may still be working. If you stop it now, that work may have to be started again.' } : { type: 'question', message: `${work[0].toUpperCase()}${work.slice(1)} is still running`, detail: 'If you stop it now, it has to be started again.' });
 
 /** The window's own close button. */
 async function close() {
@@ -177,7 +186,7 @@ async function close() {
     const now = await status();
     if (updating || now.tray) return hide();
     if (now.busy) {
-      const choice = await tell({ ...about(now.busy), buttons: ['Keep running', 'Stop and quit', 'Cancel'], defaultId: 0, cancelId: 2 });
+      const choice = await tell({ ...about(now.busy), buttons: ['Keep running', 'Quit anyway', 'Cancel'], defaultId: 0, cancelId: 2 });
       if (choice === 0) return hide();
       if (choice === 2) return;
     }
@@ -190,7 +199,7 @@ async function askQuit() {
   asking = true;
   try {
     const now = await status();
-    if (now.busy && await tell({ ...about(now.busy), buttons: ['Stop and quit', 'Cancel'], defaultId: 1, cancelId: 1 }) === 1) return;
+    if (now.busy && await tell({ ...about(now.busy), buttons: ['Quit anyway', 'Cancel'], defaultId: 1, cancelId: 1 }) === 1) return;
     quit();
   } finally { asking = false; }
 }
