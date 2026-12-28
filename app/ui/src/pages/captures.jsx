@@ -5,6 +5,7 @@ import { api, ask, at, showError, tell, useApp, visit } from '@/lib/store';
 import { copyLink, openCapture, pressed, shown, takeOne, WAYS } from '@/lib/captures';
 import { when } from '@/lib/format';
 import { isCloud } from '@/lib/kinds';
+import { ENDS } from '@/lib/links';
 import { Act, Field, Intro, Note, Panes, Screen, Section, Segments } from '@/components/common/bits';
 import { offer } from '@/components/common/right-click';
 import { Setting, SwitchSetting } from '@/components/common/setting';
@@ -34,6 +35,7 @@ export function CapturesPage() {
           <Setting title={<p className="font-medium">Where captures go</p>} text={target ? `${target.name}${all.folder ? `, in ${all.folder}` : ''}` : 'Not chosen yet. You\'re asked the first time you send one.'}><Button size="sm" variant="outline" disabled={!saved.length} onClick={() => setChoosing(true)}>{target ? 'Change' : 'Choose'}</Button></Setting>
           {target && <p className="border-b py-3 text-sm text-muted-foreground">{isCloud(target) ? 'Links from here open only for people who can already open the file in your drive. To share with anybody, use a server of your own, or share the file on its website.' : 'Anybody with the link can open the capture. Its name can\'t be guessed, and nobody can list your files.'}</p>}
           <Setting title={<p className="font-medium">After a capture</p>} text="Sending right away needs a place where captures go."><Segments label="After a capture" value={all.after} onChange={(after) => (after === 'send' && !target ? setChoosing('send') : quietly({ after }))} options={[['edit', 'Edit it first'], ['send', 'Send right away']]} /></Setting>
+          {target?.does.links && <Setting title={<p className="font-medium">When their links end</p>} text="The capture stays on your server. You can change the link of each one under Files."><Segments label="When links of captures end" value={String(all.ends ?? 'never')} onChange={(v) => quietly({ ends: v === 'never' ? null : Number(v) })} options={ENDS} /></Setting>}
           <SwitchSetting title="Keyboard shortcuts" text="They work in every program while DevDrop is running, also when its window is closed." checked={all.on} onChange={(on) => quietly({ on })} />
           {all.on && Object.entries(WAYS).map(([way, label]) => <Setting key={way} title={<p>{label}</p>} text={all.taken.includes(way) ? <span className="text-warn">Another program uses this shortcut. Choose a different one.</span> : undefined}><Button size="sm" variant="outline" aria-label={`Shortcut for ${label}: ${shown(all.keys[way])}`} onClick={() => setKeying(way)}>{shown(all.keys[way])}</Button></Setting>)}
           {!all.can && <div className="py-4"><Note title="Captures are taken by the DevDrop app" detail="This page is open without it." /></div>}

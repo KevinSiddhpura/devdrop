@@ -10,7 +10,7 @@ import { coded } from '../shared/coded.js';
 import { Problem } from '../shared/problem.js';
 
 /** What the page has to know about this kind. */
-export const does = { computers: true, trash: true, versions: false };
+export const does = { computers: true, trash: true, links: true, versions: false };
 
 const TIMEOUT = 15_000;
 const LARGEST = 1024 * 1024; // An answer that isn't a file.
@@ -114,6 +114,7 @@ const REFUSED = {
   bad_name: () => ['This name can\'t be used', 'It can\'t start with a dot, end with a dot or a space, or have any of these in it: \\ / : * ? " < > |', 'Choose another name.'],
   bad_path: () => ['This name can\'t be used', '', 'Choose another name.'],
   into_itself: () => ['A folder can\'t be moved into itself', '', 'Choose another folder.'],
+  bad_limit: () => ['This link can\'t be made', '', 'Choose another end or password.'],
   too_large: ({ limit }) => ['This file is too large for the server', limit ? `Its limit is ${Math.floor(limit / 1024 / 1024) || '<1'} MB.` : '', 'Raise MAX_FILE_SIZE in the .env file on the server, then restart DevDrop there.'],
   disk_full: () => ['The server is full', '', 'Delete something there and empty its trash, or give the server more space.'],
   too_many: () => ['Too many computers are connected to this server', '', 'On another computer, remove one you don\'t use any more.'],
@@ -193,6 +194,13 @@ export const search = (to, text, more) => manage(to, 'GET', `search?q=${q(text)}
 export const createFolder = (to, path, more) => manage(to, 'POST', 'folders', { ...more, body: { path } });
 export const move = (to, from, into, more) => manage(to, 'POST', 'move', { ...more, body: { from, to: into } });
 export const remove = (to, path, more) => manage(to, 'DELETE', `items?path=${q(path)}`, more);
+/** Changes who can open a file with a link: `{ off }`, `{ expires, password }`, or null for everybody who has it. */
+export async function changeLink(to, path, wish, more) {
+  try { return await (wish ? manage(to, 'PUT', 'link', { ...more, body: { path, ...wish } }) : manage(to, 'DELETE', `link?path=${q(path)}`, more)); } catch (err) {
+    if (err.code === 'old') throw coded('old', new Problem('This server is too old for that', 'It runs a DevDrop from before links could end or have a password.', 'Update DevDrop on the server. With the one-line setup, that\'s "sudo devdrop update" there.'));
+    throw err;
+  }
+}
 export const trash = (to, more) => manage(to, 'GET', 'trash', more);
 export const restore = (to, id, more) => manage(to, 'POST', `trash/${q(id)}/restore`, more);
 export const purge = (to, id, more) => manage(to, 'DELETE', id === undefined ? 'trash' : `trash/${q(id)}`, more);

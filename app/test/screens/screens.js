@@ -683,6 +683,55 @@ inBrowser('the text in a picture is read, and a recording is sent as a film or a
   assert.deepEqual(fs.readdirSync(path.join(dataDir, 'captures')), [`${shot}.png`]);
 });
 
+inBrowser('a link gets an end and a password, and is turned off', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(`#/files/${s.id}`);
+  const offer = async (label) => { await row(page, 'Notes.md').click({ button: 'right' }); await page.getByRole('menuitem', { name: label }).click(); };
+  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  await offer('Copy link');
+  const usual = await copied();
+  assert.equal((await fetch(usual)).status, 200);
+  await offer('Who can open the link…');
+  const form = page.getByRole('dialog', { name: 'Link to Notes.md' });
+  await form.getByRole('radio', { name: 'With a limit' }).click();
+  await form.getByRole('radio', { name: 'Yes' }).click();
+  await button(form, 'Make one up').click();
+  const password = await form.getByLabel('Password', { exact: true }).inputValue();
+  assert.match(password, /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+  await picture('link-dialog');
+  await button(form, 'Save and copy link').click();
+  await page.getByText('Link copied. Send the password in another message').first().waitFor();
+  const own = await copied();
+  assert.match(own, /\/s\/[\w-]{22}$/);
+  assert.equal((await fetch(usual)).status, 404);
+  // What the person who gets the link sees.
+  const guest = await browser.newContext({ viewport: { width: 390, height: 720 }, deviceScaleFactor: 2 });
+  try {
+    const visit = await guest.newPage();
+    await visit.goto(own);
+    await visit.getByLabel('Password').fill('wrong');
+    await button(visit, 'Open').click();
+    await visit.getByText('That password isn’t right.').waitFor();
+    if (process.env.SCREENS) await visit.screenshot({ path: path.join(process.env.SCREENS, 'link-password.png') });
+    await visit.getByLabel('Password').fill(password);
+    await Promise.all([visit.waitForResponse((r) => r.url() === own && r.status() === 200), button(visit, 'Open').click()]);
+  } finally { await guest.close(); }
+  await page.getByRole('checkbox', { name: 'Choose Notes.md', exact: true }).click();
+  await page.getByRole('complementary', { name: 'Details' }).getByText(/^Needs a password, ends on /).waitFor();
+  await picture('link-details');
+  await offer('Who can open the link…');
+  await form.getByRole('radio', { name: 'Nobody' }).click();
+  await button(form, 'Turn the link off').click();
+  await page.getByText('Off. Only you can open it').waitFor();
+  assert.equal((await fetch(own)).status, 404);
+  await offer('Who can open the link…');
+  await form.getByRole('radio', { name: 'Anybody' }).click();
+  await button(form, 'Save and copy link').click();
+  await soon(async () => await copied() === usual, 'the usual link');
+  assert.equal((await fetch(usual)).status, 200);
+});
+
 inBrowser('the details on the right can be dragged wider', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   await open(`#/files/${s.id}`);

@@ -8,7 +8,7 @@ import { replaceFile } from './shared/list-file.js';
 import { Problem } from './shared/problem.js';
 
 export const WAYS = ['area', 'window', 'screen', 'record', 'text', 'paste'];
-const USUAL = { on: false, keys: { area: 'Control+PrintScreen', window: 'Control+Alt+PrintScreen', screen: 'Control+Shift+PrintScreen', record: 'Shift+PrintScreen', text: 'Control+Alt+T', paste: 'Control+Alt+V' }, after: 'edit', id: null, folder: 'Screenshots' };
+const USUAL = { on: false, keys: { area: 'Control+PrintScreen', window: 'Control+Alt+PrintScreen', screen: 'Control+Shift+PrintScreen', record: 'Shift+PrintScreen', text: 'Control+Alt+T', paste: 'Control+Alt+V' }, after: 'edit', ends: null, id: null, folder: 'Screenshots' };
 const [DRAFTS, SENT] = [10, 100];
 /** The largest picture or text that's taken. A picture of several large screens is far below it. */
 export const LARGEST = 100 * 1024 * 1024;
@@ -63,8 +63,9 @@ export class Captures {
     const { sent, ...settings } = this.#state;
     return { ...settings, id: this.#ready() ? settings.id : null, can: Boolean(this.window.capture), taken: this.#taken, sent, drafts: this.#waiting() };
   }
-  change({ on, keys, after, id, folder }) {
+  change({ on, keys, after, ends, id, folder }) {
     const patch = {};
+    if (ends !== undefined) { if (![null, 1, 7, 30].includes(ends)) throw new Problem('That can\'t be chosen'); patch.ends = ends; }
     if (on !== undefined) patch.on = on === true;
     if (after !== undefined) { if (!['edit', 'send'].includes(after)) throw new Problem('That can\'t be chosen'); patch.after = after; }
     if (id !== undefined) { if (!this.links.list().some((c) => c.id === id)) throw new Problem('This connection isn\'t there any more'); patch.id = id; }
@@ -126,7 +127,7 @@ export class Captures {
     if (!film && !bytes.length) throw new Problem('There is nothing to send');
     if (!film && !sort.is(bytes)) throw new Problem(sort.not);
     if (!this.#ready()) throw new Problem('Choose where captures go first', '', 'Open Captures in DevDrop and choose a connection.');
-    const { id, folder } = this.#state;
+    const { id, folder, ends } = this.#state;
     const now = new Date();
     const two = (n) => String(n).padStart(2, '0');
     const name = `${sort.name} ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}-${two(now.getMinutes())}-${two(now.getSeconds())} ${randomBytes(8).toString('hex')}.${sort.end}`;
@@ -134,6 +135,11 @@ export class Captures {
     const size = film ? fs.statSync(film).size : bytes.length;
     const body = Object.assign(film ? fs.createReadStream(film) : Readable.from([bytes]), { headers: { 'content-length': String(size) } });
     const made = await this.transfers.upload(body, { key: randomUUID(), id, path: folder ? `${folder}/${name}` : name, conflict: 'keep', quiet: true }).finally(() => body.destroy());
+    if (ends && this.links.list().find((c) => c.id === id)?.does.links) {
+      const expires = new Date(now.getTime() + ends * 24 * 60 * 60 * 1000).toISOString();
+      // A link that never ends isn't what was asked for, so nothing stays there then. The capture itself is still here.
+      try { Object.assign(made, await this.links.use(id, (kind, to) => kind.changeLink(to, made.path, { expires }))); } catch (err) { await this.links.use(id, (kind, to) => kind.remove(to, made.path)).catch(() => {}); throw err; }
+    }
     const url = made.url ?? made.web ?? null;
     const one = { id, path: made.path, name: made.name ?? name, type: 'file', bytes: size, modified: now.toISOString(), url, open: Boolean(made.url) };
     this.#save({ sent: [one, ...this.#state.sent].slice(0, SENT) });

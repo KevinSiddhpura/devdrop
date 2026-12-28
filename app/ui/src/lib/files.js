@@ -11,7 +11,7 @@ export const base = (path) => path.split('/').at(-1);
 set({ transfers: [], uploads: [], touched: 0 });
 const connection = (id) => get().saved.find((c) => c.id === id);
 /** Something in a connection changed, so an open list looks again. */
-const touch = () => set({ touched: get().touched + 1 });
+export const touch = () => set({ touched: get().touched + 1 });
 
 // ---------- the list of transfers ----------
 const going = (t) => ['waiting', 'running'].includes(t.state);

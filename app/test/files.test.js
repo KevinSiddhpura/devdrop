@@ -220,6 +220,7 @@ test('an older server can be connected, and says what it needs for files', async
   assert.equal(await links.vault.load(id, old.address), TOKEN);
   old.now.answer = (req, res) => { res.statusCode = 404; res.end('{"error":"Not found"}'); };
   await assert.rejects(links.use(id, (kind, to) => kind.list(to, '')), { code: 'old' });
+  await assert.rejects(links.use(id, (kind, to) => kind.changeLink(to, 'a.txt', { off: true })), { code: 'old', title: /too old for that/ });
 });
 
 test('a folder for downloads can only be chosen in the window, and names are made safe', async () => {

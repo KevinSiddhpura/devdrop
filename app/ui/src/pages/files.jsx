@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Folder, FolderInput, FolderPlus, Eye, Grid2x2, LayoutList, List as Lines, ListChecks, ListFilter, PanelRight, Pencil, ScanSearch, Star, FilePlus, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Folder, FolderInput, FolderPlus, Eye, Grid2x2, LayoutList, List as Lines, ListChecks, ListFilter, Link2, PanelRight, Pencil, ScanSearch, Star, FilePlus, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
 import { cn } from 'cn';
 import { api, at, go, set, showError, useApp, visit } from '@/lib/store';
 import { change, setView, useSettings, viewOf } from '@/lib/settings';
@@ -7,6 +7,7 @@ import { askRemove, base, brief, canPaste, cut, download, fromPicker, isView, MI
 import { fits, KINDS, saidOf, SINCE } from '@/lib/filter';
 import { num, plural } from '@/lib/format';
 import { isStarred, star, useKept } from '@/lib/kept';
+import { saidOfCopy } from '@/lib/links';
 import { isCloud, kindOf, webOf } from '@/lib/kinds';
 import { ErrorNote, Screen, Section } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
@@ -16,6 +17,7 @@ import { AddButton } from '@/components/connections/dialogs';
 import { DetailsPanel } from '@/components/files/details';
 import { MoveDialog, NameDialog, SORTS } from '@/components/files/dialogs';
 import { colsOf, Compact, Grid, List } from '@/components/files/items';
+import { LinkDialog } from '@/components/files/link-dialog';
 import { Preview } from '@/components/files/preview';
 import { PlacesBeside } from '@/components/files/places';
 import { Button } from '@/components/ui/button';
@@ -85,6 +87,7 @@ function Browser({ connection, path }) {
   const [shown, setShown] = useState(SHOWN);
   const [naming, setNaming] = useState(null);
   const [moving, setMoving] = useState(null);
+  const [linking, setLinking] = useState(null);
   const [over, setOver] = useState(null); // The folder that something is held above.
   const [bringing, setBringing] = useState(false); // Whether that comes from the computer.
   const picker = useRef(null);
@@ -175,8 +178,9 @@ function Browser({ connection, path }) {
       one && opensIn(item) && { label: 'Preview', Icon: ScanSearch, run: () => look(item) },
       one && item.online && { label: `Open in ${its.name}`, Icon: ArrowUpRight, run: () => onWeb(item) },
       (!one || !item.online || (item.saveAs && item.saveAs !== item.name)) && { label: one ? (item.online ? `Download as ${item.saveAs.split('.').at(-1).toUpperCase()}` : 'Download') : `Download ${all.length} things`, Icon: Download, run: () => download(id, all) },
-      one && item.url && copyItem('Copy link', item.url, 'Link copied. Anyone who has it can open the file'),
+      one && item.url && copyItem('Copy link', item.url, saidOfCopy(item.limit)),
       one && item.url && { label: 'Open link in browser', Icon: ArrowUpRight, run: () => window.open(item.url) },
+      one && item.type === 'file' && connection.does.links && { label: 'Who can open the link…', Icon: Link2, run: () => setLinking(item) },
       one && item.web && !item.online && { label: `Show in ${its.name}`, Icon: ArrowUpRight, run: () => window.open(item.web, '_blank', 'noopener') },
       null,
       { label: all.every((i) => isStarred(kept, id, i.path)) ? 'Take the star away' : 'Star', Icon: Star, run: () => star(id, all) },
@@ -317,6 +321,7 @@ function Browser({ connection, path }) {
       {over !== null && <p aria-hidden="true" className="pointer-events-none fixed bottom-16 left-1/2 z-40 max-w-[80vw] -translate-x-1/2 truncate border border-to bg-raised px-5 py-3 font-medium">{bringing ? 'Drop to upload to' : 'Drop to move to'} <span className="text-to">{over ? base(over) : name}</span></p>}
       {naming && <NameDialog id={id} folder={path} {...naming} onClose={() => setNaming(null)} onMade={(made) => { if (naming.kind === 'file' && opensIn(made)) visit(at('open', id, made.path)); }} />}
       {looking && <Preview id={id} {...looking} picked={picked} onTick={(item) => tick(item, { nativeEvent: {} })} onOpen={(item) => { setLooking(null); open(item); }} onClose={() => setLooking(null)} />}
+      {linking && <LinkDialog id={id} item={linking} onClose={() => setLinking(null)} />}
       {moving && <MoveDialog id={id} {...moving} onClose={() => setMoving(null)} onMoved={clear} />}
     </section>
   );

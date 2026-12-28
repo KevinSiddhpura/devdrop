@@ -3,7 +3,7 @@ import express from "express";
 import { config } from "../config/index.js";
 import { requireAdmin, requireInvited, requireOwner } from "../middleware/auth.js";
 import { addDevice, invite, listDevices, removeDevice, useUpInvite } from "../services/devices.js";
-import { createFolder, FileError, list, listTrash, move, openFile, purge, remove, restore, search, upload } from "../services/files.js";
+import { changeLink, createFolder, FileError, list, listTrash, move, openFile, purge, remove, restore, search, upload } from "../services/files.js";
 import { FileTooLargeError } from "../services/storage.js";
 import { formatBytes } from "../utils/helpers.js";
 
@@ -43,6 +43,9 @@ router.delete("/items", async (req, res) => {
 router.get("/search", async (req, res) => res.json(await search(req.query.q)));
 router.post("/folders", json, async (req, res) => res.status(201).json(await createFolder(req.body?.path)));
 router.post("/move", json, async (req, res) => res.json(await move(req.body?.from, req.body?.to)));
+
+router.put("/link", json, async (req, res) => res.json(await changeLink(req.body?.path, { off: req.body?.off, expires: req.body?.expires, password: req.body?.password })));
+router.delete("/link", async (req, res) => res.json(await changeLink(req.query.path)));
 
 router.get("/content", async (req, res) => {
     const { place, name, version } = await openFile(req.query.path);

@@ -79,6 +79,16 @@ test('a recording is kept as a file, played from any place, and sent', { skip: s
   assert.match(sent.name, /^Recording .* [0-9a-f]{16}\.mp4$/);
   assert.ok(fs.readFileSync(path.join(real.files, sent.path)).equals(film));
   assert.deepEqual((await s.call('captures')).body.drafts, []);
+
+  // Links of captures can end by themselves.
+  assert.equal((await s.call('captures/change', { ends: 2 })).status, 400);
+  assert.equal((await s.call('captures/change', { ends: 7 })).body.ends, 7);
+  const { body: short } = await put(s, 'send?kind=picture', PNG);
+  assert.match(short.url, /\/s\/[\w-]{22}$/);
+  assert.equal((await fetch(short.url)).status, 200);
+  const { body: { items } } = await s.call('files/list', { id, path: 'Screenshots' });
+  const days = (new Date(items.find((i) => i.path === short.path).limit.expires) - Date.now()) / 86_400_000;
+  assert.ok(days > 6.9 && days <= 7, `${days} days`);
 });
 
 test('a new shortcut doesn\'t take one that was chosen before', async () => {

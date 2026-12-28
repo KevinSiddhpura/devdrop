@@ -23,7 +23,8 @@ router.get("/storage", requireOwner, async (_, res) => {
         totalSizeFormatted: formatBytes(bytes),
         maxFileSize: config.MAX_FILE_SIZE,
         // Programs can tell from this that /api is there
-        api: 1
+        api: 1,
+        links: 1
     });
 });
 

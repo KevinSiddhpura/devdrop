@@ -188,11 +188,13 @@ function fileRow(file) {
             dateTime: file.created,
             textContent: new Date(file.created).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
         }),
-        element("span", { className: "actions" }, copyButton(file.name, file.url), remove)
+        element("span", { className: "actions" }, ...(file.url ? [copyButton(file.name, file.url)] : []), remove)
     );
 }
 
 function fileLink(name, url) {
+    // Its link was turned off in the app
+    if (!url) return element("span", { className: "name", textContent: name });
     return element("a", { className: "name", href: url, target: "_blank", rel: "noopener", textContent: name });
 }
 

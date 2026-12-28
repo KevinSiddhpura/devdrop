@@ -170,6 +170,8 @@ The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected 
 | `POST /api/move` | Moves or renames `{"from", "to"}`. It never overwrites |
 | `GET /api/content?path=` | Downloads a file |
 | `PUT /api/content?path=&conflict=` | Stores the request body. If the name is taken, `fail` refuses, `keep` picks a free name, and `replace` moves the old file to the trash. With `&version=`, it is only replaced if it is still that version |
+| `PUT /api/link` | Limits who can open the file in `{"path"}`: `expires` is a time or `null`, `password` a text or `null`, and `"off": true` turns the link off. Returns the file with its `url`. What you leave out stays as it is |
+| `DELETE /api/link?path=` | Takes the limits away, so that the usual link works again |
 | `DELETE /api/items?path=` | Moves a file or folder to the trash |
 | `GET /api/trash` | What is in the trash |
 | `POST /api/trash/:id/restore` | Puts an item back |
@@ -178,7 +180,7 @@ The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected 
 | `POST /api/devices` | Gives a computer its own token, for `{"name"}`. Needs `AUTH_TOKEN`, or the code of a connection link |
 | `GET /api/devices`, `DELETE /api/devices/:id` | Lists the connected computers, and disconnects one |
 
-Trash and connected computers are kept in hidden folders inside `UPLOAD_DIR`, so a backup of that folder has everything.
+Trash, connected computers and the limits of links are kept in hidden folders inside `UPLOAD_DIR`, so a backup of that folder has everything.
 
 ## Deploying
 
@@ -250,6 +252,7 @@ sudo certbot --nginx -d files.example.com
 ## Security
 
 - **Anyone with a file's link can open it.** Turn on `RANDOM_NAMES` so that links cannot be guessed, and do not upload secrets.
+- **A link can end or need a password.** In the desktop app, choose **Who can open the link…** on a file. It then has a new link that can't be guessed, `/s/…`, and its usual link stops working. The limits follow the file when it's moved, and come back with it from the trash. Passwords are stored only as salted scrypt hashes, and `AUTH_FAIL_MAX` also limits wrong passwords. Somebody who already opened a file may have kept a copy.
 - **Use HTTPS**, or your token can be read on the network. Every way under [Quick start](#quick-start) sets it up, except on your own computer without an address.
 - **Give scripts and other devices `UPLOAD_TOKEN`**, so that a leaked copy cannot list or delete files. To replace a token, change it in `.env` and restart.
 - **Set `TRUST_PROXY` to the real number of proxies.** If it is too high, visitors can fake their address and avoid the limits.
