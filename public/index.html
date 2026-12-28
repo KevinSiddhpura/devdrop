@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>DevDrop</title>
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="module" src="/assets/dashboard.js"></script>
+</head>
+<body>
+<header>
+    <h1>DevDrop</h1>
+    <nav id="account" hidden>
+        <button type="button" id="sharex">Get ShareX file</button>
+        <button type="button" id="sign-out">Sign out</button>
+    </nav>
+</header>
+
+<main>
+    <form id="sign-in" hidden>
+        <h2>Sign in to upload and manage files</h2>
+        <label for="token">Access token</label>
+        <div class="field">
+            <input id="token" type="password" autocomplete="current-password" required>
+            <button class="primary">Sign in</button>
+        </div>
+        <p class="hint">This is the AUTH_TOKEN value in your server’s .env file.</p>
+        <p id="sign-in-error" class="error" role="alert"></p>
+    </form>
+
+    <div id="workspace" hidden>
+        <section id="drop" aria-label="Upload files">
+            <div class="slot"></div>
+            <p><strong>Drop files here</strong><span id="limit"></span></p>
+            <button type="button" class="primary" id="choose">Choose files</button>
+            <p class="hint">You can also paste a screenshot.</p>
+            <input id="picker" type="file" multiple hidden>
+        </section>
+
+        <ul id="uploads" aria-label="Recent uploads"></ul>
+
+        <section aria-labelledby="files-heading">
+            <div class="bar">
+                <div>
+                    <h2 id="files-heading">Files</h2>
+                    <p id="usage" class="hint"></p>
+                </div>
+                <input id="filter" type="search" placeholder="Find a file" aria-label="Find a file">
+            </div>
+            <ul id="files"></ul>
+            <p id="empty" class="hint" hidden></p>
+        </section>
+    </div>
+</main>
+<p id="status" role="status"></p>
+</body>
+</html>

@@ -1,22 +1,44 @@
-import path from "path";
+import path from "node:path";
 
+const MAX_NAME_BYTES = 180;
+
+export function splitExtension(name) {
+    const ext = path.extname(name);
+    return { stem: name.slice(0, name.length - ext.length), ext };
+}
+
+/** Turns a client-supplied name into one that is safe to store, or returns null. */
 export function sanitizeFilename(name) {
-    if (!name || typeof name !== "string") return null;
+    if (typeof name !== "string") return null;
 
-    let clean = path.basename(name).trim();
+    const clean = name
+        .split(/[\\/]/)
+        .pop()
+        .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "")
+        .replace(/[<>:"|?*]/g, "_")
+        .trim()
+        // Dotfiles are never served, and Windows drops trailing dots
+        .replace(/^[.\s]+|[.\s]+$/g, "");
+    if (!clean) return null;
 
-    if (!clean || clean === "." || clean === ".." || clean.includes("..")) {
-        return null;
+    let { stem, ext } = splitExtension(clean);
+    if (Buffer.byteLength(ext) > 32) {
+        stem = clean;
+        ext = "";
     }
+    const characters = [...stem];
+    while (Buffer.byteLength(characters.join("") + ext) > MAX_NAME_BYTES) characters.pop();
+    return characters.join("") + ext;
+}
 
-    clean = clean.replace(/\0/g, "");
-
-    return clean || null;
+/** True when a name refers to an entry directly inside the upload directory. */
+export function isPlainName(name) {
+    return Boolean(name) && name !== "." && name !== ".." && !name.includes("\0") && path.basename(name) === name;
 }
 
 export function formatBytes(bytes) {
     if (bytes === 0) return "0 Bytes";
-    const sizes = ["Bytes", "KB", "MB", "GB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(1024));
-    return (bytes / Math.pow(1024, i)).toFixed(2) + " " + sizes[i];
+    const sizes = ["Bytes", "KB", "MB", "GB", "TB"];
+    const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), sizes.length - 1);
+    return `${(bytes / 1024 ** i).toFixed(2)} ${sizes[i]}`;
 }

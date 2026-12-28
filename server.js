@@ -1,31 +1,45 @@
-import app from "./src/app.js";
-import chalk from "chalk";
-import os from "os";
-import { config } from "./src/config/index.js";
-import { getStorageStats } from "./src/services/storage.js";
+import "./src/env.js";
+import { styleText } from "node:util";
 
-const server = app.listen(config.PORT, "0.0.0.0", async () => {
-    console.clear();
+// Loaded after env.js, so that a bad setting can be explained without a stack trace
+const { config, app, getStorageStats } = await load();
+
+const server = app.listen(config.PORT, config.HOST, async (err) => {
+    if (err) {
+        fail(err.code === "EADDRINUSE" ? `Port ${config.PORT} is already in use. Set PORT to a free one.` : err.message);
+    }
 
     const stats = await getStorageStats();
-
-    console.log(chalk.green.bold("========================================"));
-    console.log(chalk.green.bold("🚀 DevDrop | Files Server"));
-    console.log(chalk.green.bold("========================================"));
-
-    console.log(`${chalk.cyan("🌐 • Domain : ")} ${config.DOMAIN}`);
-    console.log(`${chalk.cyan("📡 • Port   : ")} ${config.PORT}`);
-    console.log(`${chalk.cyan("📠 • Host   : ")} ${os.hostname()}`);
-    console.log(`${chalk.cyan("📁 • Files  : ")} ${stats.totalFiles}`);
-    console.log(`${chalk.cyan("💾 • Size   : ")} ${stats.totalSizeFormatted}`);
-
-    console.log(chalk.green.bold("========================================\n"));
+    console.log(styleText(["green", "bold"], "DevDrop is running"));
+    console.log(`  Address  ${config.DOMAIN}`);
+    console.log(`  Listens  ${config.HOST}:${server.address().port}`);
+    console.log(`  Storage  ${stats.totalFiles} files, ${stats.totalSizeFormatted}`);
+    for (const warning of config.WARNINGS) console.warn(styleText("yellow", `Warning: ${warning}`));
 });
 
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
 function shutdown() {
-    console.log(chalk.red("\n🛑 Shutting down server..."));
+    console.log("Shutting down...");
     server.close(() => process.exit(0));
+    // Do not let one slow transfer hold up a restart
+    setTimeout(() => process.exit(0), 10_000).unref();
+}
+
+function fail(message) {
+    console.error(styleText("red", `DevDrop could not start: ${message}`));
+    process.exit(1);
+}
+
+async function load() {
+    try {
+        const { config } = await import("./src/config/index.js");
+        const { default: app } = await import("./src/app.js");
+        const { getStorageStats } = await import("./src/services/storage.js");
+        return { config, app, getStorageStats };
+    } catch (err) {
+        if (err.name === "ConfigError") fail(err.message);
+        throw err;
+    }
 }

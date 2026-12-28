@@ -1,5 +1,11 @@
-const BASE_URL = "http://localhost:3000";
-const TOKEN = "your_token_here";
+// Run with: AUTH_TOKEN=<your token> node examples/usage.js
+const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";
+const TOKEN = process.env.AUTH_TOKEN;
+
+if (!TOKEN) {
+    console.error("Set AUTH_TOKEN to your DevDrop token first.");
+    process.exit(1);
+}
 
 const headers = {
     Authorization: `Bearer ${TOKEN}`
@@ -45,15 +51,12 @@ async function run(label, fn) {
         const data = await res.json();
         textUrl = data.url;
         console.log("URL:", textUrl);
-        // → { url: "http://localhost:3000/files/hello.txt" }
+        // → { url: "http://localhost:3000/files/hello.txt", name: "hello.txt" }
     });
 
     // ── Upload a binary file ─────────────────────────────────
     // For files on disk, read them and send as the body.
-    // With cURL:  curl -X POST -H "Authorization: Bearer TOKEN"
-    //                  -H "x-filename: photo.png"
-    //                  --data-binary @./photo.png
-    //                  http://localhost:3000/upload
+    // With cURL:  curl -H "Authorization: Bearer TOKEN" -T photo.png http://localhost:3000/upload/
 
     let fileUrl;
     await run("Upload Binary", async () => {
@@ -75,12 +78,12 @@ async function run(label, fn) {
     });
 
     // ── List all files ───────────────────────────────────────
-    // Returns name, size, and creation date for each file.
+    // Returns name, link, size, and creation date for each file, newest first.
 
     await run("List Files", async () => {
         const res = await fetch(`${BASE_URL}/files`, { headers });
         console.log("Files:", await res.json());
-        // → [{ name: "hello.txt", size: "22.00 Bytes", created: "..." }, ...]
+        // → [{ name: "hello.txt", url: "...", size: "22.00 Bytes", bytes: 22, created: "..." }, ...]
     });
 
     // ── Storage stats ────────────────────────────────────────
@@ -89,7 +92,7 @@ async function run(label, fn) {
     await run("Storage Stats", async () => {
         const res = await fetch(`${BASE_URL}/storage`, { headers });
         console.log("Storage:", await res.json());
-        // → { totalFiles: 2, totalSize: 28, totalSizeFormatted: "28.00 Bytes" }
+        // → { totalFiles: 2, totalSize: 28, totalSizeFormatted: "28.00 Bytes", maxFileSize: 52428800 }
     });
 
     // ── Download a file ──────────────────────────────────────
@@ -124,6 +127,7 @@ async function run(label, fn) {
     await run("ShareX Config", async () => {
         const res = await fetch(`${BASE_URL}/config`, { headers });
         const config = await res.json();
+        config.Headers.Authorization = "Bearer (hidden)";
         console.log("Config:", JSON.stringify(config, null, 2));
     });
 

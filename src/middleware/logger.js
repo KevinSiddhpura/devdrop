@@ -1,50 +1,34 @@
-import chalk from "chalk";
-import fs from "fs";
-import path from "path";
+import fs from "node:fs";
+import path from "node:path";
+import { styleText } from "node:util";
 import { config } from "../config/index.js";
+
+// Control characters could forge log lines or run terminal escape sequences.
+const printable = (value) => value.replace(/[\u0000-\u001f\u007f-\u009f]/g, "?");
 
 export function logger(req, res, next) {
     const start = Date.now();
 
-    res.on("finish", () => {
+    res.on("close", () => {
         const now = new Date();
-        const time = now.toLocaleTimeString();
-        const duration = Date.now() - start;
+        const status = res.writableFinished ? res.statusCode : "aborted";
+        const duration = `${Date.now() - start}ms`;
+        const filename = req.method === "POST" ? req.headers["x-filename"] : undefined;
+        const target = printable(req.originalUrl + (filename ? ` (${filename})` : ""));
 
-        let extra = "";
-
-        if (req.method === "POST" && req.url.startsWith("/upload")) {
-            const filename = req.headers["x-filename"];
-            if (filename) extra = ` → ${filename}`;
-        }
-
-        if (req.method === "GET" && req.url === "/files") {
-            extra = " → listing files";
-        }
-
-        if (req.method === "DELETE" && req.url.startsWith("/files/")) {
-            const name = req.url.split("/files/")[1];
-            extra = ` → ${name}`;
-        }
-
-        if (req.method === "GET" && req.url === "/storage") {
-            extra = " → storage stats";
-        }
-
-        if (req.method === "GET" && req.url === "/config") {
-            extra = " → ShareX config";
-        }
-
-        const logLine = `${time} ${req.method} ${req.url}${extra} ${res.statusCode} (${duration}ms)`;
-
+        const color = status === "aborted" || status >= 400 ? "red" : "green";
         console.log(
-            `${chalk.gray(time)} ${chalk.yellow(req.method)} ${chalk.cyan(req.url)}${chalk.green(extra)} ${chalk.gray(`(${duration}ms)`)}`
+            styleText("gray", now.toLocaleTimeString()),
+            styleText("yellow", req.method),
+            styleText("cyan", target),
+            styleText(color, String(status)),
+            styleText("gray", duration)
         );
 
-        const dateStr = now.toISOString().split("T")[0];
-        const logFile = path.join(config.LOG_DIR, `${dateStr}.log`);
-        fs.appendFile(logFile, logLine + "\n", (err) => {
-            if (err) console.error(chalk.red("Failed to write log:"), err.message);
+        const line = `${now.toISOString()} ${req.ip} ${req.method} ${target} ${status} ${duration}\n`;
+        const logFile = path.join(config.LOG_DIR, `${now.toISOString().slice(0, 10)}.log`);
+        fs.appendFile(logFile, line, (err) => {
+            if (err) console.error("Failed to write log:", err.message);
         });
     });
 
