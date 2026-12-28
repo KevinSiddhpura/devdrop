@@ -48,6 +48,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
   const needUpdater = (run) => (body) => { if (!updater) throw new Problem('This copy can\'t update itself'); return run(body); };
   /** Something about the files of one connection. */
   const files = (run) => ({ id, ...body }) => links.use(id, (kind, to) => run(kind, to, body));
+  const shares = (run) => files((kind, to, body) => { if (!kind.shares) throw new Problem('Only files on your own servers can be shared here'); return run(kind, to, body); });
   const routes = {
     'POST /api/files/list': files((kind, to, { path: at }) => kind.list(to, at ?? '')),
     'POST /api/files/open': files(async (kind, to, { path: at, preview }) => {
@@ -64,6 +65,10 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     'POST /api/files/folder': files((kind, to, { path: at }) => kind.createFolder(to, at ?? '')),
     'POST /api/files/move': files((kind, to, { from, into }) => kind.move(to, from, into)),
     'POST /api/files/link': files((kind, to, { path: at, wish }) => { if (!kind.changeLink) throw new Problem('Only links of your own servers can be changed here'); return kind.changeLink(to, at ?? '', wish ?? null); }),
+    'POST /api/shares/list': shares((kind, to) => kind.shares(to)),
+    'POST /api/shares/add': shares((kind, to, { paths, name, expires, password }) => kind.addShare(to, { paths, name, expires, password })),
+    'POST /api/shares/change': shares((kind, to, { share, wish }) => kind.changeShare(to, share, wish)),
+    'POST /api/shares/remove': shares((kind, to, { share }) => kind.removeShare(to, share)),
     'POST /api/files/remove': files(async (kind, to, { path: at }) => { const trashed = await kind.remove(to, at ?? ''); return typeof trashed === 'string' ? { trashed } : {}; }),
     'POST /api/files/trash': files((kind, to) => kind.trash(to)),
     'POST /api/files/restore': files((kind, to, { item }) => kind.restore(to, item)),

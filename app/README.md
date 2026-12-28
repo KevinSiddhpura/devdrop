@@ -16,6 +16,7 @@ Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move 
 - Drag files in from your computer, between folders, or onto another connection to copy them there.
 - PDFs, pictures, films and music open in the app. PDFs can be marked up, signed and filled in, and their pages moved, added or deleted. Text that's already in a PDF can't be rewritten, and a change makes a digital signature in it invalid.
 - Ctrl+K searches every connection at once.
+- On your own server, **Share** puts folders or several files behind one link, with a password and an end date. Whoever gets it sees a page with everything and can download it. **Shared** shows how often it was opened, and turns it off.
 - On your own server, **Who can open the link** sets an end date or a password, and **Domain for links** uses your own domain. The server has to be as new as the app.
 - What you delete goes to the trash, on your own server for 30 days.
 

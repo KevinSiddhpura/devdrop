@@ -97,7 +97,3 @@ input { padding: 0 0.75rem; border: 1px solid var(--quiet); border-radius: 4px; 
 @media (prefers-reduced-motion: reduce) { .slot { transition: none; } }
 
 .brand { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.03em; }
-.share { max-width: 32rem; margin-top: 12vh; display: grid; gap: 1rem; }
-.share h1 { font-size: 1.75rem; line-height: 1.2; }
-.share form { display: grid; gap: 0.5rem; }
-.share .primary { background: var(--parcel); color: var(--navy); }

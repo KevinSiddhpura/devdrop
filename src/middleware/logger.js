@@ -31,9 +31,11 @@ function describe(req, status) {
         case "POST /api/move": return done(`Moved ${req.body?.from} to ${req.body?.to}`);
         case "PUT /api/link": return done(`${req.body?.off ? "Turned off" : "Limited"} the link of ${req.body?.path}`);
         case "DELETE /api/link": return done(`Opened the usual link of ${name} again`);
+        case "POST /api/shares": return done(`Shared ${req.body?.paths?.length === 1 ? req.body.paths[0] : `${req.body?.paths?.length} things`}`);
         case "DELETE /api/trash": return done("Emptied the trash");
     }
     if (req.method === "DELETE" && address.startsWith("/api/devices/")) return done("Disconnected a computer");
+    if (req.method === "DELETE" && address.startsWith("/api/shares/")) return done("Removed a share");
     if (req.method === "DELETE" && address.startsWith("/files/")) return done(`Moved ${name} to the trash`);
     return null;
 }

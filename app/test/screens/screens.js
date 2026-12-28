@@ -790,6 +790,60 @@ inBrowser('a link gets an end and a password, and is turned off', async (page, {
   assert.equal((await fetch(usual)).status, 200);
 });
 
+inBrowser('a folder and a file are shared with one link, and the page for them works', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(`#/files/${s.id}`);
+  for (const name of ['Photos', 'Notes.md']) await page.getByRole('checkbox', { name: `Choose ${name}`, exact: true }).click();
+  await button(page.getByRole('group', { name: 'What\'s chosen' }), 'Share').click();
+  const form = page.getByRole('dialog', { name: 'Share 2 things' });
+  await form.getByLabel('Title of the page').fill('For Anna');
+  const password = await form.getByLabel('Password', { exact: true }).inputValue();
+  await picture('share-dialog');
+  await button(form, 'Share').click();
+  const done = page.getByRole('dialog', { name: 'For Anna is shared' });
+  await done.getByText(password).waitFor();
+  await picture('share-done');
+  await button(done, 'Copy the link').click();
+  const own = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(own, /\/s\/[\w-]{22}$/);
+  await button(done, 'Done').click();
+  const guest = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, acceptDownloads: true });
+  try {
+    const visit = await guest.newPage();
+    const refused = [];
+    visit.on('console', (m) => { if (/Content Security Policy|Refused/.test(m.text())) refused.push(m.text()); });
+    await visit.goto(own);
+    await visit.getByRole('heading', { name: 'These files need a password' }).waitFor();
+    await visit.getByLabel('Password').fill(password);
+    await button(visit, 'Open').click();
+    await visit.getByRole('heading', { name: 'For Anna' }).waitFor();
+    const [file] = await Promise.all([visit.waitForEvent('download'), visit.getByRole('link', { name: 'Download everything' }).click()]);
+    assert.equal(file.suggestedFilename(), 'For Anna.zip');
+    const inside = unzipSync(fs.readFileSync(await file.path()));
+    assert.ok(inside['Notes.md'].length > 0 && Object.keys(inside).some((name) => name.startsWith('Photos/')));
+    await visit.getByRole('link', { name: 'Photos', exact: true }).click();
+    await visit.getByRole('heading', { name: 'Photos' }).waitFor();
+    assert.deepEqual(refused, []);
+  } finally { await guest.close(); }
+  await button(page, 'Shared').click();
+  const list = page.getByRole('dialog', { name: 'Shared from Home server' });
+  await list.getByText(/Opened once, last: Today.*1 download\./).waitFor();
+  await picture('shares');
+  const act = async (label) => { await button(list, 'What to do with For Anna').click(); await page.getByRole('menuitem', { name: label }).click(); };
+  await act('Change…');
+  const change = page.getByRole('dialog', { name: 'Change For Anna' });
+  await change.getByRole('radio', { name: 'In a month' }).click();
+  await button(change, 'Save').click();
+  await change.waitFor({ state: 'detached' });
+  await act('Turn off');
+  await list.getByText('Off. Only you can open it').waitFor();
+  assert.equal((await fetch(own)).status, 404);
+  await act('Stop sharing');
+  await button(page.getByRole('alertdialog'), 'Stop sharing').click();
+  await list.getByText('Nothing is shared yet.').waitFor();
+});
+
 inBrowser('the details on the right can be dragged wider', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   await open(`#/files/${s.id}`);

@@ -135,8 +135,9 @@ export class Captures {
     const size = film ? fs.statSync(film).size : bytes.length;
     const body = Object.assign(film ? fs.createReadStream(film) : Readable.from([bytes]), { headers: { 'content-length': String(size) } });
     const made = await this.transfers.upload(body, { key: randomUUID(), id, path: folder ? `${folder}/${name}` : name, conflict: 'keep', quiet: true }).finally(() => body.destroy());
-    if (ends && this.links.list().find((c) => c.id === id)?.does.links) {
-      const expires = new Date(now.getTime() + ends * 24 * 60 * 60 * 1000).toISOString();
+    // In a folder that's shared, a file only has a link when it gets one of its own.
+    if ((ends || made.limit?.shared) && this.links.list().find((c) => c.id === id)?.does.links) {
+      const expires = ends ? new Date(now.getTime() + ends * 24 * 60 * 60 * 1000).toISOString() : null;
       // A link that never ends isn't what was asked for, so nothing stays there then. The capture itself is still here.
       try { Object.assign(made, await this.links.use(id, (kind, to) => kind.changeLink(to, made.path, { expires }))); } catch (err) { await this.links.use(id, (kind, to) => kind.remove(to, made.path)).catch(() => {}); throw err; }
     }

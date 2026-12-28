@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { ADMIN, UPLOADER, startApp } from "./helpers.js";
+
+const { request, uploads } = await startApp({ RATE_LIMIT_MAX: "60", AUTH_FAIL_MAX: "4" });
+const api = async (method, url, json, token = ADMIN) => {
+    const res = await request(`/api/${url}`, { method, token, ...(json && { body: JSON.stringify(json), headers: { "Content-Type": "application/json" } }) });
+    return { status: res.status, body: await res.json().catch(() => null) };
+};
+const send = async (name, body, conflict = "fail") => (await request(`/api/content?path=${encodeURIComponent(name)}&conflict=${conflict}`, { method: "PUT", body, token: ADMIN })).json();
+const folder = (name) => api("POST", "folders", { path: name });
+const share = async (paths, wish) => (await api("POST", "shares", { paths, ...wish })).body;
+const at = (url) => new URL(url).pathname;
+const get = (url, cookie, headers) => request(url, { headers: { ...(cookie && { cookie }), ...headers }, redirect: "manual" });
+const unlock = async (url, password) => {
+    const res = await request(at(url), { method: "POST", body: new URLSearchParams({ password }), redirect: "manual" });
+    return { status: res.status, cookie: res.headers.get("set-cookie")?.split(";")[0] };
+};
+
+await folder("clients");
+await folder("clients/Acme");
+await folder("clients/Acme/Photos & more");
+await send("clients/Acme/offer.pdf", "the offer");
+fs.writeFileSync(path.join(uploads, "clients/Acme/<b>.txt"), "x");
+await send("clients/Acme/page.html", "<script>alert(1)</script>");
+await send("clients/Acme/Photos & more/été.png", "picture");
+await send("clients/Acme/private.txt", "for nobody");
+await send("clients/secret.txt", "of another client");
+await send("notes.txt", "notes");
+await api("PUT", "link", { path: "clients/Acme/private.txt", off: true });
+
+test("only the owner can share, and only what is there", async () => {
+    for (const token of [null, UPLOADER]) for (const [method, url] of [["GET", "shares"], ["POST", "shares"], ["PUT", "shares/x"], ["DELETE", "shares/x"]]) assert.ok([401, 403].includes((await api(method, url, method === "GET" ? undefined : {}, token)).status));
+    for (const paths of [undefined, "notes.txt", [], [""], ["nothing"], ["../x"], [".devdrop"], ["clients/../notes.txt"], [5], Array(201).fill("notes.txt")]) assert.ok((await api("POST", "shares", { paths })).status >= 400, String(paths));
+    for (const wish of [{ expires: "yesterday" }, { password: "" }, { password: 5 }]) assert.equal((await api("POST", "shares", { paths: ["notes.txt"], ...wish })).body.code, "bad_limit");
+    assert.deepEqual((await api("GET", "shares")).body.items, []);
+    assert.equal((await (await request("/storage", { token: ADMIN })).json()).shares, 1);
+});
+
+test("a folder with a password: nothing is given away before, and nothing outside of it ever", async () => {
+    const usual = "/files/clients/Acme/offer.pdf";
+    assert.equal((await get(usual)).status, 200);
+    const made = await share(["clients/Acme"], { password: "sesame" });
+    assert.match(made.url, /^https:\/\/files\.example\.com\/s\/[\w-]{22}$/);
+    assert.deepEqual([made.name, made.password, made.opened, made.off], ["Acme", true, 0, false]);
+    assert.ok(!fs.readFileSync(path.join(uploads, ".devdrop/shares.json"), "utf8").includes("sesame"));
+    const base = at(made.url);
+
+    // Its usual address, and those of everything in it, would be a way around the password
+    for (const odd of [usual, "/files/clients/./Acme/offer.pdf", "/files/clients/Acme/Photos%20%26%20more/%C3%A9t%C3%A9.png"]) assert.equal((await get(odd)).status, 404, odd);
+    const [item] = (await api("GET", "search?q=offer")).body.items;
+    assert.deepEqual([item.url, item.limit.shared], [null, true]);
+    assert.equal((await api("DELETE", "link?path=clients/Acme/offer.pdf")).body.code, "shared");
+
+    for (const url of ["", "/in/0", "/view/0/offer.pdf", "/get/0/offer.pdf", "/zip", "/zip/0"]) {
+        const res = await get(base + url);
+        const text = await res.text();
+        assert.equal(res.status, 401, url);
+        assert.match(text, /These files need a password/);
+        assert.ok(!/Acme|offer/.test(text), "no names");
+    }
+    assert.equal((await unlock(made.url, "wrong")).status, 403);
+    const { status, cookie } = await unlock(made.url, "sesame");
+    assert.equal(status, 303);
+
+    const res = await get(base, cookie);
+    assert.match(res.headers.get("content-security-policy"), /default-src 'none'; script-src 'self'/);
+    assert.match(res.headers.get("x-robots-tag"), /noindex/);
+    assert.match(await res.text(), /<h1>Acme<\/h1>.*4 files, /s);
+    const list = await (await get(`${base}/in/0`, cookie)).text();
+    assert.match(list, /&#60;b&#62;\.txt/);
+    assert.ok(!list.includes("<b>.txt") && !list.includes("private") && !list.includes("clients"));
+    assert.match(await (await get(`${base}/in/0/Photos%20%26%20more`, cookie)).text(), /view\/0\/Photos%20%26%20more\/%C3%A9t%C3%A9\.png/);
+
+    const file = await get(`${base}/get/0/offer.pdf`, cookie);
+    assert.deepEqual([await file.text(), file.headers.get("content-disposition"), file.headers.get("content-type")], ["the offer", "attachment; filename*=UTF-8''offer.pdf", "application/octet-stream"]);
+    const page = await get(`${base}/view/0/page.html`, cookie);
+    assert.deepEqual([page.headers.get("content-security-policy"), page.headers.get("content-disposition").slice(0, 10)], ["sandbox", "attachment"]);
+    assert.match((await get(`${base}/view/0/offer.pdf`, cookie)).headers.get("content-disposition"), /^inline/);
+
+    for (const way of ["1", "-1", "0/../secret.txt", "0/%2e%2e/secret.txt", "0/..%2Fsecret.txt", "0/%2e%2e%2f%2e%2e%2fnotes.txt", "0/private.txt", "0/.hidden", "constructor", "00000", "0/offer.pdf/x", "%00"]) {
+        for (const kind of ["in", "view", "get"]) assert.ok([400, 404].includes((await get(`${base}/${kind}/${way}`, cookie)).status), `${kind}/${way}`);
+    }
+    fs.symlinkSync(path.join(uploads, "notes.txt"), path.join(uploads, "clients/Acme/link.txt"));
+    assert.equal((await get(`${base}/get/0/link.txt`, cookie)).status, 404);
+
+    // The pass is for this share only, and a new password ends it
+    const other = await share(["notes.txt"], { password: "sesame" });
+    assert.equal((await get(at(other.url), cookie)).status, 401);
+    const [about] = (await api("GET", "shares")).body.items.filter((one) => one.id === made.id);
+    assert.deepEqual([about.opened, about.downloads], [1, 1]);
+    assert.equal((await api("PUT", `shares/${made.id}`, { password: "new" })).body.url, made.url);
+    assert.equal((await get(base, cookie)).status, 401);
+    await api("DELETE", `shares/${other.id}`);
+    await api("DELETE", `shares/${made.id}`);
+    assert.equal((await get(base, cookie)).status, 404);
+    assert.equal((await get(usual)).status, 200);
+});
+
+test("everything comes as a ZIP file that is as long as announced", async () => {
+    fs.writeFileSync(path.join(uploads, "clients/Acme/large.bin"), Buffer.alloc(3_000_000, "DevDrop"));
+    fs.writeFileSync(path.join(uploads, "clients/Acme/empty.txt"), "");
+    await folder("box");
+    await send("box/notes.txt", "other notes");
+    const { url } = await share(["clients/Acme", "notes.txt", "box/notes.txt"], { name: "For: you" });
+    const base = at(url);
+    const res = await get(`${base}/zip`);
+    assert.match(res.headers.get("content-disposition"), /For_%20you\.zip$/);
+    const data = Buffer.from(await res.arrayBuffer());
+    assert.equal(data.length, Number(res.headers.get("content-length")));
+    const dir = fs.mkdtempSync(path.join(uploads, "../zip-"));
+    fs.writeFileSync(path.join(dir, "a.zip"), data);
+    execFileSync("python3", ["-I", "-c", "import sys, zipfile\nz = zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nz.extractall(sys.argv[2])", path.join(dir, "a.zip"), dir]);
+    const read = (name) => fs.readFileSync(path.join(dir, name), "utf8");
+    assert.deepEqual([read("Acme/offer.pdf"), read("Acme/Photos & more/été.png"), read("notes.txt"), read("notes(1).txt"), read("Acme/empty.txt")], ["the offer", "picture", "notes", "other notes", ""]);
+    assert.ok(fs.readFileSync(path.join(dir, "Acme/large.bin")).equals(Buffer.alloc(3_000_000, "DevDrop")));
+    assert.deepEqual([fs.existsSync(path.join(dir, "Acme/private.txt")), fs.existsSync(path.join(dir, "Acme/link.txt"))], [false, false]);
+    const one = await get(`${base}/zip/0/${encodeURIComponent("Photos & more")}`);
+    assert.match(one.headers.get("content-disposition"), /Photos%20%26%20more\.zip$/);
+    assert.equal((await one.arrayBuffer()).byteLength, Number(one.headers.get("content-length")));
+});
+
+test("a share follows its files, and a new file with an old name is not shared", async () => {
+    await folder("move");
+    await send("move/a.txt", "one");
+    const made = await share(["move/a.txt"]);
+    const read = async () => { const r = await get(`${at(made.url)}/get/0`); return r.status === 200 ? r.text() : r.status; };
+    assert.equal(await read(), "one");
+    await api("POST", "move", { from: "move", to: "moved" });
+    assert.equal(await read(), "one");
+    assert.equal((await get("/files/moved/a.txt")).status, 404);
+    await send("moved/a.txt", "two", "replace");
+    assert.equal(await read(), "two");
+    await api("DELETE", "items?path=moved");
+    assert.equal(await read(), 404);
+    assert.match(await (await get(at(made.url))).text(), /aren’t here any more/);
+    await folder("moved");
+    await send("moved/a.txt", "private");
+    assert.equal(await read(), 404);
+    const { items } = (await api("GET", "trash")).body;
+    assert.ok(items.every((one) => !("shares" in one)));
+    await api("POST", `trash/${items.find((one) => one.path === "moved").id}/restore`);
+    assert.equal(await read(), "two");
+    assert.equal((await get("/files/moved(1)/a.txt")).status, 404);
+    await send("taken.txt", "x");
+    assert.equal((await api("POST", "move", { from: "moved(1)/a.txt", to: "taken.txt" })).status, 409);
+    assert.equal(await read(), "two");
+});
+
+test("a share ends, can be turned off, and an old address never comes back", async () => {
+    await send("plan.txt", "x");
+    const made = await share(["plan.txt"], { expires: new Date(Date.now() + 500).toISOString() });
+    assert.equal((await get(at(made.url))).status, 200);
+    await new Promise((r) => setTimeout(r, 600));
+    assert.equal((await get(at(made.url))).status, 404);
+    assert.equal((await get("/files/plan.txt")).status, 404);
+    assert.equal((await api("PUT", `shares/${made.id}`, { expires: null })).body.url, made.url);
+    assert.equal((await get(`${at(made.url)}/get/0`)).status, 200);
+    const off = (await api("PUT", `shares/${made.id}`, { off: true })).body;
+    assert.deepEqual([off.off, off.url], [true, null]);
+    assert.equal((await get(`${at(made.url)}/get/0`)).status, 404);
+    const on = (await api("PUT", `shares/${made.id}`, { off: false })).body;
+    assert.notEqual(on.url, made.url);
+    assert.equal((await get(at(made.url))).status, 404);
+    assert.equal((await get(at(on.url))).status, 200);
+    assert.equal((await api("DELETE", "shares/nothing")).status, 404);
+});
+
+test("previews of chat programs do not count as visits, and a visitor counts once", async () => {
+    const { url, id } = await share(["notes.txt"]);
+    await get(at(url), null, { "User-Agent": "WhatsApp/2.23" });
+    const first = await get(at(url), null, { "User-Agent": "Mozilla/5.0" });
+    await get(at(url), first.headers.get("set-cookie").split(";")[0], { "User-Agent": "Mozilla/5.0" });
+    assert.equal((await api("GET", "shares")).body.items.find((one) => one.id === id).opened, 1);
+    // Somebody who may see the files gets further than somebody who only tries
+    const pass = first.headers.get("set-cookie").split(";")[0];
+    for (let i = 0; i < 80; i++) assert.equal((await get(`${at(url)}/view/0`, pass)).status, 200);
+});
+
+test("guessing a password is slowed down", async () => {
+    const { url } = await share(["notes.txt"], { password: "right" });
+    for (let i = 0; i < 4; i++) await unlock(url, "guess");
+    assert.equal((await unlock(url, "right")).status, 429);
+});

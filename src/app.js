@@ -5,6 +5,7 @@ import { config } from "./config/index.js";
 import { identify } from "./middleware/auth.js";
 import { logger } from "./middleware/logger.js";
 import { generalLimiter } from "./middleware/rateLimit.js";
+import { visitor } from "./middleware/visitor.js";
 import addressRoutes, { certificates } from "./routes/address.js";
 import apiRoutes from "./routes/api.js";
 import fileRoutes from "./routes/file.js";
@@ -41,6 +42,7 @@ app.use(
     })
 );
 app.use(identify);
+app.use(visitor);
 app.use(generalLimiter);
 
 app.use("/api", apiRoutes);
@@ -49,6 +51,7 @@ app.use(uploadRoutes);
 app.use(fileRoutes);
 app.use(shareRoutes);
 app.use(addressRoutes);
+app.use("/assets/fonts", express.static(path.join(import.meta.dirname, "../public/fonts"), { index: false, redirect: false, immutable: true, maxAge: "1y" }));
 app.use("/assets", express.static(path.join(import.meta.dirname, "../public"), { index: false, redirect: false }));
 
 app.use((req, res) => {
