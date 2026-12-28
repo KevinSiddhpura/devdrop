@@ -89,10 +89,10 @@ export class Transfers {
     if (!Array.isArray(items) || !items.length) throw new Problem('Choose something to download');
     const folder = this.folder;
     fs.mkdirSync(folder, { recursive: true });
-    for (const { path: at, type, bytes } of items) {
+    for (const { path: at, type, bytes, saveAs } of items) {
       if (typeof at !== 'string' || !at) throw new Problem('Choose something to download');
       if (type === 'folder') await this.#folder(id, at, this.#claim(folder, safeName(at.split('/').at(-1)), true), 0);
-      else this.#queue(id, at, bytes, folder);
+      else this.#queue(id, at, bytes, folder, saveAs);
     }
     this.#next();
   }
@@ -105,13 +105,14 @@ export class Transfers {
     if (depth > DEPTH || this.stopped) return;
     const { items } = await this.links.use(id, (kind, to) => kind.list(to, at));
     for (const item of items) {
-      if (item.type === 'folder') await this.#folder(id, item.path, this.#claim(into, safeName(item.name), true), depth + 1);
-      else this.#queue(id, item.path, item.bytes, into);
+      // A shortcut to a folder can lead back to where it is, and that would never end.
+      if (item.type === 'folder') { if (!item.link) await this.#folder(id, item.path, this.#claim(into, safeName(item.name), true), depth + 1); } else this.#queue(id, item.path, item.bytes, into, item.saveAs);
     }
     this.#next();
   }
-  #queue(id, at, size, folder) {
-    const name = at.split('/').at(-1);
+  /** `as` is another name for the file, for a document that becomes a file only by downloading it. */
+  #queue(id, at, size, folder, as) {
+    const name = as || at.split('/').at(-1);
     const place = this.#claim(folder, safeName(name));
     const key = randomUUID();
     this.#add({ key, id, kind: 'download', name, path: at, size: Number(size) || 0, done: 0, state: 'waiting', problem: null, tries: 0, place, part: `${place}.${key.slice(0, 8)}.part`, stop: new AbortController(), going: false });
@@ -160,6 +161,7 @@ export class Transfers {
       sink: (start) => fs.createWriteStream(t.part, { flags: start ? 'a' : 'w' }),
       onBytes: (n) => { t.done += n; },
     }));
+    t.size = size;
     if (fs.statSync(t.part).size !== size) { t.version = null; throw new Problem('The download isn\'t complete', '', 'Try again.'); }
     // Windows then warns before it runs a program that came from somewhere else, as it does in a browser.
     if (process.platform === 'win32') try { fs.writeFileSync(`${t.part}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n'); } catch { /* Not every disk can keep that. */ }

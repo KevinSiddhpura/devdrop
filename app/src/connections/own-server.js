@@ -3,7 +3,11 @@ import http from 'node:http';
 import https from 'node:https';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { coded } from '../shared/coded.js';
 import { Problem } from '../shared/problem.js';
+
+/** What the page has to know about this kind. */
+export const does = { computers: true, trash: true, versions: false };
 
 const TIMEOUT = 15_000;
 const LARGEST = 1024 * 1024; // An answer that isn't a file.
@@ -56,7 +60,6 @@ async function readJson(body, most = LARGEST) {
   try { return JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { return null; }
 }
 
-const coded = (code, problem) => Object.assign(problem, { code });
 /** What the server's own words mean for somebody who looks at the app. */
 const REFUSED = {
   exists: () => ['Something with this name is there already', '', 'Choose another name.'],
