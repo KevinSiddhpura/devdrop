@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { backend, freePort, SESSION, tempDir, TOKEN, waitFor } from '../helpers/harness.js';
+import { backend, freePort, FULL, realBackend, SESSION, skipReal, tempDir, TOKEN, waitFor } from '../helpers/harness.js';
 import { KEY, packApp, release } from '../helpers/release.js';
 
 const PACKED = path.resolve(process.env.DEVDROP_PACKED ?? path.join(import.meta.dirname, '../../release/DevDrop'));
@@ -64,6 +64,24 @@ test('it needs no Node.js, keeps everything next to DevDrop.exe also after it wa
   assert.deepEqual([mine.name, mine.status], ['Mine', 'ok'], 'the token is still there');
   await next.call('quit', {});
   assert.equal(await next.ended, 0);
+});
+
+test('files go up to a server and come back, next to DevDrop.exe', { timeout: 120_000, skip: skipReal }, async () => {
+  const s = await realBackend();
+  const home = unzipped();
+  const app = await startApp(home);
+  const { id } = await app.call('connections/add', { address: s.address, secret: FULL, name: 'Real' });
+  const bytes = Buffer.alloc(3_000_000, 'DevDrop ');
+  const res = await fetch(`http://127.0.0.1:${app.port}/api/transfers/upload?${new URLSearchParams({ id, key: crypto.randomUUID(), path: 'મોંગો & co.txt' })}`, { method: 'PUT', body: bytes, headers: { 'x-devdrop': '1', Authorization: `Bearer ${SESSION}` } });
+  assert.equal(res.status, 200, await res.text());
+  const { items } = await app.call('files/list', { id, path: '' });
+  assert.deepEqual(items.map((i) => [i.name, i.bytes]), [['મોંગો & co.txt', bytes.length]]);
+  await app.call('transfers/download', { id, items });
+  const file = path.join(home, 'downloads', 'મોંગો & co.txt');
+  await waitFor(() => fs.existsSync(file), 'the download');
+  assert.ok(fs.readFileSync(file).equals(bytes));
+  await app.call('quit', {});
+  assert.equal(await app.ended, 0);
 });
 
 test('it updates itself without touching DevDrop.exe', { timeout: 120_000 }, async () => {

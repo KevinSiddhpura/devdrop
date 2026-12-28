@@ -29,7 +29,7 @@ npm start
 
 ## Desktop app
 
-There is also a Windows app that keeps all your DevDrop servers in one window. It is new, and shows how your servers are for now. See [app/README.md](app/README.md).
+There is also a Windows app that keeps all your DevDrop servers in one window. You can manage the files in it, and edit text, Word and Excel files. See [app/README.md](app/README.md).
 
 ## Uploading
 

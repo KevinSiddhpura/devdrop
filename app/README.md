@@ -10,13 +10,26 @@ A Windows app that manages the files on your own DevDrop servers from one window
 
 Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move DevDrop, quit it and move the whole folder. On another computer, it asks for each token once more.
 
-This first version connects to servers and shows how they are. For the files themselves, use **Open its web page**.
+Choose **Files** next to a connection to browse it. You can drag files and folders in from your computer, and drag them from one folder to another. What you delete goes to the trash of the server, for 30 days unless its `TRASH_DAYS` says otherwise. The server has to run the version that belongs to this app, or a newer one.
+
+### Editing
+
+| Files | What you can do |
+|---|---|
+| Text, code and Markdown, up to 5 MB | Edit and save. Markdown shows the result next to it |
+| Word: `.docx`, `.docm`, `.dotx`, up to 25 MB | Edit and save |
+| Excel: `.xlsx`, `.xlsm`, `.xltx`, up to 25 MB | Edit and save. Charts, pictures and comments aren't shown, but stay in the file |
+| Pictures | Look at them |
+
+Saving only changes what you changed, and the version before goes to the trash. If somebody else saved the file meanwhile, yours becomes a copy. The same happens when a change can't be combined with something else in the file, such as a new row in a workbook with charts: DevDrop says what a copy would be without, and leaves the original alone.
 
 ## How it's kept safe
 
+- **Your `AUTH_TOKEN`** is only used once, to get a token for this computer. You can take that back under **Computers** if you lose the computer.
 - **Tokens** are encrypted with AES-256-GCM. The key is protected by your Windows account (DPAPI), and each token is tied to the address it was saved for.
 - **Servers** need HTTPS, except on the same computer. Redirects aren't followed, so a token never goes anywhere else.
 - **The local service** only listens on `127.0.0.1`, and only answers the window, with a secret that's new at every start.
+- **Documents** never leave the app: the editors are part of it, and the page can't reach anything but the local service.
 - **Updates** need the maker's Ed25519 signature. A version that doesn't start is replaced by the one before.
 
 A program that already runs under your own Windows account can still get at what you can get at. No app can prevent that.
@@ -43,8 +56,8 @@ npm start
 | Folder | What's in it |
 |---|---|
 | `desktop/` | The window, the icon next to the clock, and packing. Updates don't replace this part |
-| `src/` | The local service: connections, tokens and updates. It has no dependencies |
-| `ui/` | The page, in React. It's built into `public/` |
+| `src/` | The local service: connections, tokens, files and updates. It has no dependencies |
+| `ui/` | The page, in React. It's built into `public/`. `lib/document.js` and `lib/workbook.js` put changes into Word and Excel files |
 
 ## Publishing a version
 

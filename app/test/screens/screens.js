@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { randomBytes } from 'node:crypto';
+import { strFromU8, unzipSync } from 'fflate';
 import { chromium } from 'playwright-core';
 import { COOKIE } from '../../src/app.js';
 import { Connections } from '../../src/connections/connections.js';
@@ -24,13 +25,16 @@ const inBrowser = (name, run, { width = 1280, height = 820, skip = false, ...opt
   context.setDefaultTimeout(10_000);
   await context.addCookies([{ name: COOKIE, value: SESSION, url, httpOnly: true, sameSite: 'Strict' }]);
   const page = await context.newPage();
+  // The Word editor asks Google for fonts. That would tell which ones a document uses, so the app doesn't let it.
+  const outside = [];
+  page.on('response', (r) => { if (!r.url().startsWith(url) && r.url().startsWith('http')) outside.push(r.url()); });
   const wrong = [];
   page.on('pageerror', (err) => wrong.push(err.stack ?? String(err)));
-  page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) wrong.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource|fonts\.googleapis\.com/.test(m.text())) wrong.push(m.text()); });
   const picture = async (as) => { if (process.env.SCREENS) { fs.mkdirSync(process.env.SCREENS, { recursive: true }); await page.screenshot({ path: path.join(process.env.SCREENS, `${as}.png`) }); } };
   try {
     await run(page, { dataDir, links, picture, open: (route = '') => page.goto(`${url}/${route}`) });
-    assert.deepEqual(wrong, []);
+    assert.deepEqual([wrong, outside], [[], []]);
   } catch (err) { await picture(`failed-${name.replace(/\W+/g, '-')}`).catch(() => {}); throw err; } finally { await context.close(); await stop(); }
 });
 const button = (within, name) => within.getByRole('button', { name, exact: true });
@@ -231,4 +235,96 @@ inBrowser('large and empty files go up', async (page, { open, links }) => {
   await page.locator('input[type=file]').setInputFiles([{ name: 'too big.bin', mimeType: '', buffer: Buffer.alloc(49_000_000) }, { name: 'ok.txt', mimeType: '', buffer: Buffer.from('') }]);
   await row(page, 'ok.txt').waitFor();
   assert.equal(s.has('ok.txt'), true);
+}, { skip: skipReal });
+
+/** The parts of a Word or Excel file, as text. */
+const partsOf = (bytes) => Object.fromEntries(Object.entries(unzipSync(new Uint8Array(bytes))).map(([name, data]) => [name, strFromU8(data)]));
+const sample = (name) => fs.readFileSync(path.join(import.meta.dirname, 'files', name));
+const elements = (xml) => { const counts = {}; for (const [, name] of xml.matchAll(/<([\w:]+)/g)) counts[name] = (counts[name] ?? 0) + 1; return counts; };
+
+inBrowser('a workbook keeps everything that the editor doesn\'t know', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const file = path.join(s.files, 'workbook.xlsx');
+  fs.writeFileSync(file, sample('workbook.xlsx'));
+  const before = partsOf(sample('workbook.xlsx'));
+  await open(`#/open/${s.id}/workbook.xlsx`);
+  await page.getByText(/This workbook has charts, pictures and comments/).waitFor();
+  const { x, y } = await page.locator('canvas').first().boundingBox();
+  const cell = (column, row) => page.mouse.click(x + [115, 244, 334, 424][column], y + 68 + (row - 2) * 25);
+  await cell(1, 2);
+  await page.keyboard.type('99');
+  await page.keyboard.press('Enter');
+  await cell(0, 3);
+  await page.keyboard.type('<Feb> & more');
+  await page.keyboard.press('Enter');
+  await cell(0, 4);
+  await page.keyboard.press('Control+b');
+  await cell(3, 9);
+  await page.keyboard.type('=B2*2'); // Not confirmed with Enter, but it still counts.
+  await picture('editor-sheet');
+  await button(page, 'Save').click();
+  await page.getByRole('status').getByText('Saved', { exact: true }).first().waitFor();
+  const after = partsOf(fs.readFileSync(file)), sheet = after['xl/worksheets/sheet1.xml'];
+  assert.match(sheet, /<c r="B2"><v>99<\/v><\/c>/);
+  assert.match(sheet, /<f>B2\*C2<\/f><v>247.5<\/v>/);
+  assert.match(sheet, /&lt;Feb&gt; &amp; more/);
+  assert.match(sheet, /<f>B2\*2<\/f><v>198<\/v>/);
+  for (const kept of ['<dataValidation ', '<autoFilter ', '<drawing ', '<legacyDrawing ', '<headerFooter>', '<cfRule ']) assert.ok(sheet.includes(kept), kept);
+  const changed = Object.keys({ ...before, ...after }).filter((n) => before[n] !== after[n]).sort();
+  assert.deepEqual(changed.filter((n) => !['xl/styles.xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml'].includes(n)), []);
+  // A new row moves what the chart and the comments point at. Then it's never saved over the original.
+  const saved = fs.readFileSync(file);
+  await page.mouse.click(x + 15, y + 68, { button: 'right' });
+  await page.getByText('Insert 1 row(s) above').click();
+  await button(page, 'Save').click();
+  await page.getByRole('dialog').getByText(/It has charts, pictures/).waitFor();
+  assert.deepEqual(fs.readFileSync(file), saved);
+  await button(page.getByRole('dialog'), 'Save a copy').click();
+  await page.getByRole('heading', { name: 'workbook (mine).xlsx' }).waitFor();
+  assert.deepEqual(fs.readFileSync(file), saved);
+}, { skip: skipReal });
+
+inBrowser('a document keeps everything that the editor doesn\'t know', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const file = path.join(s.files, 'document.docx');
+  fs.writeFileSync(file, sample('document.docx'));
+  const before = partsOf(sample('document.docx'));
+  await open(`#/open/${s.id}/document.docx`);
+  await page.getByText('Opening…').waitFor({ state: 'hidden' });
+  const line = page.getByText('Plain,');
+  await line.first().waitFor({ state: 'attached' });
+  // The editor keeps a second copy of the text out of sight.
+  for (const one of await line.all()) { const box = await one.boundingBox(); if (box && box.x > 0 && box.y > 100 && box.y < 800) { await page.mouse.click(box.x + 4, box.y + 8); break; } }
+  await page.keyboard.press('Home');
+  await page.keyboard.type('Typed. ');
+  await page.getByText('Not saved yet').waitFor();
+  await picture('editor-word');
+  await button(page, 'Save').click();
+  await page.getByRole('status').getByText('Saved', { exact: true }).first().waitFor();
+  const after = partsOf(fs.readFileSync(file));
+  assert.match(after['word/document.xml'].replace(/<[^>]+>/g, ''), /Typed\. Plain, bold and red/);
+  assert.deepEqual(elements(after['word/document.xml']), elements(before['word/document.xml']));
+  assert.deepEqual(Object.keys({ ...before, ...after }).filter((n) => before[n] !== after[n]), ['word/document.xml']);
+}, { skip: skipReal });
+
+inBrowser('new Word and Excel files open, and damaged ones are explained', async (page, { open, links }) => {
+  const s = await withFiles(links);
+  for (const name of ['letter.docx', 'list.xlsx']) {
+    await open('#/files');
+    await button(page, 'New file').click();
+    await page.getByRole('dialog').getByLabel('Name').fill(name);
+    await button(page.getByRole('dialog'), 'Make').click();
+    await soon(() => s.has(name) && fs.statSync(path.join(s.files, name)).size > 500, name);
+    await open(`#/open/${s.id}/${name}`);
+    await page.reload();
+    await page.getByText('Opening…').first().waitFor({ state: 'hidden' });
+    await page.getByRole('heading', { name }).waitFor();
+    assert.equal(await page.getByText(/can't be opened here/).count(), 0);
+  }
+  for (const [name, text] of [['budget.xlsx', /This workbook can't be opened here/], ['broken.docx', /This document can't be opened here/]]) {
+    fs.writeFileSync(path.join(s.files, name), 'not a zip');
+    await open(`#/open/${s.id}/${name}`);
+    await page.reload();
+    await page.getByText(text).waitFor();
+  }
 }, { skip: skipReal });
