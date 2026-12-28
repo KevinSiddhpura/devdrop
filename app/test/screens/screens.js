@@ -323,12 +323,15 @@ inBrowser('a click opens, or ticks once something is ticked, and folders remembe
   await page.waitForTimeout(1500);
   await picture('ui-preview-word');
   await page.keyboard.press('Escape');
+  await look.waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: 'All files' }).click();
   // The keyboard and several at once.
   await face('server.js').focus();
   await page.keyboard.press('ArrowUp');
+  await soon(() => face('Notes.md').evaluate((el) => el === document.activeElement), 'the arrow to go up');
   assert.deepEqual(await chosen(), [], 'the arrows only go there');
   await page.keyboard.press('Space');
+  await soon(async () => (await chosen()).length > 0, 'the space bar to tick');
   assert.deepEqual(await chosen(), ['Notes.md']);
   await face('budget.xlsx').click({ modifiers: ['Shift'] });
   assert.deepEqual(await chosen(), ['budget.xlsx', 'dot.png', 'Notes.md']);

@@ -8,7 +8,8 @@ import path from "node:path";
 const der = (tag, ...parts) => {
     const body = Buffer.concat(parts);
     if (body.length < 128) return Buffer.concat([Buffer.from([tag, body.length]), body]);
-    const length = Buffer.from(body.length.toString(16).padStart(4, "0"), "hex");
+    // In as few bytes as possible. OpenSSL lets more pass, but the desktop app and browsers don't.
+    const length = Buffer.from(body.length.toString(16).padStart(body.length < 256 ? 2 : 4, "0"), "hex");
     return Buffer.concat([Buffer.from([tag, 0x80 | length.length]), length, body]);
 };
 const sequence = (...parts) => der(0x30, ...parts);
@@ -35,6 +36,9 @@ function makeCertificate() {
     return privateKey.export({ type: "pkcs8", format: "pem" }) + new X509Certificate(certificate).toString();
 }
 
+/** Until December 2026, DevDrop wrote a length in the certificate in a way that the app can't read. Such a one never worked, so it can be replaced. */
+const isDamaged = (pem) => new X509Certificate(pem).raw.subarray(4, 7).equals(Buffer.from([0x30, 0x82, 0x00]));
+
 /** Reads the certificate that is kept in `dir`, or makes it the first time. The app only accepts this very one, so it has to stay the same. */
 export function ownCertificate(dir) {
     const file = path.join(dir, ".devdrop", "certificate.pem");
@@ -43,6 +47,8 @@ export function ownCertificate(dir) {
         pem = fs.readFileSync(file, "utf8");
     } catch (err) {
         if (err.code !== "ENOENT") throw err;
+    }
+    if (!pem || isDamaged(pem)) {
         pem = makeCertificate();
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(`${file}.new`, pem, { mode: 0o600, flush: true });

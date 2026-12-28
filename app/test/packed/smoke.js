@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { backend, freePort, FULL, realBackend, SESSION, skipReal, tempDir, TOKEN, waitFor } from '../helpers/harness.js';
+import { backend, freePort, FULL, ownServer, realBackend, SESSION, skipReal, tempDir, TOKEN, waitFor } from '../helpers/harness.js';
 import { KEY, packApp, release } from '../helpers/release.js';
 
 const PACKED = path.resolve(process.env.DEVDROP_PACKED ?? path.join(import.meta.dirname, '../../release/DevDrop'));
@@ -113,6 +113,17 @@ test('a new version that doesn\'t start is replaced by the one before', { timeou
   await app.up((v) => v.id !== id);
   const now = await app.call('update');
   assert.deepEqual([now.version, now.result.ok], [version, false]);
+  await app.call('quit', {});
+  assert.equal(await app.ended, 0);
+});
+
+// Electron reads certificates more strictly than Node.js, so only the real app shows whether it accepts the one that a server makes.
+test('it connects to a server with its own certificate', { timeout: 120_000, skip: skipReal }, async () => {
+  const s = await ownServer();
+  const app = await startApp(unzipped());
+  const made = await app.call('connections/add', { address: s.link(), name: 'Panel' });
+  assert.ok(made.id, JSON.stringify(made));
+  assert.deepEqual((await app.call('connections')).map((c) => [c.address, c.status]), [[s.address, 'ok']]);
   await app.call('quit', {});
   assert.equal(await app.ended, 0);
 });

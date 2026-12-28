@@ -9,6 +9,9 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { isPublic } from "../src/address.js";
 
+process.env.AUTH_TOKEN ??= "a".repeat(64);
+const { ownCertificate } = await import("../src/services/certificate.js");
+
 const root = path.join(import.meta.dirname, "..");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "devdrop-panel-"));
 const running = new Set();
@@ -79,6 +82,41 @@ test("on a panel, the first start sets DevDrop up and shows a connection link", 
     assert.equal(fs.readFileSync(path.join(dir, ".env"), "utf8"), settings);
     second.type("stop");
     await second.ended;
+});
+
+/** Every length in the certificate has to be written in as few bytes as possible, or the desktop app refuses it. */
+function checkLengths(bytes) {
+    for (let at = 0; at < bytes.length; ) {
+        const tag = bytes[at];
+        let length = bytes[at + 1];
+        let start = at + 2;
+        if (length & 0x80) {
+            const count = length & 0x7f;
+            length = bytes.readUIntBE(start, count);
+            start += count;
+            assert.equal(count, length < 128 ? 0 : length < 256 ? 1 : 2, `the length at ${at}`);
+        }
+        if (tag & 0x20) checkLengths(bytes.subarray(start, start + length));
+        at = start + length;
+    }
+}
+test("the certificate is written strictly, and one that the app can't read is replaced", () => {
+    const home = path.join(dir, "damaged");
+    const good = ownCertificate(home);
+    const { raw } = new X509Certificate(good.cert);
+    checkLengths(raw);
+    assert.equal(ownCertificate(home).fingerprint, good.fingerprint);
+
+    // How it was written at first: the second length takes a byte more than it needs
+    assert.deepEqual([...raw.subarray(4, 6)], [0x30, 0x81]);
+    const damaged = Buffer.concat([raw.subarray(0, 4), Buffer.from([0x30, 0x82, 0x00]), raw.subarray(6)]);
+    damaged.writeUInt16BE(raw.readUInt16BE(2) + 1, 2);
+    const key = good.key.slice(0, good.key.indexOf("-----BEGIN CERTIFICATE"));
+    fs.writeFileSync(path.join(home, ".devdrop/certificate.pem"), key + new X509Certificate(damaged));
+    const next = ownCertificate(home);
+    assert.notEqual(next.fingerprint, good.fingerprint);
+    checkLengths(new X509Certificate(next.cert).raw);
+    assert.equal(ownCertificate(home).fingerprint, next.fingerprint);
 });
 
 test("on a panel behind a web server, DevDrop leaves HTTPS to that", { timeout: 60_000 }, async () => {
