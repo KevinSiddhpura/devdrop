@@ -11,7 +11,7 @@ import { COOKIE } from '../../src/app.js';
 import { Connections } from '../../src/connections/connections.js';
 import { Desktop } from '../../src/desktop.js';
 import { allow, begin, now, put } from '../helpers/clouds.js';
-import { backend, FULL, realBackend, SESSION, skipReal, startService, tempDir, TOKEN, vault } from '../helpers/harness.js';
+import { backend, FULL, ownServer, realBackend, SESSION, skipReal, startService, tempDir, TOKEN, vault } from '../helpers/harness.js';
 
 let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.BROWSER || undefined }); });
@@ -646,3 +646,28 @@ inBrowser('a sign-in can be cancelled, and the page opened again', async (page, 
   await form.waitFor({ state: 'hidden' });
   await page.getByText('Where do you keep your files?').waitFor();
 });
+
+inBrowser('every way to set up a server is explained', async (page, { open, picture }) => {
+  await open();
+  await page.getByRole('button', { name: /^Your own server/ }).click();
+  const form = page.getByRole('dialog', { name: 'Connect your own server' });
+  await button(form, 'I don\'t have a server yet').click();
+  await form.getByRole('radio', { name: 'Server in use' }).click();
+  await form.getByText(/^curl .*install\.sh \| sudo bash -s -- --port 8443$/).waitFor();
+  await picture('server-setup-port');
+  await form.getByRole('radio', { name: 'Pterodactyl' }).click();
+  assert.match(await form.getByRole('link', { name: /^DevDrop egg/ }).getAttribute('href'), /egg-devdrop\.json$/);
+  await picture('server-setup-panel');
+});
+
+inBrowser('a server with its own certificate is connected with its link', async (page, { open, picture }) => {
+  const s = await ownServer();
+  await open();
+  await page.getByRole('button', { name: /^Your own server/ }).click();
+  const form = page.getByRole('dialog', { name: 'Connect your own server' });
+  await form.getByLabel('Connection link').fill(s.link());
+  await button(form, 'Connect').click();
+  await form.waitFor({ state: 'hidden' });
+  await page.getByText('Connected').first().waitFor();
+  await picture('server-own-certificate');
+}, { skip: skipReal });

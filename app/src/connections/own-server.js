@@ -1,8 +1,11 @@
 // Talking to a DevDrop backend that somebody hosts. The token only ever goes to the address it was saved for.
+import { createHash, X509Certificate } from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
+import { isIP } from 'node:net';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import tls from 'node:tls';
 import { coded } from '../shared/coded.js';
 import { Problem } from '../shared/problem.js';
 
@@ -29,12 +32,46 @@ export function parseAddress(text) {
   return url.origin + url.pathname.replace(/\/+$/, '');
 }
 
-/** A connection link has the address in it, and a code that lets one computer in once. Null for anything else. */
+/**
+ * A connection link has the address in it, and a code that lets one computer in once. Null for anything else.
+ * A server with its own certificate adds the fingerprint of that. It's kept as a part of the secret, so it can't be swapped in the list of connections.
+ */
 export function parseLink(text) {
-  const [, address, code] = /^([^\s#]+)#connect=(ddc_[\w-]+)$/.exec(String(text ?? '').trim()) ?? [];
+  const [, address, code] = /^([^\s#]+)#connect=(ddc_[\w-]+(?:&cert=[\w-]{43})?)$/.exec(String(text ?? '').trim()) ?? [];
   return code ? { address, secret: code } : null;
 }
 const isInvite = (secret) => secret.startsWith('ddc_');
+/** The token, and which certificate the server has to have. Without one, it needs a certificate that computers know. */
+const opened = (secret) => { const [token, cert] = secret.split('&cert='); return { token, cert }; };
+
+const seen = new Map(); // address and fingerprint -> the certificate itself
+/** Gets the certificate that belongs to a fingerprint. Nothing is sent to the server yet, so one that has another certificate learns nothing. */
+async function certificate(address, cert, signal) {
+  const key = `${address} ${cert}`;
+  if (!seen.has(key)) {
+    const { hostname, port } = new URL(address);
+    const host = hostname.replace(/^\[|\]$/g, '');
+    const raw = await new Promise((resolve, reject) => {
+      // It's checked right below, against the fingerprint instead of against the authorities that computers know.
+      const line = tls.connect({ host, port: port || 443, servername: isIP(host) ? '' : host, rejectUnauthorized: false, timeout: TIMEOUT });
+      const stop = () => line.destroy(signal.reason);
+      signal?.addEventListener('abort', stop, { once: true });
+      line.once('secureConnect', () => { resolve(line.getPeerCertificate().raw); line.destroy(); });
+      line.once('timeout', () => line.destroy(Object.assign(new Error('It didn\'t answer'), { name: 'TimeoutError' })));
+      line.once('error', reject).once('close', () => { signal?.removeEventListener('abort', stop); reject(Object.assign(new Error('The connection was closed'), { code: 'ECONNRESET' })); });
+      if (signal?.aborted) stop();
+    });
+    if (!raw || createHash('sha256').update(raw).digest('base64url') !== cert) throw OTHER();
+    seen.set(key, new X509Certificate(raw).toString());
+  }
+  return seen.get(key);
+}
+const OTHER = () => new Problem('This server isn\'t the one you connected to', 'It has another certificate than before. DevDrop may have been set up anew there, or something in between pretends to be your server.', 'Nothing was sent. If you set it up anew, make a new connection link there and paste it under Edit.');
+/** What a request needs to be sure of the server. From here on, only this very certificate is let through, whatever address is in it. */
+async function trust({ address, secret }, signal) {
+  const { cert } = opened(secret);
+  return cert ? { ca: await certificate(address, cert, signal), checkServerIdentity: () => undefined } : {};
+}
 
 const CODES = {
   ENOTFOUND: ['There is no server at this address', 'Check the address for typing mistakes, and your internet connection.'],
@@ -50,7 +87,7 @@ function unreachable(err) {
   if (err.code === 'ENOSPC' || (['EACCES', 'EPERM', 'EROFS', 'ENOENT'].includes(err.code) && err.path)) return new Problem('The file couldn\'t be saved on this computer', err.code === 'ENOSPC' ? 'The disk is full.' : err.message, 'Check the folder for downloads, then try again.');
   const code = err.cause?.code ?? err.code ?? '';
   if (err.name === 'TimeoutError') return new Problem(...pair(CODES.UND_ERR_CONNECT_TIMEOUT));
-  if (isCertificate(code)) return new Problem('The server\'s security certificate can\'t be trusted', `The check said ${code}.`, 'Nothing was sent. Renew or repair the certificate on the server, for example with Certbot.');
+  if (isCertificate(code)) return new Problem('The server\'s security certificate can\'t be trusted', `The check said ${code}.`, 'Nothing was sent. If DevDrop makes its own certificate there, paste a connection link instead of the token. Otherwise renew the certificate on the server, for example with Certbot.');
   return CODES[code] ? new Problem(...pair(CODES[code])) : new Problem('The server can\'t be reached', err.cause?.message ?? err.message, 'Check the address and your internet connection.');
 }
 const pair = ([title, fix]) => [title, '', fix];
@@ -93,17 +130,20 @@ function judge(status, answer, { location, address }) {
 }
 
 /** One question and its answer. `most` is how long the answer may be. */
-async function ask({ address, secret }, method, path, { body, signal, timeout = TIMEOUT, most } = {}) {
+async function ask(to, method, path, { body, signal, timeout = TIMEOUT, most } = {}) {
   const limit = AbortSignal.timeout(timeout);
+  const ends = signal ? AbortSignal.any([signal, limit]) : limit;
+  const text = body && JSON.stringify(body);
   let res;
   let answer;
   try {
     // A redirect isn't followed, because the token would go along to wherever it leads.
-    res = await fetch(`${address}/${path}`, { method, redirect: 'manual', headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body), signal: signal ? AbortSignal.any([signal, limit]) : limit });
-    answer = await readJson(res.body, most);
-  } catch (err) { throw err instanceof Problem ? err : unreachable(err); }
-  judge(res.status, answer, { location: res.headers.get('location'), address });
-  return { ok: res.ok, status: res.status, answer };
+    const out = await open(to, method, path, { Accept: 'application/json', ...(text && { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(text) }) }, ends);
+    res = await new Promise((resolve, reject) => { out.on('response', resolve).on('error', reject).end(text); });
+    answer = await readJson(res, most);
+  } catch (err) { throw err instanceof Problem ? err : unreachable(ends.aborted ? ends.reason : err); } finally { res?.destroy(); }
+  judge(res.statusCode, answer, { location: res.headers.location, address: to.address });
+  return { ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, answer };
 }
 
 /** Signs in and asks how much is stored there. Throws a Problem when that doesn't work. */
@@ -130,8 +170,10 @@ export async function connect({ address, secret }, { name, ...more } = {}) {
   if (isInvite(secret)) {
     try {
       const { token } = await manage({ address, secret }, 'POST', 'devices', { ...more, body: { name } });
-      return { secret: token, about: await inspect({ address, secret: token }, more) };
-    } catch (err) { throw err.code === 'token' ? new Problem('This link doesn\'t work any more', 'A link works once, and only for an hour.', 'Make a new one on your server: run "sudo devdrop connect" there, or open its address in a browser, sign in and choose Connect the app.') : err; }
+      const { cert } = opened(secret);
+      const own = cert ? `${token}&cert=${cert}` : token;
+      return { secret: own, about: await inspect({ address, secret: own }, more) };
+    } catch (err) { throw err.code === 'token' ? new Problem('This link doesn\'t work any more', 'A link works once, and only for an hour.', 'Make a new one on your server: run "sudo devdrop connect" there, type connect in the console of a panel, or open its address in a browser, sign in and choose Connect the app.') : err; }
   }
   const about = await inspect({ address, secret }, more);
   if (!about.manage) return { secret, about };
@@ -157,13 +199,14 @@ export const purge = (to, id, more) => manage(to, 'DELETE', id === undefined ? '
 
 const IDLE = 60_000; // How long a transfer may stand still.
 function counted(onBytes) { return new Transform({ transform(chunk, _, next) { onBytes(chunk.length); next(null, chunk); } }); }
-/** A request whose body or answer is a whole file. It isn't kept in memory, and redirects aren't followed. */
-function open({ address, secret }, method, path, headers, signal) {
-  const url = new URL(`${address}/api/${path}`);
+/** A request that isn't sent yet. Nothing of it is kept in memory, and redirects aren't followed. */
+async function open(to, method, path, headers, signal) {
+  const trusted = await trust(to, signal);
+  const url = new URL(`${to.address}/${path}`);
   const web = url.protocol === 'https:' ? https : http;
   // Each has a line of its own that stays open, or a server that refuses a file would close it before its reason has come through.
-  const agent = new web.Agent({ keepAlive: true });
-  const out = web.request(url, { method, agent, signal, headers: { Authorization: `Bearer ${secret}`, ...headers } });
+  const agent = new web.Agent({ keepAlive: true, ...trusted });
+  const out = web.request(url, { method, agent, signal, headers: { Authorization: `Bearer ${opened(to.secret).token}`, ...headers } });
   out.once('close', () => agent.destroy());
   out.setTimeout(IDLE, () => out.destroy(Object.assign(new Error('It stood still for too long'), { name: 'TimeoutError' })));
   return out;
@@ -172,9 +215,12 @@ function open({ address, secret }, method, path, headers, signal) {
 /** Sends `body`, which has to be exactly `size` bytes. */
 export async function upload(to, { path, body, size, conflict, version, signal, onBytes = () => {} }) {
   let through;
+  body.on('error', () => {}); // It can break before the request below listens to it.
   try {
+    await trust(to, signal);
+    if (body.errored) throw body.errored;
+    const out = await open(to, 'PUT', `api/content?path=${q(path)}&conflict=${q(conflict)}${version ? `&version=${q(version)}` : ''}`, { 'Content-Type': 'application/octet-stream', 'Content-Length': size }, signal);
     const { status, headers, answer } = await new Promise((resolve, reject) => {
-      const out = open(to, 'PUT', `content?path=${q(path)}&conflict=${q(conflict)}${version ? `&version=${q(version)}` : ''}`, { 'Content-Type': 'application/octet-stream', 'Content-Length': size }, signal);
       out.on('response', (res) => {
         // A refusal can come before everything is sent. Its reason is what counts, not that the connection closes then.
         readJson(res).catch(() => null).then((answer) => resolve({ status: res.statusCode, headers: res.headers, answer }));
@@ -183,7 +229,7 @@ export async function upload(to, { path, body, size, conflict, version, signal, 
       // Not pipeline(), because that would close `body` too, and with it the line to whoever has to hear what went wrong.
       through = counted(onBytes);
       body.on('error', reject).pipe(through).pipe(out);
-    }).finally(() => { body.unpipe(through); });
+    }).finally(() => { if (through) body.unpipe(through); });
     judge(status, answer, { location: headers.location, address: to.address });
     if (status !== 201 || !answer?.path) throw OLD();
     return answer;
@@ -197,8 +243,8 @@ export async function upload(to, { path, body, size, conflict, version, signal, 
 export async function download(to, { path, from = 0, version, sink, signal, onStart = () => {}, onBytes = () => {} }) {
   let res;
   try {
+    const out = await open(to, 'GET', `api/content?path=${q(path)}`, from && version ? { Range: `bytes=${from}-`, 'If-Range': version } : {}, signal);
     res = await new Promise((resolve, reject) => {
-      const out = open(to, 'GET', `content?path=${q(path)}`, from && version ? { Range: `bytes=${from}-`, 'If-Range': version } : {}, signal);
       out.on('response', resolve).on('error', reject).end();
     });
     if (![200, 206].includes(res.statusCode)) {

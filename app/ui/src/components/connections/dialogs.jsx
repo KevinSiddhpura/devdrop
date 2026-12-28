@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, Copy, Plus } from 'lucide-react';
 import { cn } from 'cn';
-import { api, at, get, loadSaved, set, signIn, tell, useApp, visit } from '@/lib/store';
+import { api, at, get, loadSaved, opens, set, signIn, tell, useApp, visit } from '@/lib/store';
 import { isCloud, KINDS, kindOf } from '@/lib/kinds';
 import { byGroup, unfold } from '@/lib/groups';
 import { AUTHOR } from '@/lib/author';
-import { ErrorNote, Field, Fold, Note, Row, Todo } from '@/components/common/bits';
+import { ErrorNote, Field, Fold, Note, Row, Segments, Todo } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -43,15 +43,39 @@ const useForm = (start) => { const [form, setForm] = useState(start); return [fo
 const Token = (props) => <Field label="Token" type="password" hint="It's AUTH_TOKEN in the .env file on your server." {...props} />;
 const isLink = (text) => /#connect=\S/.test(text);
 
-/** One line that turns an empty Linux server into a DevDrop one. */
-export function ServerSetup() {
-  const line = `curl -fsSL ${AUTHOR.install} | sudo bash`;
-  const copy = () => navigator.clipboard.writeText(line).then(() => tell('Copied'), () => tell('Select the line to copy it'));
-  return <Todo items={[
+function Line({ children }) {
+  const copy = () => navigator.clipboard.writeText(children).then(() => tell('Copied'), () => tell('Select the line to copy it'));
+  return <><code className="border bg-raised p-3 text-sm select-all wrap-anywhere">{children}</code><span><Button type="button" size="sm" variant="outline" onClick={copy}><Copy aria-hidden="true" />Copy</Button></span></>;
+}
+const Out = ({ to, children }) => <a className="underline underline-offset-4" href={to} target="_blank" rel="noreferrer" aria-label={`${children}, ${opens()}`}>{children}</a>;
+const INSTALL = `curl -fsSL ${AUTHOR.install} | sudo bash`;
+const LAST = 'It ends with a connection link. Paste that into DevDrop.';
+/** Every way ends with the same connection link. The first one is right for most people. */
+const WAYS = {
+  empty: ['Empty server', () => [
     'Rent a small Linux server with Ubuntu or Debian, or use one you have.',
-    <span className="grid gap-2">Sign in to it and paste this line. It sets up everything, with HTTPS.<code className="border bg-raised p-3 text-sm select-all wrap-anywhere">{line}</code><span><Button type="button" size="sm" variant="outline" onClick={copy}><Copy aria-hidden="true" />Copy</Button></span></span>,
-    'It ends with a connection link. Paste that into DevDrop.',
-  ]} />;
+    <span className="grid gap-2">Sign in to it and paste this line. It sets up everything, with HTTPS.<Line>{INSTALL}</Line></span>,
+    LAST,
+  ]],
+  shared: ['Server in use', () => [
+    <span className="grid gap-2">For a Linux server that runs a website already. Sign in to it and paste this line. DevDrop gets port 8443, and nothing else changes.<Line>{`${INSTALL} -s -- --port 8443`}</Line></span>,
+    'If your hosting provider has a firewall, allow port 8443 there.',
+    LAST,
+  ]],
+  panel: ['Pterodactyl', () => [
+    <span>Download the <Out to={AUTHOR.egg}>DevDrop egg</Out>, and import it in the admin area under Nests. Pelican works too.</span>,
+    'Make a server with it and start it. There\'s nothing to fill in.',
+    'Its console shows a connection link. Paste that into DevDrop. For another computer, type connect in the console.',
+    <span>Not an admin of the panel? <Out to={`${AUTHOR.project}#on-a-pterodactyl-panel`}>Use a Node.js server</Out> instead.</span>,
+  ]],
+};
+/** How to turn a server into a DevDrop one. */
+export function ServerSetup() {
+  const [way, setWay] = useState('empty');
+  return <div className="grid gap-4">
+    <Segments label="What kind of server" value={way} onChange={setWay} options={Object.entries(WAYS).map(([key, [name]]) => [key, name])} />
+    <Todo key={way} items={WAYS[way][1]()} />
+  </div>;
 }
 
 /** Which kind to connect to. The ones this copy can't connect to yet say so. */
@@ -97,7 +121,7 @@ function Add({ start }) {
     <FormDialog go={picked && Boolean(by)} title={picked ? `Connect ${KINDS[kind].name.replace('Your', 'your')}` : 'New connection'} about={!picked ? 'Where are the files you want to manage?' : by ? 'You can connect more accounts later.' : 'Your server gives you a link for this.'} yes={by ? `Sign in with ${by}` : 'Connect'} busyText={by ? 'Waiting…' : 'Connecting…'} ready={Boolean(by || link || (form.address.trim() && form.secret.trim()))} onClose={() => set({ adding: false })} onStop={page?.stop} onSave={save}>
       {!page && !picked && <KindPicker value={kind} onChange={setKind} ready={ready} />}
       <Waiting by={by} page={page} />
-      {!by && <><Field label="Connection link" placeholder="https://files.example.com/#connect=…" hint={'Your server shows it at the end of its setup. For a new one, run "sudo devdrop connect" there. Its plain address works too, with a token.'} inputMode="url" value={form.address} onChange={type('address')} />
+      {!by && <><Field label="Connection link" placeholder="https://files.example.com/#connect=…" hint={'Your server shows it at the end of its setup. For a new one, run "sudo devdrop connect" there, or type connect in the console of a panel. Its plain address works too, with a token.'} inputMode="url" value={form.address} onChange={type('address')} />
         {form.address.trim() && !link && <Token value={form.secret} onChange={type('secret')} />}
         <Fold title="I don't have a server yet"><ServerSetup /></Fold></>}
       {!page && !(picked && by) && <Fold title="Name and group (optional)"><div className="grid gap-5 sm:grid-cols-2 [&>*]:content-start">

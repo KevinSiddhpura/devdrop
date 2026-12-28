@@ -27,6 +27,22 @@ It installs everything, sets up HTTPS and prints a link. Paste that link into th
 
 You don't need a domain. If you have one that points to the server, add it to the end: `... | sudo bash -s -- files.example.com`
 
+### On a server that's in use
+
+If the server runs a website already, give DevDrop a port of its own. It doesn't touch the website:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install.sh | sudo bash -s -- --port 8443
+```
+
+Allow that port in the firewall of your hosting provider, if it has one. On a Linux machine at home, put its address in your network in front: `... | sudo bash -s -- 192.168.1.20 --port 8443`
+
+DevDrop then [makes its own certificate](#its-own-certificate). To use a domain and a normal certificate instead, set it up [behind Nginx](#behind-nginx).
+
+### Commands on the server
+
+These work after either of the two lines above.
+
 | Command on the server | What it does |
 |---|---|
 | `sudo devdrop connect` | Prints a link for one more computer |
@@ -34,6 +50,30 @@ You don't need a domain. If you have one that points to the server, add it to th
 | `sudo devdrop log` | Shows what went wrong |
 
 Files are in `/var/lib/devdrop`, and the settings and tokens in `/etc/devdrop/devdrop.env`.
+
+### On a Pterodactyl panel
+
+This works on Pterodactyl and Pelican. There are no settings to fill in.
+
+**If you manage the panel:**
+
+1. Download [egg-devdrop.json](pterodactyl/egg-devdrop.json).
+2. In the admin area, open **Nests**, choose **Import Egg** and select the file.
+3. Make a server with the DevDrop egg. 512 MB of memory is enough. Its disk space is what your files can use.
+
+**If you rent a server on somebody else's panel:** choose their Node.js server, with Node.js 22 or newer. Set the Git repository to `https://github.com/KevinSiddhpura/devdrop` and the main file to `server.js`.
+
+Then start the server. The console shows a connection link to paste into the [desktop app](#desktop-app).
+
+| In the console | What it does |
+|---|---|
+| `connect` | Shows a link for one more computer |
+| `stop` | Stops DevDrop |
+
+To update, choose **Reinstall Server** in the server's settings on the panel. With the DevDrop egg, your files and settings stay. On somebody else's Node.js server, ask first what reinstalling deletes.
+
+- **The link has the wrong address:** DevDrop looks its public address up. In your home network, or when you want to use a domain, set **Address** on the **Startup** page, with the port: `https://192.168.1.20:2031`. On a Node.js server, put `DOMAIN=https://192.168.1.20:2031` in the `.env` file.
+- **You have a web server with HTTPS in front:** set the address without a port, such as `https://files.example.com`. DevDrop then leaves HTTPS to it. Let it pass everything to the server's IP address and port, as shown under [Behind Nginx](#behind-nginx), and use a firewall so that nothing else can reach that port.
 
 ### On your own computer
 
@@ -48,6 +88,8 @@ npm start
 ```
 
 `npm run setup` asks for your public address, then creates a `.env` file with random tokens and prints the one you sign in with. Open the address in your browser and paste the token. For the desktop app, run `npm run connect` and paste the link it prints.
+
+To reach it from other computers in your network, give setup this computer's address with a port, such as `npm run setup -- https://192.168.1.20:3000`. DevDrop then [makes its own certificate](#its-own-certificate).
 
 ## Desktop app
 
@@ -76,6 +118,7 @@ Settings come from `.env` or from real environment variables, which win. Restart
 | `AUTH_TOKEN` | required | Full access: the dashboard, uploads, listing and deleting |
 | `UPLOAD_TOKEN` | none | Can only upload. Used in the ShareX file when set, and good for scripts and bots |
 | `DOMAIN` | `http://localhost:PORT` | Public address, used in the links that uploads return |
+| `HTTPS` | `false` | `true` makes DevDrop do HTTPS itself, with [its own certificate](#its-own-certificate). `auto` does so unless `DOMAIN` has another port than DevDrop, which means that a web server is in front |
 | `RANDOM_NAMES` | `false` | Adds random characters to file names so that links cannot be guessed. Setup turns this on |
 | `PORT` | `3000` | Port to listen on. `SERVER_PORT` wins over it, for Pterodactyl |
 | `HOST` | `0.0.0.0` | Network address to listen on |
@@ -137,9 +180,17 @@ Trash and connected computers are kept in hidden folders inside `UPLOAD_DIR`, so
 
 ## Deploying
 
-### Next to an existing web server
+### Its own certificate
 
-The line in [Quick start](#on-a-server) needs ports 80 and 443 for itself. If Nginx already uses them, install Node.js with [nvm](https://github.com/nvm-sh/nvm), then DevDrop:
+A certificate that every browser knows needs port 80 or 443, or a domain. Without those, DevDrop makes its own. The connection is just as well encrypted, and the connection link tells the desktop app which certificate is the right one, so nobody can pretend to be your server.
+
+Browsers don't know that certificate and warn about it. Everyone who opens a link to one of your files sees that warning too. If you share a lot of links, use a domain, with [the first line](#on-a-server) or [behind Nginx](#behind-nginx).
+
+The certificate is in `.devdrop` inside `UPLOAD_DIR`. If it is deleted, DevDrop makes a new one, and every computer needs a new connection link.
+
+### Behind Nginx
+
+Install Node.js with [nvm](https://github.com/nvm-sh/nvm), then DevDrop:
 
 ```bash
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.42.0/install.sh | bash
@@ -194,25 +245,10 @@ sudo apt install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d files.example.com
 ```
 
-### Pterodactyl
-
-Use a Node.js egg with Node 22 or newer and the startup command `node server.js`. Set these variables, or put them in a `.env` file:
-
-```env
-SERVER_PORT=2031
-DOMAIN=https://files.example.com
-AUTH_TOKEN=<openssl rand -hex 32>
-UPLOAD_TOKEN=<openssl rand -hex 32>
-RANDOM_NAMES=true
-TRUST_PROXY=1
-```
-
-On the host, use the Nginx configuration above with `proxy_pass http://SERVER_IP:SERVER_PORT;`. Keep `HOST` at its default, and use a firewall so that only Nginx can reach the port.
-
 ## Security
 
 - **Anyone with a file's link can open it.** Turn on `RANDOM_NAMES` so that links cannot be guessed, and do not upload secrets.
-- **Use HTTPS**, or your token can be read on the network.
+- **Use HTTPS**, or your token can be read on the network. Every way under [Quick start](#quick-start) sets it up, except on your own computer without an address.
 - **Give scripts and other devices `UPLOAD_TOKEN`**, so that a leaked copy cannot list or delete files. To replace a token, change it in `.env` and restart.
 - **Set `TRUST_PROXY` to the real number of proxies.** If it is too high, visitors can fake their address and avoid the limits.
 - **A connection link gives full access to one computer.** It works once and for one hour. Don't send it to anyone.

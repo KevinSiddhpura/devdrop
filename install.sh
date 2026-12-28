@@ -6,6 +6,10 @@
 # Without a domain, it uses the server's IP address. With one that points to the server:
 #
 #   curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install.sh | sudo bash -s -- files.example.com
+#
+# On a machine that already has a web server, or without ports 80 and 443, DevDrop can do HTTPS itself on another port:
+#
+#   curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install.sh | sudo bash -s -- --port 8443
 set -euo pipefail
 
 SOURCE=https://codeload.github.com/KevinSiddhpura/devdrop/tar.gz/refs/heads/main
@@ -17,6 +21,7 @@ DATA=/var/lib/devdrop
 WEB=/var/lib/devdrop-web # Keys of the certificates. Only the web server can read them.
 SETTINGS=/etc/devdrop
 PORT=3210
+OWN_PORT= # Set when DevDrop does HTTPS itself, without Caddy
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31m%s\033[0m\n' "$1" >&2; shift; for line in "$@"; do echo "$line" >&2; done; exit 1; }
@@ -24,6 +29,28 @@ get() { curl -fsSL --proto '=https' --retry 3 --connect-timeout 20 "$@"; }
 random() { od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; }
 is_ip() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
 is_private() { [[ $1 =~ ^(10|127|0)\. || $1 =~ ^192\.168\. || $1 =~ ^169\.254\. || $1 =~ ^172\.(1[6-9]|2[0-9]|3[01])\. || $1 =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\. ]]; }
+
+current() { [[ ! -f $SETTINGS/devdrop.env ]] || sed -n "s/^$1=//p" "$SETTINGS/devdrop.env"; }
+
+# Sets GIVEN to the address, if there is one, and OWN_PORT. An update keeps the port from last time.
+options() {
+    GIVEN=
+    while (($#)); do
+        case $1 in
+            --port) [[ $# -gt 1 ]] || fail "The port is missing." "Such as: --port 8443"; OWN_PORT=$2; shift ;;
+            --port=*) OWN_PORT=${1#*=} ;;
+            -*) fail "\"$1\" isn't something this can do." "It only takes an address and --port." ;;
+            *) GIVEN=$1 ;;
+        esac
+        shift
+    done
+    if [[ -z $OWN_PORT && $(current HTTPS) == true ]]; then OWN_PORT=$(current PORT); fi
+    [[ -n $OWN_PORT ]] || return 0
+    if ! [[ $OWN_PORT =~ ^[1-9][0-9]{3,4}$ ]] || ((OWN_PORT < 1024 || OWN_PORT > 65535)); then
+        fail "\"$OWN_PORT\" can't be the port." "Choose a number from 1024 to 65535, such as 8443."
+    fi
+    PORT=$OWN_PORT
+}
 
 check() {
     [[ $(id -u) == 0 ]] || fail "This has to run as root." 'Put "sudo" in front of "bash", as in the line you copied.'
@@ -39,9 +66,14 @@ check() {
     done
     # Something else, such as Nginx, may be using the web already. That isn't touched.
     local taken
+    if [[ -n $OWN_PORT ]]; then
+        taken=$(ss -Hltn "( sport = :$OWN_PORT )")
+        if [[ -n $taken && $(current PORT) != "$OWN_PORT" ]]; then fail "Another program on this server already uses port $OWN_PORT." "Nothing was changed. Choose another one after --port."; fi
+        return
+    fi
     taken=$(ss -Hltnp '( sport = :80 or sport = :443 )')
     if [[ -n $taken ]] && ! systemctl is-active --quiet devdrop-web; then
-        fail "Another program on this server already uses port 80 or 443: $(grep -o '(("[^"]*' <<< "$taken" | cut -c4- | sort -u | paste -sd ' ' || true)" "Nothing was changed. Set DevDrop up behind it instead: https://github.com/KevinSiddhpura/devdrop#next-to-an-existing-web-server"
+        fail "Another program on this server already uses port 80 or 443: $(grep -o '(("[^"]*' <<< "$taken" | cut -c4- | sort -u | paste -sd ' ' || true)" "Nothing was changed. To give DevDrop a port of its own instead, add this to the end of the line you pasted: -s -- --port 8443" "Or set it up behind your web server: https://github.com/KevinSiddhpura/devdrop#behind-nginx"
     fi
 }
 
@@ -50,7 +82,7 @@ choose_address() {
     ADDRESS=${1:-}
     ADDRESS=${ADDRESS#https://}
     ADDRESS=${ADDRESS%/}
-    if [[ -z $ADDRESS && -f $SETTINGS/devdrop.env ]]; then ADDRESS=$(sed -n 's|^DOMAIN=https://||p' "$SETTINGS/devdrop.env"); fi
+    if [[ -z $ADDRESS && -f $SETTINGS/devdrop.env ]]; then ADDRESS=$(current DOMAIN); ADDRESS=${ADDRESS#https://}; ADDRESS=${ADDRESS%:*}; fi
     if [[ -z $ADDRESS ]]; then
         ADDRESS=$(ip -4 route get 1.1.1.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)
         # Many hosts give a server a private address, and only know the public one outside.
@@ -82,43 +114,62 @@ download() {
     (cd "$WORK" && grep -F "  $file" <<< "$sums" | sha256sum -c --quiet -) || fail "The download of Node.js is damaged." "Try again."
     tar -C "$WORK/new/node" --strip-components=1 -xJf "$WORK/$file"
 
-    get "https://github.com/caddyserver/caddy/releases/download/v$CADDY/caddy_${CADDY}_linux_$CADDY_ARCH.tar.gz" -o "$WORK/caddy.tar.gz"
-    echo "$CADDY_SHA512  $WORK/caddy.tar.gz" | sha512sum -c --quiet - || fail "The download of Caddy is damaged." "Try again."
-    tar -C "$WORK/new" -xzf "$WORK/caddy.tar.gz" caddy
-
+    [[ -n $OWN_PORT ]] || download_caddy
     (cd "$WORK/new/app" && PATH="$WORK/new/node/bin:$PATH" npm ci --omit=dev --no-audit --no-fund --loglevel=error)
     chown -R root:root "$WORK/new"
     chmod -R u=rwX,go=rX "$WORK/new"
 }
 
+download_caddy() {
+    get "https://github.com/caddyserver/caddy/releases/download/v$CADDY/caddy_${CADDY}_linux_$CADDY_ARCH.tar.gz" -o "$WORK/caddy.tar.gz"
+    echo "$CADDY_SHA512  $WORK/caddy.tar.gz" | sha512sum -c --quiet - || fail "The download of Caddy is damaged." "Try again."
+    tar -C "$WORK/new" -xzf "$WORK/caddy.tar.gz" caddy
+}
+
+# Changes one setting, and leaves the others and the comments alone.
+put() {
+    if grep -q "^$1=" "$SETTINGS/devdrop.env"; then sed -i "s|^$1=.*|$1=$2|" "$SETTINGS/devdrop.env"; else echo "$1=$2" >> "$SETTINGS/devdrop.env"; fi
+}
+
 settings() {
-    say "Setting it up for https://$ADDRESS"
+    local place=https://$ADDRESS${OWN_PORT:+:$OWN_PORT}
+    say "Setting it up for $place"
     id devdrop > /dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin devdrop
     id devdrop-web > /dev/null 2>&1 || useradd --system --home-dir "$WEB" --shell /usr/sbin/nologin devdrop-web
     install -d -m 755 "$SETTINGS"
     install -d -m 700 -o devdrop -g devdrop "$DATA" "$DATA/uploads" "$DATA/logs"
     install -d -m 700 -o devdrop-web -g devdrop-web "$WEB"
 
-    if [[ -f $SETTINGS/devdrop.env ]]; then
-        sed -i "s|^DOMAIN=.*|DOMAIN=https://$ADDRESS|" "$SETTINGS/devdrop.env"
-    else
+    if [[ ! -f $SETTINGS/devdrop.env ]]; then
         (umask 077 && cat > "$SETTINGS/devdrop.env") << EOF
 # After a change: sudo systemctl restart devdrop
 # What each one does: https://github.com/KevinSiddhpura/devdrop#settings
-DOMAIN=https://$ADDRESS
+DOMAIN=$place
 AUTH_TOKEN=$(random)
 UPLOAD_TOKEN=$(random)
 RANDOM_NAMES=true
 MAX_FILE_SIZE=10GB
 TRASH_DAYS=30
-HOST=127.0.0.1
-PORT=$PORT
-TRUST_PROXY=1
 UPLOAD_DIR=$DATA/uploads
 LOG_DIR=$DATA/logs
 EOF
     fi
+    put DOMAIN "$place"
+    put PORT "$PORT"
+    if [[ -n $OWN_PORT ]]; then
+        put HTTPS true
+        put HOST 0.0.0.0
+        put TRUST_PROXY 0
+    else
+        put HTTPS false
+        put HOST 127.0.0.1
+        put TRUST_PROXY 1
+        web_settings
+    fi
+    services
+}
 
+web_settings() {
     # Let's Encrypt only gives certificates for IP addresses that last six days. Caddy renews them by itself.
     local global="" tls=""
     if is_ip "$ADDRESS"; then
@@ -138,7 +189,9 @@ $ADDRESS {
 }
 EOF
     "$WORK/new/caddy" validate --config "$SETTINGS/Caddyfile" --adapter caddyfile > "$WORK/caddy.log" 2>&1 || { cat "$WORK/caddy.log" >&2; fail "The web server doesn't accept its settings."; }
+}
 
+services() {
     local shared="Restart=always
 RestartSec=3
 NoNewPrivileges=yes
@@ -170,7 +223,7 @@ $shared
 [Install]
 WantedBy=multi-user.target
 EOF
-    cat > /etc/systemd/system/devdrop-web.service << EOF
+    [[ -n $OWN_PORT ]] || cat > /etc/systemd/system/devdrop-web.service << EOF
 [Unit]
 Description=HTTPS for DevDrop
 After=network-online.target devdrop.service
@@ -212,25 +265,41 @@ start() {
     rm -rf "$HOME_DIR.old"
     mv "$HOME_DIR" "$HOME_DIR.old"
     mv "$WORK/new" "$HOME_DIR"
-    if command -v ufw > /dev/null && ufw status | grep -q '^Status: active'; then ufw allow 80,443/tcp > /dev/null; fi
+    if command -v ufw > /dev/null && [[ $(ufw status) == *"Status: active"* ]]; then ufw allow "${OWN_PORT:-80,443}/tcp" > /dev/null; fi
+    local programs=(devdrop devdrop-web) here=("http://127.0.0.1:$PORT/")
+    if [[ -n $OWN_PORT ]]; then
+        programs=(devdrop)
+        here=(--insecure "https://127.0.0.1:$PORT/") # Its own certificate, and it's this very machine
+        if [[ -f /etc/systemd/system/devdrop-web.service ]]; then
+            systemctl disable --quiet --now devdrop-web
+            rm /etc/systemd/system/devdrop-web.service
+        fi
+    fi
     systemctl daemon-reload
-    systemctl enable --quiet devdrop devdrop-web
-    systemctl restart devdrop devdrop-web
+    systemctl enable --quiet "${programs[@]}"
+    systemctl restart "${programs[@]}"
 
     for _ in {1..30}; do
-        if curl -fs "http://127.0.0.1:$PORT/" > /dev/null; then rm -rf "$HOME_DIR.old"; return; fi
+        if curl -fs "${here[@]}" > /dev/null; then rm -rf "$HOME_DIR.old"; return; fi
         sleep 1
     done
     journalctl -u devdrop -n 20 --no-pager >&2 || true
     if [[ -f $HOME_DIR.old/app/server.js ]]; then
         rm -rf "$HOME_DIR" && mv "$HOME_DIR.old" "$HOME_DIR"
-        systemctl restart devdrop devdrop-web
+        systemctl restart "${programs[@]}"
         fail "The new version doesn't start, so the one before is back."
     fi
     fail "DevDrop doesn't start. Its last messages are above."
 }
 
 finish() {
+    if [[ -n $OWN_PORT ]]; then
+        say "DevDrop is ready"
+        /usr/local/bin/devdrop connect
+        echo "If your hosting provider has a firewall, allow port $OWN_PORT there."
+        echo 'For another computer, run "sudo devdrop connect" again.'
+        return
+    fi
     say "Getting a certificate for HTTPS"
     local secure="" trust=()
     # Caddy makes its own for an address that's only reachable at home or in an office.
@@ -252,8 +321,9 @@ finish() {
 }
 
 main() {
+    options "$@"
     check
-    choose_address "${1:-}"
+    choose_address "$GIVEN"
     download
     settings
     start

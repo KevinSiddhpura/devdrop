@@ -17,8 +17,7 @@ router.use((_, res, next) => {
 
 // Only AUTH_TOKEN can let a new computer in, right away or with a link that works once. A computer can be removed from any other one.
 router.post("/invites", requireAdmin, (_, res) => {
-    const { code, expires } = invite();
-    res.status(201).json({ link: `${config.DOMAIN}/#connect=${code}`, expires });
+    res.status(201).json(invite());
 });
 router.post("/devices", requireInvited, json, (req, res) => {
     const device = addDevice(req.body?.name);
