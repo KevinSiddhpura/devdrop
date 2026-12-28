@@ -3,8 +3,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config/index.js";
 import { cleanName, splitExtension } from "../utils/helpers.js";
-import { followMove, forget, limit, limitsIn, linkOf, remember, unlimit, whatIsWrong } from "./links.js";
+import { whatIsWrong } from "./guard.js";
+import { followMove, forget, isOff, limit, limitsIn, linkOf, remember, unlimit } from "./links.js";
 import { locked } from "./lock.js";
+import { addShare, changeShare, forgetShares, isShared, movingShares, rememberShares, removeShare, sharesIn } from "./shares.js";
 import { PARTIAL_DIR, randomized, receivePartial, removeOldLogs } from "./storage.js";
 
 const ROOT = config.UPLOAD_DIR;
@@ -150,9 +152,110 @@ export function changeLink(value, wish) {
         const found = parts.length > 0 && await find(parts);
         if (!found || !found.stats.isFile()) throw notFound();
         if (wish) await limit(parts.join("/"), wish);
+        else if (isShared(parts.join("/"))) throw new FileError(409, "shared", "Its usual link does not work while it is shared");
         else unlimit(parts.join("/"));
         return describe(parts, found.stats);
     });
+}
+
+// ---------- shares ----------
+const MOST_ITEMS = 200;
+const checkShare = (wish) => {
+    const problem = whatIsWrong(wish);
+    if (problem) throw new FileError(400, "bad_limit", problem);
+};
+const titleOf = (value) => (typeof value === "string" ? [...value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ").trim()].slice(0, 100).join("") : "");
+
+/** Puts files and folders behind one new link. */
+export function share(paths, { name, expires, password }) {
+    checkShare({ expires, password });
+    if (!Array.isArray(paths) || paths.length === 0 || paths.length > MOST_ITEMS) throw new FileError(400, "bad_share", `Choose 1 to ${MOST_ITEMS} files or folders`);
+    return locked(async () => {
+        const all = [];
+        for (const value of paths) {
+            const parts = parse(value);
+            if (parts.length === 0) throw new FileError(400, "bad_path", "The top folder cannot be shared");
+            if (!await find(parts)) throw notFound();
+            all.push(parts.join("/"));
+        }
+        // What is in a folder that is shared too comes along with it
+        const items = [...new Set(all)].filter((one) => !all.some((other) => other !== one && one.startsWith(`${other}/`)));
+        const made = await addShare({ name: titleOf(name) || (items.length === 1 ? items[0].split("/").at(-1) : "Files for you"), items, expires, password });
+        if (!made) throw new FileError(409, "too_many_shares", "There are too many shares. Remove one first");
+        return made;
+    });
+}
+export async function editShare(id, wish) {
+    checkShare(wish);
+    const changed = await locked(() => changeShare(id, { ...wish, name: titleOf(wish.name) || undefined }));
+    if (!changed) throw notFound();
+    return changed;
+}
+export async function unshare(id) {
+    if (!await locked(async () => removeShare(id))) throw notFound();
+}
+
+/** Where something in a share is. `at` begins with the number of its item, so no address tells where the files are kept. */
+async function findShared({ items }, at) {
+    const [number, ...rest] = parse(at);
+    const item = /^\d{1,3}$/.test(number ?? "") ? items[number] : null;
+    if (!item) throw notFound();
+    const parts = parse([item, ...rest].join("/"));
+    // Its owner said that nobody can open it, so only choosing it by itself shares it
+    if (rest.length > 0 && isOff(parts.join("/"))) throw notFound();
+    const found = await find(parts);
+    if (!found) throw notFound();
+    return { ...found, parts, name: parts.at(-1) };
+}
+const forVisitor = (at, name, stats) => ({ at, name, type: stats.isDirectory() ? "folder" : "file", bytes: stats.isDirectory() ? null : stats.size });
+const foldersFirst = (a, b) => (a.type === b.type ? a.name.localeCompare(b.name, "en", { numeric: true }) : a.type === "folder" ? -1 : 1);
+
+/** What a visitor sees: everything that is shared, or what is in one of its folders. */
+export async function openShared(one, at = "") {
+    if (at === "") {
+        const all = await Promise.all(one.items.map(async (_, i) => {
+            const found = await findShared(one, String(i)).catch(() => null);
+            return found && forVisitor(String(i), found.name, found.stats);
+        }));
+        return { items: all.filter(Boolean).sort(foldersFirst) };
+    }
+    const { place, parts, name, stats } = await findShared(one, at);
+    if (!stats.isDirectory()) return { name, place };
+    const all = (await inside(place)).filter((entry) => !isOff([...parts, entry.name].join("/")));
+    const items = await inGroups(all, async (entry) => {
+        const about = await statsOf(path.join(place, entry.name));
+        return about && forVisitor(`${at}/${entry.name}`, entry.name, about);
+    });
+    return { name, items: items.filter(Boolean).sort(foldersFirst) };
+}
+
+/** Everything in a share, or in one of its folders, with the names it has in a ZIP file. */
+export async function everythingIn(one, at = "") {
+    const all = [];
+    const names = new Set();
+    for (const start of at === "" ? one.items.map((_, i) => String(i)) : [at]) {
+        const found = await findShared(one, start).catch(() => null);
+        if (!found) continue;
+        // Two things from different folders can have the same name
+        let { name } = found;
+        const { stem, ext } = splitExtension(name);
+        for (let n = 1; names.has(name.toLowerCase()); n++) name = `${stem}(${n})${ext}`;
+        names.add(name.toLowerCase());
+        if (found.stats.isFile()) {
+            all.push({ name, place: found.place, bytes: found.stats.size, modified: found.stats.mtime });
+            continue;
+        }
+        for await (const { parts, place, all: here } of walk(found.parts, found.place)) {
+            const folderName = [name, ...parts.slice(found.parts.length)].join("/");
+            all.push({ name: `${folderName}/`, place: null, bytes: 0, modified: new Date() });
+            const files = here.filter((entry) => entry.isFile() && !isOff([...parts, entry.name].join("/")));
+            all.push(...(await inGroups(files, async (entry) => {
+                const stats = await statsOf(path.join(place, entry.name));
+                return stats?.isFile() && { name: `${folderName}/${entry.name}`, place: path.join(place, entry.name), bytes: stats.size, modified: stats.mtime };
+            })).filter(Boolean));
+        }
+    }
+    return all;
 }
 
 export function createFolder(value) {
@@ -223,10 +326,11 @@ export function move(from, to) {
         // Where capitals make no difference, the new name can be the same file
         if (there && !(there.ino === found.stats.ino && there.dev === found.stats.dev)) throw taken(name);
         const [was, is] = [source.join("/"), [...parent, name].join("/")];
-        if (there) {
-            await fs.rename(found.place, place);
-            followMove(was, is);
-        } else {
+        await movingShares(was, is, async () => {
+            if (there) {
+                await fs.rename(found.place, place);
+                return followMove(was, is);
+            }
             // At both places while it moves, so its usual address never works for a moment
             remember(is, limitsIn(was));
             await fs.rename(found.place, place).catch((err) => {
@@ -234,7 +338,7 @@ export function move(from, to) {
                 throw err;
             });
             forget(was);
-        }
+        });
         return describe([...parent, name], await fs.lstat(place));
     });
 }
@@ -243,21 +347,25 @@ export function move(from, to) {
 // Each item has its own folder: .trash/<id>/item is the file or folder, and info.json says where it was.
 const isId = (id) => /^[0-9a-f-]{36}$/.test(id ?? "");
 
+const gone = (at) => {
+    forget(at);
+    forgetShares(at);
+};
 /** With `stays`, something else takes its place and keeps its link. */
 async function discard(parts, stats, { stays = false } = {}) {
     const place = path.join(ROOT, ...parts);
     const at = parts.join("/");
     if (config.TRASH_DAYS === 0) {
         await fs.rm(place, { recursive: true, force: true });
-        if (!stays) forget(at);
+        if (!stays) gone(at);
         return;
     }
     const box = path.join(TRASH, randomUUID());
     await fs.mkdir(box, { recursive: true });
     try {
-        await fs.writeFile(path.join(box, "info.json"), JSON.stringify({ path: at, limits: limitsIn(at), type: stats.isDirectory() ? "folder" : "file", bytes: stats.isDirectory() ? null : stats.size, deleted: new Date() }));
+        await fs.writeFile(path.join(box, "info.json"), JSON.stringify({ path: at, limits: limitsIn(at), shares: stays ? [] : sharesIn(at), type: stats.isDirectory() ? "folder" : "file", bytes: stats.isDirectory() ? null : stats.size, deleted: new Date() }));
         await fs.rename(place, path.join(box, "item"));
-        if (!stays) forget(at);
+        if (!stays) gone(at);
     } catch (err) {
         await fs.rm(box, { recursive: true, force: true });
         throw err;
@@ -288,7 +396,7 @@ async function boxes() {
 }
 export async function listTrash() {
     const items = await boxes();
-    return { days: config.TRASH_DAYS, items: items.map((item) => ({ ...item, limits: undefined })).sort((a, b) => b.deleted.localeCompare(a.deleted)) };
+    return { days: config.TRASH_DAYS, items: items.map((item) => ({ ...item, limits: undefined, shares: undefined })).sort((a, b) => b.deleted.localeCompare(a.deleted)) };
 }
 
 /** Puts something back where it was, under a free name if that one is taken by now. */
@@ -309,6 +417,7 @@ export function restore(id) {
         const name = await freeName(place, wanted);
         // Before the file is there, so its usual address never works for a moment
         remember([...parts, name].join("/"), box.limits);
+        rememberShares([...parts, name].join("/"), box.shares);
         await fs.rename(path.join(TRASH, id, "item"), path.join(place, name));
         await fs.rm(path.join(TRASH, id), { recursive: true, force: true });
         return describe([...parts, name], await fs.lstat(path.join(place, name)));

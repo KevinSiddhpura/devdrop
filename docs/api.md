@@ -35,6 +35,10 @@ The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected 
 | `PUT /api/content?path=&conflict=` | Stores the request body. If the name is taken, `fail` refuses, `keep` picks a free name, and `replace` moves the old file to the trash. With `&version=`, it is only replaced if it is still that version |
 | `PUT /api/link` | Limits who can open the file in `{"path"}`: `expires` is a time or `null`, `password` a text or `null`, and `"off": true` turns the link off. Returns the file with its `url`. What you leave out stays as it is |
 | `DELETE /api/link?path=` | Takes the limits away, so that the usual link works again |
+| `POST /api/shares` | Puts the files and folders in `{"paths"}` behind one link, with a `name`, `expires` and `password`. Returns the share with its `id` and `url` |
+| `GET /api/shares` | Everything that is shared, with how often it was `opened` and its `downloads` |
+| `PUT /api/shares/:id` | Changes `name`, `expires`, `password` or `off`. Turned on again, it has a new `url` |
+| `DELETE /api/shares/:id` | Stops sharing. The files stay |
 | `GET /api/address`, `PUT /api/address`, `DELETE /api/address` | What links begin with, using the domain in `{"url"}`, and using `DOMAIN` again |
 | `POST /api/address/try` | Has to come before that, with the same `{"url"}`. `/.well-known/devdrop` at the domain then has to answer with the `proof` it returns |
 | `DELETE /api/items?path=` | Moves a file or folder to the trash |
@@ -45,4 +49,4 @@ The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected 
 | `POST /api/devices` | Gives a computer its own token, for `{"name"}`. Needs `AUTH_TOKEN`, or the code of a connection link |
 | `GET /api/devices`, `DELETE /api/devices/:id` | Lists the connected computers, and disconnects one |
 
-Trash, connected computers, the limits of links and their domain are kept in hidden folders inside `UPLOAD_DIR`, so a backup of that folder has everything.
+Trash, connected computers, the limits of links, shares and their domain are kept in hidden folders inside `UPLOAD_DIR`, so a backup of that folder has everything.

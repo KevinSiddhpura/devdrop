@@ -12,6 +12,7 @@ const QUESTIONS = [
   ['How do I find something again?', 'Ctrl+K searches every connection. Right-click something and choose Star to keep it on the left.'],
   ['How do I capture or record my screen?', 'Open Captures and choose an area, a window or the whole screen. Recordings have no sound. Turn on Share automatically, and every link is copied for you.'],
   ['Who can open my links?', 'On your own server, anyone with the link, unless you set an end date or a password under Who can open the link. On Google Drive and OneDrive, only people who can already open the file.'],
+  ['How do I send several files at once?', 'On your own server, tick them and choose Share. The other person gets one link to a page with everything, and needs nothing else. Under Shared, see how often it was opened, or turn it off.'],
   ['Can links use my own domain?', 'Yes, on your own server. Open it under Files and choose Domain for links. It shows what to do.'],
   ['How do I change a Google Doc or Sheet?', 'A click shows it. Choose Edit in Google Drive to change it, or right-click it to download it as an Office file.'],
   ['How do I copy files to another connection?', 'Drag them onto it on the left, or right-click them and choose Copy to.'],

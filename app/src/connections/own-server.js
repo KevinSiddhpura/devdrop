@@ -11,7 +11,7 @@ import { coded } from '../shared/coded.js';
 import { Problem } from '../shared/problem.js';
 
 /** What the page has to know about this kind. */
-export const does = { computers: true, trash: true, links: true, address: true, versions: false };
+export const does = { computers: true, trash: true, links: true, shares: true, address: true, versions: false };
 
 const TIMEOUT = 15_000;
 const LARGEST = 1024 * 1024; // An answer that isn't a file.
@@ -116,6 +116,9 @@ const REFUSED = {
   bad_path: () => ['This name can\'t be used', '', 'Choose another name.'],
   into_itself: () => ['A folder can\'t be moved into itself', '', 'Choose another folder.'],
   bad_limit: () => ['This link can\'t be made', '', 'Choose another end or password.'],
+  shared: () => ['This file is shared', 'Its usual link doesn\'t work meanwhile, or it would be a way around the password.', 'Remove it under Shared first, or give it a link with a limit.'],
+  too_many_shares: () => ['Too many things are shared on this server', '', 'Remove some that you don\'t need any more.'],
+  bad_share: () => ['This can\'t be shared', '', 'Choose up to 200 files and folders.'],
   bad_address: () => ['This domain can\'t be used', '', 'Type a domain or subdomain, such as files.example.com'],
   too_large: ({ limit }) => ['This file is too large for the server', limit ? `Its limit is ${Math.floor(limit / 1024 / 1024) || '<1'} MB.` : '', 'Raise MAX_FILE_SIZE in the .env file on the server, then restart DevDrop there.'],
   disk_full: () => ['The server is full', '', 'Delete something there and empty its trash, or give the server more space.'],
@@ -197,15 +200,22 @@ export const createFolder = (to, path, more) => manage(to, 'POST', 'folders', { 
 export const move = (to, from, into, more) => manage(to, 'POST', 'move', { ...more, body: { from, to: into } });
 export const remove = (to, path, more) => manage(to, 'DELETE', `items?path=${q(path)}`, more);
 /** Changes who can open a file with a link: `{ off }`, `{ expires, password }`, or null for everybody who has it. */
-export async function changeLink(to, path, wish, more) {
-  try { return await (wish ? manage(to, 'PUT', 'link', { ...more, body: { path, ...wish } }) : manage(to, 'DELETE', `link?path=${q(path)}`, more)); } catch (err) {
-    if (err.code === 'old') throw coded('old', new Problem('This server is too old for that', 'It runs a DevDrop from before links could end or have a password.', 'Update DevDrop on the server. With the one-line setup, that\'s "sudo devdrop update" there.'));
-    throw err;
-  }
+export function changeLink(to, path, wish, more) {
+  return oldServer(wish ? manage(to, 'PUT', 'link', { ...more, body: { path, ...wish } }) : manage(to, 'DELETE', `link?path=${q(path)}`, more), 'links could end or have a password');
 }
 
+/** Throws with better words when the server doesn't know something yet. */
+const oldServer = (work, before = 'links could have their own domain') => work.catch((err) => { if (err.code === 'old') throw coded('old', new Problem('This server is too old for that', `It runs a DevDrop from before ${before}.`, 'Update DevDrop on the server. With the one-line setup, that\'s "sudo devdrop update" there.')); throw err; });
+
+// ---------- several files and folders behind one link ----------
+const sharing = (work) => oldServer(work, 'files could be shared together');
+export const shares = async (to, more) => (await sharing(manage(to, 'GET', 'shares', more))).items;
+export const addShare = (to, { paths, name, expires, password }, more) => sharing(manage(to, 'POST', 'shares', { ...more, body: { paths, name, expires, password } }));
+/** What isn't mentioned stays: `name`, `expires`, `password` and `off`. */
+export const changeShare = (to, id, wish, more) => sharing(manage(to, 'PUT', `shares/${q(id)}`, { ...more, body: wish }));
+export const removeShare = (to, id, more) => sharing(manage(to, 'DELETE', `shares/${q(id)}`, more));
+
 // ---------- a domain for links ----------
-const oldServer = (work) => work.catch((err) => { if (err.code === 'old') throw coded('old', new Problem('This server is too old for that', 'It runs a DevDrop from before links could have their own domain.', 'Update DevDrop on the server. With the one-line setup, that\'s "sudo devdrop update" there.')); throw err; });
 const isPrivate = (ip) => /^(10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\.|^(::1|f[cd]|fe80)/i.test(ip);
 /** What links begin with now, and what a domain has to point to: the server's IP address, or its domain. */
 export async function address(to, more) {

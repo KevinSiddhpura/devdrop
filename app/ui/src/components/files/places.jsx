@@ -1,10 +1,11 @@
-import { ArrowUpRight, FolderPlus, Globe, MonitorSmartphone, Plus, Trash2 } from 'lucide-react';
+import { ArrowUpRight, FolderPlus, Globe, MonitorSmartphone, Plus, Share2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from 'cn';
 import { at, set, useApp } from '@/lib/store';
 import { size } from '@/lib/format';
 import { Section, useWide } from '@/components/common/bits';
 import { offer } from '@/components/common/right-click';
+import { SharesDialog } from '@/components/files/share-dialog';
 import { Split } from '@/components/common/split';
 import { AddressDialog } from '@/components/files/address-dialog';
 import { ComputersDialog } from '@/components/files/dialogs';
@@ -21,6 +22,7 @@ function Places({ id, path, trash }) {
   const { saved } = useApp();
   const { on, dialogs } = useConnectionActions();
   const [computers, setComputers] = useState(null);
+  const [shares, setShares] = useState(null);
   const [address, setAddress] = useState(null);
   const catching = useCatch();
   const mark = (here) => (here ? 'bg-accent' : 'hover:bg-raised');
@@ -37,6 +39,7 @@ function Places({ id, path, trash }) {
           {here && <div className="grid pb-1 text-sm">
             {c.does.trash ? <a href={at('trash', c.id)} draggable={false} aria-current={trash ? 'page' : undefined} className={cn(row, 'min-h-9 py-1 pl-13', mark(trash))}><Trash2 className="size-4 text-muted-foreground" aria-hidden="true" />Trash</a>
               : <a href={webOf(c)} draggable={false} target="_blank" rel="noreferrer" title={`${kindOf(c).name} only shows its recycle bin on its website`} className={cn(row, 'min-h-9 py-1 pl-13 hover:bg-raised')}><Trash2 className="size-4 text-muted-foreground" aria-hidden="true" />Recycle bin<ArrowUpRight className="size-4 text-muted-foreground" aria-label="on its website" /></a>}
+            {c.does.shares && <button type="button" className={cn(row, 'min-h-9 py-1 pl-13 hover:bg-raised')} onClick={() => setShares(c)}><Share2 className="size-4 text-muted-foreground" aria-hidden="true" />Shared</button>}
             {c.does.computers && <button type="button" className={cn(row, 'min-h-9 py-1 pl-13 hover:bg-raised')} onClick={() => setComputers(c)}><MonitorSmartphone className="size-4 text-muted-foreground" aria-hidden="true" />Computers</button>}
             {c.does.address && <button type="button" className={cn(row, 'min-h-9 py-1 pl-13 hover:bg-raised')} onClick={() => setAddress(c)}><Globe className="size-4 text-muted-foreground" aria-hidden="true" />Domain for links</button>}
           </div>}
@@ -49,6 +52,7 @@ function Places({ id, path, trash }) {
         <nav aria-label="Places"><Kept /><Groups tight items={saved} on={on}>{list}</Groups></nav>
         <div className="p-6"><AddButton variant="outline" size="sm" /></div>
         {computers && <ComputersDialog id={computers.id} name={computers.name} onClose={() => setComputers(null)} />}
+        {shares && <SharesDialog id={shares.id} name={shares.name} onClose={() => setShares(null)} />}
         {address && <AddressDialog id={address.id} name={address.name} onClose={() => setAddress(null)} />}
         {dialogs}
       </Section>

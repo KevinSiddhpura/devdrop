@@ -1,82 +1,146 @@
-// Links that end or need a password: /s/<id>
-import path from "node:path";
+// What people see who get a link: /s/<id>. Behind it is one file, or a page with everything that is shared.
 import express from "express";
-import { config } from "../config/index.js";
-import { passwordLimiter } from "../middleware/rateLimit.js";
-import { openFile } from "../services/files.js";
-import { findLink, isPass, opens, passFor } from "../services/links.js";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { passwordLimiters } from "../middleware/rateLimit.js";
+import { givePass } from "../middleware/visitor.js";
+import { everythingIn, FileError, openFile, openShared } from "../services/files.js";
+import { opens } from "../services/guard.js";
+import { countDownload, countVisit } from "../services/shares.js";
+import { nameHeader, sendPlace } from "../utils/send.js";
 import { typeHeaders } from "../utils/type-headers.js";
+import { zip } from "../utils/zip.js";
+import { busy, filesPage, gone, passwordPage } from "../views/share.js";
 
 const router = express.Router();
-const COOKIE = "devdrop-pass";
-const HALF_DAY = 12 * 60 * 60 * 1000;
-
-const page = (title, body) => `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>${title}</title>
-<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/style.css">
-</head>
-<body>
-<header><p class="brand">DevDrop</p></header>
-<main class="share">
-<h1>${title}</h1>
-${body}
-</main>
-</body>
-</html>
-`;
-const GONE = page("This link doesn’t work any more", "<p>It has ended, or the file was removed. Ask the person who sent it to you for a new one.</p>");
-const form = (wrong) => page("This file needs a password", `<form method="post">
-<label for="password">Password</label>
-<div class="field"><input id="password" name="password" type="password" autocomplete="off" required autofocus${wrong ? ' aria-invalid="true" aria-describedby="wrong"' : ""}><button class="primary">Open</button></div>
-${wrong ? `<p class="error" id="wrong" role="alert">${wrong}</p>` : '<p class="hint">You get it from the person who sent you the link.</p>'}
-</form>`);
+const MOST_ZIPS = 8; // At the same time, because each keeps the disk busy
+const QUIET = 2 * 60 * 1000;
+// Chat programs open a link to show a preview of it. That is nobody who looked at the files.
+const ROBOT = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|slack|telegram|skype|curl|wget/i;
 
 function show(res, status, html) {
-    res.set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    res.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
     res.status(status).type("html").send(html);
 }
-const cookie = (req) => (req.headers.cookie ?? "").split(/;\s*/).find((one) => one.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+const showGone = (res) => show(res, 404, gone());
 
 router.use("/s", (_, res, next) => {
     res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer" });
     next();
 });
 
-/** Finds the file behind the link. One that has ended looks like one that never was. */
+/** One that has ended looks like one that never was. */
 async function find(req, res, next) {
-    req.link = findLink(req.params.id);
-    req.file = req.link && await openFile(req.link.path).catch(() => null);
-    if (!req.file) return show(res, 404, GONE);
+    if (req.link) req.file = await openFile(req.link.path).catch(() => null);
+    if (!req.share && !req.file) return showGone(res);
     next();
 }
+function needsPass(req, res, next) {
+    const one = req.share ?? req.link;
+    if (one.password && !req.hasPass) return show(res, 401, passwordPage(one));
+    next();
+}
+const needsShare = (req, res, next) => (req.share ? next() : showGone(res));
 
-router.get("/s/:id", find, async (req, res) => {
-    if (req.link.password && !isPass(req.link, cookie(req))) return show(res, 401, form());
+// Files and their sizes are counted again after a while, not for everybody who opens the page
+const FRESH = 30_000;
+const totals = new WeakMap();
+async function totalOf(share) {
+    const known = totals.get(share);
+    if (known && Date.now() - known.at < FRESH) return known;
+    const files = (await everythingIn(share)).filter((one) => one.place);
+    const total = { at: Date.now(), files: files.length, bytes: files.reduce((sum, one) => sum + one.bytes, 0) };
+    totals.set(share, total);
+    return total;
+}
+
+router.get("/s/:id", find, needsPass, async (req, res) => {
+    if (req.share) {
+        if (!req.hasPass) {
+            givePass(res, req.share);
+            if (req.method === "GET" && !ROBOT.test(req.get("User-Agent") ?? "")) countVisit(req.share);
+        }
+        let { items } = await openShared(req.share);
+        const missing = items.length === 0;
+        // A folder that is alone is open already
+        if (items.length === 1 && items[0].type === "folder") ({ items } = await openShared(req.share, items[0].at));
+        return show(res, 200, filesPage(req.share, { items, missing, total: await totalOf(req.share) }));
+    }
     const { place, name } = req.file;
     typeHeaders(res, place);
     // Saved under its own name, which is not in the address
-    res.set("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`);
-    await new Promise((resolve, reject) => {
-        res.sendFile(path.resolve(place), { dotfiles: "allow", cacheControl: false }, (err) => {
-            if (err && !res.headersSent && err.code !== "ECONNABORTED") reject(err);
-            else resolve();
-        });
-    });
+    res.set("Content-Disposition", nameHeader("inline", name));
+    await sendPlace(res, place);
 });
 
-const tooMany = (_, res) => show(res, 429, form("There were too many tries. Wait a while, then try again."));
-router.post("/s/:id", passwordLimiter(tooMany), find, express.urlencoded({ extended: false, limit: "4kb" }), async (req, res) => {
-    if (req.link.password) {
-        if (!await opens(req.link, req.body?.password)) return show(res, 403, form("That password isn’t right."));
-        res.cookie(COOKIE, passFor(req.link), { path: `/s/${req.link.id}`, httpOnly: true, sameSite: "lax", secure: config.DOMAIN.startsWith("https:"), maxAge: HALF_DAY });
+const tooMany = (req, res) => show(res, 429, passwordPage(req.share ?? req.link ?? {}, "There were too many tries. Wait a while, then try again."));
+router.post("/s/:id", find, passwordLimiters(tooMany), express.urlencoded({ extended: false, limit: "4kb" }), async (req, res) => {
+    const one = req.share ?? req.link;
+    if (one.password) {
+        if (!await opens(one, req.body?.password)) return show(res, 403, passwordPage(one, "That password isn’t right."));
+        givePass(res, one);
+        if (req.share) countVisit(one);
     }
-    res.redirect(303, `/s/${req.link.id}`);
+    res.redirect(303, `/s/${one.id}`);
+});
+
+// ---------- what is in a share ----------
+const at = (req) => req.params.at.join("/");
+const inShare = [find, needsShare, needsPass];
+
+router.get("/s/:id/in/*at", inShare, async (req, res) => {
+    const { items, name } = await openShared(req.share, at(req));
+    if (!items) return showGone(res);
+    show(res, 200, filesPage(req.share, { items, name, at: at(req) }));
+});
+
+/** Shows a file in the browser, if nothing in it could run there. */
+router.get("/s/:id/view/*at", inShare, async (req, res) => {
+    const { place, name } = await openShared(req.share, at(req));
+    if (!place) return showGone(res);
+    typeHeaders(res, place);
+    res.set("Cross-Origin-Resource-Policy", "same-origin");
+    res.set("Content-Disposition", nameHeader(res.get("Content-Security-Policy") === "sandbox" ? "attachment" : "inline", name));
+    await sendPlace(res, place);
+});
+
+router.get("/s/:id/get/*at", inShare, async (req, res) => {
+    const { place, name } = await openShared(req.share, at(req));
+    if (!place) return showGone(res);
+    // A download that goes on after a break is not another one
+    if (req.method === "GET" && /^(bytes=0-)?$/.test(req.get("Range") ?? "")) countDownload(req.share);
+    res.type("bin");
+    res.set("Content-Disposition", nameHeader("attachment", name));
+    await sendPlace(res, place);
+});
+
+let zips = 0;
+router.get("/s/:id/zip{/*at}", inShare, async (req, res) => {
+    const from = req.params.at ? at(req) : "";
+    const name = from ? (await openShared(req.share, from)).name : req.share.name;
+    if (zips >= MOST_ZIPS) return show(res.set("Retry-After", "60"), 503, busy(req.share));
+    zips++;
+    try {
+        const { size, write } = zip(await everythingIn(req.share, from));
+        res.type("zip");
+        res.set({ "Content-Disposition": nameHeader("attachment", `${name.replace(/[<>:"/\\|?*]/g, "_")}.zip`), "Content-Length": String(size) });
+        if (req.method === "HEAD") return res.end();
+        countDownload(req.share);
+        res.setTimeout(QUIET, () => res.destroy());
+        await pipeline(Readable.from(write(), { objectMode: false }), res);
+    } catch (err) {
+        if (!res.headersSent) throw err;
+        // The visitor went away, or a file changed, and then the browser says that the download failed
+        if (err.code !== "ERR_STREAM_PREMATURE_CLOSE") console.error("A download was broken off:", err.message);
+        res.destroy();
+    } finally {
+        zips--;
+    }
+});
+
+router.use("/s", (err, req, res, next) => {
+    if (err instanceof FileError && !res.headersSent) return showGone(res);
+    next(err);
 });
 
 export default router;

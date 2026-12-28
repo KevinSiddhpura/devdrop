@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Connections } from '../src/connections/connections.js';
-import { connect, inspect, parseLink } from '../src/connections/own-server.js';
+import { addShare, changeLink, changeShare, connect, createFolder, inspect, list, parseLink, removeShare, shares } from '../src/connections/own-server.js';
 import { FULL, realBackend, skipReal, tempDir, vault } from './helpers/harness.js';
 
 test('the real backend is understood, and gives this computer its own token', { skip: skipReal }, async () => {
@@ -38,4 +38,21 @@ test('a connection link is all it takes, and it works once', { skip: skipReal },
   await assert.rejects(links.add({ address: link }), { title: /link doesn't work any more/ });
   assert.equal(parseLink('https://files.example.com'), null);
   assert.deepEqual(parseLink('https://files.example.com/#connect=ddc_a-b'), { address: 'https://files.example.com/', secret: 'ddc_a-b' });
+});
+
+test('files are shared together, and what is shared can be changed and taken back', { skip: skipReal }, async () => {
+  const { address } = await realBackend();
+  const to = { address, secret: FULL };
+  await createFolder(to, 'Client');
+  await fetch(`${address}/api/content?path=${encodeURIComponent('Client/a.txt')}`, { method: 'PUT', headers: { Authorization: `Bearer ${FULL}` }, body: 'hello' });
+  const made = await addShare(to, { paths: ['Client'], name: 'For you', password: 'x', expires: null });
+  assert.deepEqual([made.name, made.items, made.password, made.opened], ['For you', ['Client'], true, 0]);
+  const [file] = (await list(to, 'Client')).items;
+  assert.deepEqual([file.url, file.limit.shared], [null, true]);
+  await assert.rejects(changeLink(to, 'Client/a.txt', null), { title: 'This file is shared' });
+  assert.equal((await changeShare(to, made.id, { off: true })).url, null);
+  assert.deepEqual((await shares(to)).map((s) => s.off), [true]);
+  await removeShare(to, made.id);
+  assert.deepEqual(await shares(to), []);
+  await assert.rejects(removeShare(to, made.id), { code: 'not_found' });
 });

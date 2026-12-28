@@ -10,6 +10,7 @@ export const endOf = (days) => (days && days !== 'never' ? new Date(Date.now() +
 /** What's said about a link in a few words. `limit` comes from the server, and is empty for the usual link. */
 export function aboutLink(limit) {
   if (!limit) return 'Anybody with the link can open it';
+  if (limit.shared) return 'It\'s shared, so its usual link is off';
   if (limit.off) return 'Off. Only you can open it';
   if (limit.ended) return 'It has ended. Only you can open it';
   return [limit.password && 'Needs a password', limit.expires && `${limit.password ? 'ends' : 'Ends'} ${new Date(limit.expires) - Date.now() < DAY ? `at ${new Date(limit.expires).toLocaleTimeString(undefined, { timeStyle: 'short' })}` : `on ${day(limit.expires)}`}`].filter(Boolean).join(', ') || 'Anybody with this new link can open it';

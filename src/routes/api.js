@@ -3,10 +3,12 @@ import express from "express";
 import { config } from "../config/index.js";
 import { requireAdmin, requireInvited, requireOwner } from "../middleware/auth.js";
 import { addDevice, invite, listDevices, removeDevice, useUpInvite } from "../services/devices.js";
-import { changeLink, createFolder, FileError, list, listTrash, move, openFile, purge, remove, restore, search, upload } from "../services/files.js";
+import { changeLink, createFolder, editShare, FileError, list, listTrash, move, openFile, purge, remove, restore, search, share, unshare, upload } from "../services/files.js";
 import { linkAddress, ownAddress, tryAddress, useAddress } from "../services/link-address.js";
+import { listShares } from "../services/shares.js";
 import { FileTooLargeError } from "../services/storage.js";
 import { formatBytes } from "../utils/helpers.js";
+import { sendPlace } from "../utils/send.js";
 
 const router = express.Router();
 const json = express.json({ limit: "16kb" });
@@ -48,6 +50,21 @@ router.post("/move", json, async (req, res) => res.json(await move(req.body?.fro
 router.put("/link", json, async (req, res) => res.json(await changeLink(req.body?.path, { off: req.body?.off, expires: req.body?.expires, password: req.body?.password })));
 router.delete("/link", async (req, res) => res.json(await changeLink(req.query.path)));
 
+// Several files and folders behind one link
+router.get("/shares", (_, res) => res.json({ items: listShares() }));
+router.post("/shares", express.json({ limit: "256kb" }), async (req, res) => {
+    const { paths, name, expires, password } = req.body ?? {};
+    res.status(201).json(await share(paths, { name, expires, password }));
+});
+router.put("/shares/:id", json, async (req, res) => {
+    const { name, off, expires, password } = req.body ?? {};
+    res.json(await editShare(req.params.id, { name, off, expires, password }));
+});
+router.delete("/shares/:id", async (req, res) => {
+    await unshare(req.params.id);
+    res.json({});
+});
+
 // The domain that links begin with. It is tried out first, because every link would be broken by one that leads somewhere else.
 const address = () => ({ url: linkAddress(), own: ownAddress() !== null, usual: config.DOMAIN });
 const badAddress = () => new FileError(400, "bad_address", "Use a domain with HTTPS, such as https://files.example.com, and try it out first");
@@ -72,13 +89,7 @@ router.get("/content", async (req, res) => {
     // Always a download, never a page that runs in the browser
     res.attachment(name);
     res.type("bin");
-    await new Promise((resolve, reject) => {
-        res.sendFile(place, { dotfiles: "allow", cacheControl: false }, (err) => {
-            // The client went away, or the headers are out already
-            if (err && !res.headersSent && err.code !== "ECONNABORTED") reject(err);
-            else resolve();
-        });
-    });
+    await sendPlace(res, place);
 });
 router.put("/content", async (req, res) => {
     if (Number(req.headers["content-length"]) > config.MAX_FILE_SIZE) throw new FileTooLargeError();
