@@ -53,8 +53,8 @@ function Small({ doc, n, shape, here, onGo, edit }) {
 
 const PAGE = 'application/x-devdrop-page';
 
-/** With `edit`, it can be changed: { id, files, onReady, onChange, onNote }. `onReady` gets what makes the changed file. */
-export function Pdf({ name, bytes, onError, edit }) {
+/** `plain` begins without the small pages. With `edit`, it can be changed: { id, files, onReady, onChange, onNote }. `onReady` gets what makes the changed file. */
+export function Pdf({ name, bytes, onError, edit, plain }) {
   const container = useRef(null);
   const parts = useRef(null); // { viewer, bus, ui, doc }
   const finder = useRef(null);
@@ -76,7 +76,7 @@ export function Pdf({ name, bytes, onError, edit }) {
   const [drop, setDrop] = useState(null); // The page that a carried one would go before.
   const [busy, setBusy] = useState(false);
   const room = useWide(64);
-  const [pages, setPages] = useState(room);
+  const [pages, setPages] = useState(room && !plain);
   const latest = useRef(edit);
   latest.current = edit;
 

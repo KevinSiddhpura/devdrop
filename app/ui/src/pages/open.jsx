@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Save } from 'lucide-react';
 import { api, at, set, showError, setUnsaved, tell, useApp, visit } from '@/lib/store';
-import { base, download, isView, opensIn, parent, read, send } from '@/lib/files';
+import { base, download, isView, opensIn, parent, read, send, toText } from '@/lib/files';
 import { listed, size } from '@/lib/format';
 import { isCloud, kindOf } from '@/lib/kinds';
 import { Act, Back, ErrorNote, Row, Screen, Segments, useWide } from '@/components/common/bits';
@@ -17,19 +17,6 @@ const Word = lazy(() => import('@/components/files/word').then((m) => ({ default
 const Sheet = lazy(() => import('@/components/files/sheet').then((m) => ({ default: m.Sheet })));
 const Pdf = lazy(() => import('@/components/files/pdf').then((m) => ({ default: m.Pdf })));
 const Markdown = lazy(() => import('@/components/files/markdown').then((m) => ({ default: m.Markdown })));
-
-const MARK = '\ufeff'; // Some programs put this in front of a text. It's kept, but not shown.
-/** Text as it can be edited, or null when it isn't UTF-8: saving that would damage it. */
-function toText(bytes) {
-  let text;
-  try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { return null; }
-  if (text.includes('\0')) return null;
-  const mark = text.startsWith(MARK) ? MARK : '';
-  text = text.slice(mark.length);
-  // A file with both kinds of line ends keeps each of them where it is.
-  const windows = text.includes('\r\n') && !/(^|[^\r])\n|\r(?!\n)/.test(text);
-  return { text, mark, separator: windows ? '\r\n' : '\n' };
-}
 
 /** What else can be looked at in the same folder, in the order in which the list showed it. */
 function useBeside(id, path) {

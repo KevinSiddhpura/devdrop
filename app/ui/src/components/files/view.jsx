@@ -32,7 +32,7 @@ export function Picture({ name, bytes }) {
         <span className="mr-auto text-muted-foreground tabular-nums">{own && own[0] > 0 && `${own[0]} × ${own[1]}`}</span>
         <Tool label="Zoom out" Icon={ZoomOut} onClick={() => by(0.8)} /><span className="w-14 text-center tabular-nums">{zoom ? `${Math.round(zoom * 100)}%` : 'Fits'}</span><Tool label="Zoom in" Icon={ZoomIn} onClick={() => by(1.25)} /><Tool label="Fit into the window" Icon={Maximize} onClick={() => setZoom(null)} />
       </div>
-      <div ref={box} className={cn('grid min-h-60 flex-1 overflow-auto bg-sunken', !zoom && 'p-6')}>
+      <div ref={box} className={cn('grid min-h-60 flex-1 overflow-auto bg-sunken', !zoom && 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] p-6')}>
         {url && <img ref={img} src={url} alt={name} draggable={false} className={cn('m-auto', zoom ? 'max-w-none' : 'max-h-full max-w-full object-contain')} style={zoom && own ? { width: own[0] * zoom } : undefined}
           onLoad={(e) => setOwn([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} onDoubleClick={() => setZoom(zoom ? null : 1)} onError={() => setBad(true)} />}
       </div>

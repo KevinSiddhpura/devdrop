@@ -227,3 +227,16 @@ export async function read(id, path, preview) {
   if (!res.ok) throw await res.json().catch(() => ({ title: 'Something went wrong' }));
   return { bytes: new Uint8Array(await res.arrayBuffer()), version: res.headers.get('x-version') };
 }
+
+const MARK = '\ufeff'; // Some programs put this in front of a text. It's kept, but not shown.
+/** Text as it can be edited, or null when it isn't UTF-8: saving that would damage it. */
+export function toText(bytes) {
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { return null; }
+  if (text.includes('\0')) return null;
+  const mark = text.startsWith(MARK) ? MARK : '';
+  text = text.slice(mark.length);
+  // A file with both kinds of line ends keeps each of them where it is.
+  const windows = text.includes('\r\n') && !/(^|[^\r])\n|\r(?!\n)/.test(text);
+  return { text, mark, separator: windows ? '\r\n' : '\n' };
+}

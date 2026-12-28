@@ -9,12 +9,12 @@
       "New: tokens and sign-ins are encrypted, and only your own Windows account can open them.",
       "New: browse, search, upload, download, move, rename and delete files, also by dragging them.",
       "New: show each folder as a grid with small pictures, a list or a compact list, with details next to it.",
+      "New: one click opens a file. Once something is ticked, a click anywhere ticks more, and the eye shows a preview on top of the list.",
       "New: put connections in groups that fold, drag the edges of the panels on both sides, and right-click almost anything.",
       "New: read PDF files with search and zoom, look at pictures, and play films and music, with the arrow keys for the next file. Google Docs, Sheets and Slides are shown too.",
-      "New: edit text, Markdown, code, Word and Excel files inside the app.",
+      "New: make and edit text, Markdown, code, Word and Excel files inside the app.",
       "New: mark up PDF files with highlights, text, drawings, pictures, signatures and comments, fill in forms, and move, add or delete pages.",
-      "New: make a Word, Excel, text or Markdown file with two clicks, and undo a delete right away.",
-      "New: deleted files go to a trash first, and each computer gets a token of its own that you can take back."
+      "New: undo a delete right away or take it out of the trash later. Each computer gets a token of its own that you can take back."
     ]
   }
 ]

@@ -28,7 +28,7 @@ const colours = HighlightStyle.define([
 ]);
 
 /** A box for text and code. `onReady` gets a function that returns the text as it would be saved. */
-export function Code({ name, text, separator, onReady, onChange, onSave }) {
+export function Code({ name, text, separator, onReady, onChange, onSave, readOnly }) {
   const place = useRef(null);
   const now = useRef({});
   now.current = { onChange, onSave };
@@ -39,15 +39,15 @@ export function Code({ name, text, separator, onReady, onChange, onSave }) {
       state: EditorState.create({ doc: text, extensions: [
         // Only these count as the end of a line, so a file is saved with exactly the ones it had.
         EditorState.lineSeparator.of(separator), basicSetup, EditorView.lineWrapping, indentUnit.of('  '), theme, syntaxHighlighting(colours), syntaxHighlighting(defaultHighlightStyle, { fallback: true }), language.of([]),
-        keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => { now.current.onSave(); return true; } }, indentWithTab]),
+        keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => { now.current.onSave?.(); return true; } }, indentWithTab]),
         EditorView.contentAttributes.of({ 'aria-label': `The text of ${name}. Press Escape, then Tab, to leave it.` }),
-        EditorView.updateListener.of((u) => { if (u.docChanged) now.current.onChange(); }),
+        EditorView.updateListener.of((u) => { if (u.docChanged) now.current.onChange?.(); }),
+        ...(readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []),
       ] }),
     });
     let here = true;
     LanguageDescription.matchFilename(languages, name)?.load().then((support) => { if (here) view.dispatch({ effects: language.reconfigure(support) }); }, () => {});
-    onReady(() => view.state.sliceDoc());
-    view.focus();
+    if (!readOnly) { onReady(() => view.state.sliceDoc()); view.focus(); }
     return () => { here = false; view.destroy(); };
   }, []);
   return <div ref={place} className="h-full min-h-80 min-w-0 overflow-hidden" />;

@@ -7,7 +7,7 @@ import { isDark, useSettings } from '@/lib/settings';
 
 const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
-export function Word({ bytes, onReady, onChange, onError }) {
+export function Word({ bytes, onReady, onChange, onError, readOnly }) {
   const editor = useRef(null), before = useRef(null);
   const now = useRef(null);
   now.current = { onChange, onError };
@@ -18,6 +18,7 @@ export function Word({ bytes, onReady, onChange, onError }) {
   useEffect(() => { try { setFile(openDocument(bytes)); } catch (err) { failed(err); } }, []);
   useEffect(() => {
     if (!file) return undefined;
+    if (readOnly) { setReady(true); return undefined; }
     let here = true;
     // What the editor makes of the document by itself, to know later what was changed. Nobody can type until that's there.
     (async () => {
@@ -41,7 +42,7 @@ export function Word({ bytes, onReady, onChange, onError }) {
   }, [file]);
   const dark = isDark();
   const screen = useMemo(() => file && (
-    <DocxEditor ref={editor} documentBuffer={file.forEditor} mode="editing" author="Me" colorMode={dark ? 'dark' : 'light'} showFileOpen={false} showHelpMenu={false} documentNameEditable={false} showOutlineButton={false} className="absolute inset-0"
+    <DocxEditor ref={editor} documentBuffer={file.forEditor} mode={readOnly ? 'viewing' : 'editing'} readOnly={readOnly} author="Me" colorMode={dark ? 'dark' : 'light'} showFileOpen={false} showHelpMenu={false} documentNameEditable={false} showOutlineButton={false} className="absolute inset-0"
       onChange={() => { if (before.current) now.current.onChange(); }} onError={failed} />
   ), [file, dark]);
   return <>{screen && <div inert={!ready} className="absolute inset-0">{screen}</div>}{!ready && <p className="absolute inset-0 z-10 flex items-start gap-3 bg-background p-6"><Dots />Opening…</p>}</>;

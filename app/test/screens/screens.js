@@ -138,7 +138,7 @@ async function withFiles(links) {
   const id = await links.add({ address: real.address, secret: FULL, name: 'Home server' });
   return { ...real, id, has: (name) => fs.existsSync(path.join(real.files, name)), text: (name) => fs.readFileSync(path.join(real.files, name), 'utf8') };
 }
-const openIt = (page, name) => page.locator('[data-open]', { hasText: name }).dblclick();
+const openIt = (page, name) => page.locator('[data-open]', { hasText: name }).click();
 const row = (page, name) => page.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: `Choose ${name}`, exact: true }) });
 const soon = async (check, what) => { for (let i = 0; i < 100; i++) { if (await check()) return; await new Promise((r) => { setTimeout(r, 50); }); } throw new Error(`Waited too long for ${what}`); };
 /** Lets go of files from the computer above something. */
@@ -265,25 +265,72 @@ inBrowser('large and empty files go up', async (page, { open, links }) => {
   assert.equal(s.has('ok.txt'), true);
 }, { skip: skipReal });
 
-inBrowser('a click chooses, a double-click opens, and folders remember how they are shown', async (page, { open, picture, links }) => {
+inBrowser('a click opens, or ticks once something is ticked, and folders remember how they are shown', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   const drawn = await page.evaluate(async () => { const c = new OffscreenCanvas(1600, 1000); const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#f7b267'); g.addColorStop(0.6, '#f25c54'); g.addColorStop(1, '#355070'); x.fillStyle = g; x.fillRect(0, 0, 1600, 1000); return [...new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())]; });
   fs.writeFileSync(path.join(s.files, 'sunset.jpg'), Buffer.from(drawn));
+  fs.writeFileSync(path.join(s.files, 'budget.xlsx'), sample('workbook.xlsx'));
+  fs.writeFileSync(path.join(s.files, 'Designs', 'letter.docx'), sample('document.docx'));
   const face = (name) => page.locator('[data-open]', { hasText: name });
+  const box = (name) => page.getByRole('checkbox', { name: `Choose ${name}`, exact: true });
   const chosen = () => page.locator('[data-open][aria-pressed=true]').allTextContents();
   const details = page.getByRole('complementary', { name: 'Details' });
   await open('#/files');
   await details.getByText('3 folders, 6 files').waitFor();
-  await face('sunset.jpg').click();
+  // One click opens. The second one of a double-click doesn't open what's in the folder.
+  await face('Photos').dblclick();
+  await face('Summer').waitFor();
+  await page.waitForTimeout(300);
+  assert.match(page.url(), /\/Photos$/);
+  await page.getByRole('link', { name: 'All files' }).click();
+  await box('sunset.jpg').check();
   await details.locator('[data-thumb]').waitFor();
   await details.getByText('JPG file').waitFor();
   assert.deepEqual(await chosen(), ['sunset.jpg']);
+  // From now on, a click anywhere on something ticks it.
+  await face('Notes.md').click();
+  await row(page, 'budget.xlsx').getByText(/ KB$/).click();
+  assert.deepEqual(await chosen(), ['budget.xlsx', 'Notes.md', 'sunset.jpg']);
   await picture('ui-list');
+  // The preview goes through what was ticked, and a wrong one is taken out right there.
+  await button(page, 'Preview what\'s chosen').click();
+  const look = page.getByRole('dialog');
+  await look.getByRole('heading', { name: 'budget.xlsx' }).waitFor();
+  await look.locator('.ic-workbook-container--readonly').waitFor();
+  await picture('ui-preview-sheet');
+  await button(look, 'Next file').click();
+  await look.getByRole('article').getByRole('heading', { name: 'Plans' }).waitFor();
+  await look.getByRole('checkbox', { name: 'Chosen' }).uncheck();
+  await page.keyboard.press('ArrowRight');
+  await look.getByRole('img', { name: 'sunset.jpg' }).waitFor();
+  const [shown, room] = [await look.getByRole('img', { name: 'sunset.jpg' }).boundingBox(), await look.boundingBox()];
+  assert.ok(shown.y + shown.height < room.y + room.height, 'the whole picture is seen');
+  await picture('ui-preview');
+  await page.keyboard.press('Escape');
+  await look.waitFor({ state: 'hidden' });
+  assert.deepEqual(await chosen(), ['budget.xlsx', 'sunset.jpg']);
+  // The eye of one thing doesn't tick it.
+  await button(page, 'Preview server.js').click();
+  await look.getByText('The usual one').waitFor();
+  await page.keyboard.press('Escape');
+  await look.waitFor({ state: 'hidden' });
+  assert.deepEqual(await chosen(), ['budget.xlsx', 'sunset.jpg']);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await chosen(), []);
+  await face('Designs').click();
+  await button(page, 'Preview letter.docx').click();
+  await look.locator('.ProseMirror, [class*=docx]').first().waitFor();
+  await page.waitForTimeout(1500);
+  await picture('ui-preview-word');
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'All files' }).click();
   // The keyboard and several at once.
+  await face('server.js').focus();
   await page.keyboard.press('ArrowUp');
-  assert.deepEqual(await chosen(), ['server.js']);
-  await face('budget.xlsx').click();
-  await face('Notes.md').click({ modifiers: ['Shift'] });
+  assert.deepEqual(await chosen(), [], 'the arrows only go there');
+  await page.keyboard.press('Space');
+  assert.deepEqual(await chosen(), ['Notes.md']);
+  await face('budget.xlsx').click({ modifiers: ['Shift'] });
   assert.deepEqual(await chosen(), ['budget.xlsx', 'dot.png', 'Notes.md']);
   await face('dot.png').click({ modifiers: ['ControlOrMeta'] });
   assert.deepEqual(await chosen(), ['budget.xlsx', 'Notes.md']);
@@ -293,14 +340,15 @@ inBrowser('a click chooses, a double-click opens, and folders remember how they 
   await page.keyboard.press('Escape');
   assert.deepEqual(await chosen(), []);
   // Cut and paste, with the keys and with the menus.
-  await face('budget.xlsx').click();
+  await box('budget.xlsx').check();
   await page.keyboard.press('Control+x');
+  await page.keyboard.press('Escape');
   await openIt(page, 'Invoices');
   await page.getByText('2026-11.pdf').first().waitFor();
   await page.evaluate(() => document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })));
   await soon(() => s.has('Invoices/budget.xlsx') && !s.has('budget.xlsx'), 'the paste');
   await face('budget.xlsx').click({ button: 'right' });
-  assert.deepEqual(await chosen(), ['budget.xlsx']);
+  assert.deepEqual(await chosen(), [], 'a right-click ticks nothing');
   await page.getByRole('menuitem', { name: 'Cut' }).click();
   await page.getByRole('link', { name: 'All files' }).click({ button: 'right' });
   await picture('ui-path-menu');
@@ -320,8 +368,9 @@ inBrowser('a click chooses, a double-click opens, and folders remember how they 
   await picture('ui-empty-menu');
   await page.getByRole('menuitem', { name: 'Show as grid with previews' }).click();
   await list.locator('[data-thumb]').nth(1).waitFor();
-  await face('sunset.jpg').click();
+  await box('sunset.jpg').check();
   await picture('ui-grid');
+  await page.keyboard.press('Escape');
   await openIt(page, 'Invoices');
   await page.getByRole('radio', { name: 'Compact list', checked: true }).waitFor();
   await picture('ui-compact');
