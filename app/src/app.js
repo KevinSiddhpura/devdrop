@@ -29,7 +29,7 @@ const HEADERS = {
  * `session` is made new at every start and known only to the window's process, which gives it to the page as a cookie that
  * scripts can't read. Without it, any program on this computer could use the connections.
  */
-export function createApp({ dataDir, session, desktop, connections, updates, downloads = DOWNLOADS, window, log = () => {}, onQuit = () => {}, publicDir = PUBLIC }) {
+export function createApp({ dataDir, session, desktop, connections, updates, downloads = DOWNLOADS, window, log = () => {}, onQuit = () => {}, lookup, publicDir = PUBLIC }) {
   if (!session || session.length < 32) throw new Error('A session secret is needed');
   fs.mkdirSync(dataDir, { recursive: true });
   const links = connections ?? new Connections({ dataDir, log });
@@ -68,6 +68,8 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     'POST /api/files/trash': files((kind, to) => kind.trash(to)),
     'POST /api/files/restore': files((kind, to, { item }) => kind.restore(to, item)),
     'POST /api/files/purge': files(async (kind, to, { item, all }) => { if (!item && all !== true) throw new Problem('Choose something to delete'); await kind.purge(to, item); return {}; }),
+    'POST /api/address': files((kind, to) => kind.address(to)),
+    'POST /api/address/use': files((kind, to, { domain }) => (domain === null ? kind.usualAddress(to) : kind.useDomain(to, domain, { lookup }))),
     'POST /api/computers/list': files((kind, to) => kind.devices(to)),
     'POST /api/computers/remove': files(async (kind, to, { computer }) => { await kind.removeDevice(to, computer); return {}; }),
     'GET /api/transfers': () => transfers.list(),

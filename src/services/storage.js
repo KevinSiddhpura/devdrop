@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config/index.js";
 import { formatBytes, splitExtension } from "../utils/helpers.js";
+import { linkAddress } from "./link-address.js";
 import { locked } from "./lock.js";
 
 // Inside the upload directory, so that a finished file can be renamed into place.
@@ -86,7 +87,7 @@ export const saveUpload = (req, wantedName) => receivePartial(req, (partial) => 
 
 /** The public link of a file, which can be in a folder. */
 export function fileUrl(name) {
-    return `${config.DOMAIN}/files/${name.split("/").map(encodeURIComponent).join("/")}`;
+    return `${linkAddress()}/files/${name.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 export async function listFiles() {

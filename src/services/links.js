@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { config } from "../config/index.js";
+import { linkAddress } from "./link-address.js";
 import { fileUrl } from "./storage.js";
 
 const FILE = path.join(config.UPLOAD_DIR, ".devdrop", "links.json");
@@ -38,7 +39,7 @@ export function linkOf(value) {
     const link = of(value);
     if (!link) return { url: fileUrl(value), limit: null };
     return {
-        url: link.id && `${config.DOMAIN}/s/${link.id}`,
+        url: link.id && `${linkAddress()}/s/${link.id}`,
         limit: { off: !link.id, expires: link.expires, ended: ended(link), password: link.password !== null }
     };
 }

@@ -181,10 +181,20 @@ web_settings() {
 {
 	admin off
 	skip_install_trust
+	on_demand_tls {
+		ask http://127.0.0.1:$PORT/.well-known/devdrop-domain
+	}
 	$global
 }
 $ADDRESS {
 	$tls
+	reverse_proxy 127.0.0.1:$PORT
+}
+# A domain that somebody sets for links in the app. DevDrop is asked before a certificate is made.
+https:// {
+	tls {
+		on_demand
+	}
 	reverse_proxy 127.0.0.1:$PORT
 }
 EOF

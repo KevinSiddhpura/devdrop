@@ -27,6 +27,16 @@ It installs everything, sets up HTTPS and prints a link. Paste that link into th
 
 You don't need a domain. If you have one that points to the server, add it to the end: `... | sudo bash -s -- files.example.com`
 
+### Your own domain for links
+
+You can also add a domain later, or a subdomain such as `files.example.com`, only for the links you share:
+
+1. In the desktop app, open **Files**, choose the server, then **Domain for links**.
+2. Where you bought the domain, add the DNS record that's shown there.
+3. Choose **Check and use it**.
+
+DevDrop gets the certificate by itself, and links you gave away before keep working. On a server with [its own certificate](#its-own-certificate), the domain works too, but browsers show a warning. Behind a web server of yours, such as Nginx, add the domain and its certificate there first.
+
 ### On a server that's in use
 
 If the server runs a website already, give DevDrop a port of its own. It doesn't touch the website:
@@ -172,6 +182,8 @@ The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected 
 | `PUT /api/content?path=&conflict=` | Stores the request body. If the name is taken, `fail` refuses, `keep` picks a free name, and `replace` moves the old file to the trash. With `&version=`, it is only replaced if it is still that version |
 | `PUT /api/link` | Limits who can open the file in `{"path"}`: `expires` is a time or `null`, `password` a text or `null`, and `"off": true` turns the link off. Returns the file with its `url`. What you leave out stays as it is |
 | `DELETE /api/link?path=` | Takes the limits away, so that the usual link works again |
+| `GET /api/address`, `PUT /api/address`, `DELETE /api/address` | What links begin with, using the domain in `{"url"}`, and using `DOMAIN` again |
+| `POST /api/address/try` | Has to come before that, with the same `{"url"}`. `/.well-known/devdrop` at the domain then has to answer with the `proof` it returns |
 | `DELETE /api/items?path=` | Moves a file or folder to the trash |
 | `GET /api/trash` | What is in the trash |
 | `POST /api/trash/:id/restore` | Puts an item back |
@@ -180,7 +192,7 @@ The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected 
 | `POST /api/devices` | Gives a computer its own token, for `{"name"}`. Needs `AUTH_TOKEN`, or the code of a connection link |
 | `GET /api/devices`, `DELETE /api/devices/:id` | Lists the connected computers, and disconnects one |
 
-Trash, connected computers and the limits of links are kept in hidden folders inside `UPLOAD_DIR`, so a backup of that folder has everything.
+Trash, connected computers, the limits of links and their domain are kept in hidden folders inside `UPLOAD_DIR`, so a backup of that folder has everything.
 
 ## Deploying
 

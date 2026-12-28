@@ -28,6 +28,7 @@ const QUESTIONS = [
   ['It asks for a token again', 'Tokens and sign-ins are locked to your Windows account on this computer. After moving the DevDrop folder to another computer, give each one once more.'],
   ['I deleted something by mistake', 'Open Files, choose the connection, then Trash, and put it back. It stays there for 30 days. For OneDrive, the link opens its recycle bin on the web.'],
   ['Who can open my files?', 'On a server of your own, anyone who has the link of a file can open it, but nobody can list your files without a token. Setup makes links that can\'t be guessed.'],
+  ['Can links use my own domain?', 'Yes, on a server of your own. Open Files, choose the server, then Domain for links. It shows the record to add where you bought the domain, checks that it works, and gets the certificate. A subdomain such as files.example.com works too, and links you gave away before keep working.'],
   ['Can a link end, or need a password?', 'Yes, on a server of your own. Right-click a file, choose Who can open the link, and choose when it ends and whether it needs a password, or turn it off. For captures, choose when their links end under Captures. The server needs the newest version of DevDrop.'],
   ['I lost a computer', 'Open Files, choose the server, then Computers, and remove it. It\'s shut out right away.'],
   ['Where is everything kept?', 'In the data folder next to DevDrop.exe. To move DevDrop, quit it and move the whole folder.'],
