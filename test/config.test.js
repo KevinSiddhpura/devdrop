@@ -24,6 +24,16 @@ test("sizes, durations and addresses are read or explained", () => {
     }
 });
 
+test("cloud settings must be complete", () => {
+    const google = { GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" };
+    assert.equal(load({ ...google, CLOUD_ENCRYPTION_KEY: "ab".repeat(32) }).GOOGLE_CLIENT_ID, "id");
+    assert.throws(() => load({ GOOGLE_CLIENT_SECRET: "secret" }), /GOOGLE_CLIENT_ID is not/);
+    assert.throws(() => load(google), /need a CLOUD_ENCRYPTION_KEY/);
+    assert.throws(() => load({ CLOUD_ENCRYPTION_KEY: "short" }), /64 hexadecimal/);
+    assert.throws(() => load({ GOOGLE_DRIVE_ACCESS: "some" }), /full or app-files/);
+    assert.throws(() => load({ MICROSOFT_TENANT: "a/b" }), /MICROSOFT_TENANT/);
+});
+
 test("file names are cleaned", () => {
     assert.equal(sanitizeFilename("C:\\Users\\me\\shot.png"), "shot.png");
     assert.equal(sanitizeFilename(".env"), "env");

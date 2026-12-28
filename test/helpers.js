@@ -16,6 +16,7 @@ export async function startApp(settings = {}) {
         UPLOAD_TOKEN: UPLOADER,
         UPLOAD_DIR: uploads,
         LOG_DIR: path.join(dir, "logs"),
+        DATA_DIR: path.join(dir, "data"),
         ...settings
     });
 

@@ -5,6 +5,8 @@ import { config } from "./config/index.js";
 import { identify } from "./middleware/auth.js";
 import { logger } from "./middleware/logger.js";
 import { generalLimiter } from "./middleware/rateLimit.js";
+import { loadAccounts } from "./cloud/state.js";
+import cloudRoutes from "./routes/cloud.js";
 import fileRoutes from "./routes/file.js";
 import systemRoutes from "./routes/system.js";
 import uploadRoutes from "./routes/upload.js";
@@ -15,6 +17,7 @@ const app = express();
 app.set("trust proxy", config.TRUST_PROXY);
 
 await ensureDirs();
+if (config.CLOUD_ENCRYPTION_KEY) await loadAccounts();
 
 app.use(logger);
 app.use(
@@ -42,6 +45,7 @@ app.use(generalLimiter);
 app.use(systemRoutes);
 app.use(uploadRoutes);
 app.use(fileRoutes);
+app.use("/cloud", cloudRoutes);
 app.use("/assets", express.static(path.join(import.meta.dirname, "../public"), { index: false, redirect: false }));
 
 app.use((req, res) => {

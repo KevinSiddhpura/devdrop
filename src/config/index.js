@@ -79,6 +79,33 @@ export function loadConfig(source) {
         throw new ConfigError("UPLOAD_TOKEN must be different from AUTH_TOKEN.");
     }
 
+    // A cloud service is on when its client ID is set. Clients registered as desktop
+    // apps can work without a secret.
+    const cloudClient = (prefix) => {
+        const id = env(`${prefix}_CLIENT_ID`);
+        const secret = env(`${prefix}_CLIENT_SECRET`);
+        if (secret && !id) throw new ConfigError(`${prefix}_CLIENT_SECRET is set, but ${prefix}_CLIENT_ID is not.`);
+        return { id, secret };
+    };
+    const google = cloudClient("GOOGLE");
+    const microsoft = cloudClient("MICROSOFT");
+
+    const encryptionKey = env("CLOUD_ENCRYPTION_KEY");
+    if (encryptionKey && !/^[0-9a-f]{64}$/i.test(encryptionKey)) {
+        throw new ConfigError("CLOUD_ENCRYPTION_KEY must be 64 hexadecimal characters. Create one with: openssl rand -hex 32");
+    }
+    if (!encryptionKey && (google.id || microsoft.id)) {
+        throw new ConfigError("Google Drive and OneDrive need a CLOUD_ENCRYPTION_KEY. Create one with: openssl rand -hex 32");
+    }
+    const driveAccess = env("GOOGLE_DRIVE_ACCESS") ?? "full";
+    if (!["full", "app-files"].includes(driveAccess)) {
+        throw new ConfigError(`GOOGLE_DRIVE_ACCESS must be full or app-files, but it is "${driveAccess}".`);
+    }
+    const tenant = env("MICROSOFT_TENANT") ?? "common";
+    if (!/^[\w.-]+$/.test(tenant)) {
+        throw new ConfigError(`MICROSOFT_TENANT must be common, consumers, organizations or a tenant ID, but it is "${tenant}".`);
+    }
+
     return {
         PORT: port,
         HOST: env("HOST") ?? "0.0.0.0",
@@ -98,6 +125,15 @@ export function loadConfig(source) {
         UPLOAD_LIMIT_WINDOW: duration("UPLOAD_LIMIT_WINDOW", "15m"),
         UPLOAD_LIMIT_MAX: integer("UPLOAD_LIMIT_MAX", 100, 1),
         AUTH_FAIL_MAX: integer("AUTH_FAIL_MAX", 10, 1),
+
+        GOOGLE_CLIENT_ID: google.id,
+        GOOGLE_CLIENT_SECRET: google.secret,
+        GOOGLE_DRIVE_ACCESS: driveAccess,
+        MICROSOFT_CLIENT_ID: microsoft.id,
+        MICROSOFT_CLIENT_SECRET: microsoft.secret,
+        MICROSOFT_TENANT: tenant,
+        CLOUD_ENCRYPTION_KEY: encryptionKey,
+        DATA_DIR: path.resolve(env("DATA_DIR") ?? "./data"),
 
         WARNINGS: warnings
     };

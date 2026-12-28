@@ -6,6 +6,9 @@ import { config } from "../config/index.js";
 // Control characters could forge log lines or run terminal escape sequences.
 const printable = (value) => value.replace(/[\u0000-\u001f\u007f-\u009f]/g, "?");
 
+// The query of a sign-in callback holds a code that grants access to a drive.
+const withoutSecrets = (url) => url.replace(/^(\/cloud\/(?:callback|download)\/).*/i, "$1...");
+
 export function logger(req, res, next) {
     const start = Date.now();
 
@@ -14,7 +17,7 @@ export function logger(req, res, next) {
         const status = res.writableFinished ? res.statusCode : "aborted";
         const duration = `${Date.now() - start}ms`;
         const filename = req.method === "POST" ? req.headers["x-filename"] : undefined;
-        const target = printable(req.originalUrl + (filename ? ` (${filename})` : ""));
+        const target = printable(withoutSecrets(req.originalUrl) + (filename ? ` (${filename})` : ""));
 
         const color = status === "aborted" || status >= 400 ? "red" : "green";
         console.log(

@@ -2,10 +2,11 @@
 
 ![Node.js](https://img.shields.io/badge/node-%3E%3D22-green) ![License](https://img.shields.io/badge/license-MIT-blue)
 
-DevDrop is a small file upload server that you host yourself. Drop a file in the browser, take a screenshot with ShareX, or run one `curl` command, and you get a link to share. Files live in a plain folder, with no database.
+DevDrop is a small file upload server that you host yourself. Drop a file in the browser, take a screenshot with ShareX, or run one `curl` command, and you get a link to share. Files live in a plain folder, with no database. You can also connect your own Google Drive and OneDrive accounts and manage their files from the same page.
 
 - [Quick start](#quick-start)
 - [Uploading](#uploading)
+- [Google Drive and OneDrive](#google-drive-and-onedrive)
 - [Settings](#settings)
 - [API](#api)
 - [Deploying](#deploying)
@@ -40,6 +41,30 @@ curl -H "Authorization: Bearer YOUR_TOKEN" -T photo.png https://files.example.co
 
 **From code:** see [examples/usage.js](examples/usage.js).
 
+## Google Drive and OneDrive
+
+Connect as many accounts of each as you like. For every account you can browse, search, upload, download, replace, rename, move and delete files, and create folders. Deleted items go to that drive's own bin. Google documents download as Office files.
+
+You register DevDrop once with each service that you want to use. The redirect address is your `DOMAIN` followed by the path below, and the dashboard shows it under **Connect a drive**. Both services accept `http://localhost`, and need HTTPS for any other address.
+
+**Google Drive**
+
+1. In the [Google Cloud console](https://console.cloud.google.com), create a project and enable the **Google Drive API**.
+2. Set up the OAuth consent screen with the **External** user type, and add the scope `https://www.googleapis.com/auth/drive`.
+3. Create an OAuth client ID of type **Web application** with the redirect address `https://files.example.com/cloud/callback/google`.
+4. Put its values in `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+While the app's status is **Testing**, only the test users you list can connect, and Google ends each connection after seven days. Choose **Publish app** to avoid that. Until Google verifies the app, people see an "unverified app" warning, and at most 100 can connect.
+
+**OneDrive**
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), register an app for **accounts in any organizational directory and personal Microsoft accounts**.
+2. Add a **Web** redirect address: `https://files.example.com/cloud/callback/onedrive`.
+3. Under **API permissions**, add the delegated Microsoft Graph permissions `User.Read`, `Files.ReadWrite` and `offline_access`.
+4. Create a client secret, then put the values in `.env` as `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET`. The secret expires, so note the date.
+
+If your `.env` has no `CLOUD_ENCRYPTION_KEY`, add one from `openssl rand -hex 32`. Then restart DevDrop.
+
 ## Settings
 
 Settings come from `.env` or from real environment variables, which win. Restart DevDrop after a change. If a value is not valid, DevDrop says which one and does not start.
@@ -56,6 +81,12 @@ Settings come from `.env` or from real environment variables, which win. Restart
 | `MAX_FILE_SIZE` | `50MB` | Largest upload: `500KB`, `50MB`, `2GB`, or a number of bytes |
 | `UPLOAD_DIR` | `./uploads` | Where files are stored |
 | `LOG_DIR` | `./logs` | Where daily request logs are written |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | none | Turn on Google Drive |
+| `GOOGLE_DRIVE_ACCESS` | `full` | `app-files` limits DevDrop to files it made itself, using the `drive.file` scope |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | none | Turn on OneDrive |
+| `MICROSOFT_TENANT` | `common` | Who can connect: `common`, `consumers`, `organizations` or a tenant ID |
+| `CLOUD_ENCRYPTION_KEY` | none | Encrypts saved cloud sign-ins. Needed for either service. If it changes, connect the accounts again |
+| `DATA_DIR` | `./data` | Where connected accounts are stored |
 | `RATE_LIMIT_WINDOW` | `15m` | Period for the next two limits |
 | `RATE_LIMIT_MAX` | `100` | Requests per address without a valid token, including downloads |
 | `AUTH_FAIL_MAX` | `10` | Wrong tokens per address before it is blocked |
@@ -76,6 +107,22 @@ Send the token as `Authorization: Bearer YOUR_TOKEN`. Errors look like `{"error"
 | `DELETE /files/:name` | `AUTH_TOKEN` | Deletes a file |
 | `GET /storage` | `AUTH_TOKEN` | Number of files, space used and the size limit |
 | `GET /config` | `AUTH_TOKEN` | The ShareX file |
+
+Connected drives use these, all with `AUTH_TOKEN`. `:folder` is an item ID or `root`.
+
+| Request | Result |
+|---|---|
+| `GET /cloud` | Services and connected accounts |
+| `DELETE /cloud/accounts/:account` | Disconnects an account |
+| `GET /cloud/accounts/:account/folders/:folder` | Items in a folder. Send the returned `cursor` back as `?cursor=` for the next page |
+| `GET /cloud/accounts/:account/search?q=text` | Matching items |
+| `POST /cloud/accounts/:account/folders/:folder/folders` | Creates a folder from `{"name": "Reports"}` |
+| `PUT /cloud/accounts/:account/folders/:folder/files/:name` | Uploads the request body, up to `MAX_FILE_SIZE` |
+| `GET /cloud/accounts/:account/items/:item` | Details of an item |
+| `GET /cloud/accounts/:account/items/:item/content` | Downloads a file |
+| `PUT /cloud/accounts/:account/items/:item/content` | Replaces a file's content |
+| `PATCH /cloud/accounts/:account/items/:item` | Renames or moves with `{"name": "new.txt", "parent": "folder ID"}` |
+| `DELETE /cloud/accounts/:account/items/:item` | Moves an item to the drive's bin |
 
 The upload body is the raw file, not a multipart form. An upload returns:
 
@@ -166,6 +213,7 @@ On the host, use the Nginx configuration above with `proxy_pass http://SERVER_IP
 - **Give scripts and other devices `UPLOAD_TOKEN`**, so that a leaked copy cannot list or delete files. To replace a token, change it in `.env` and restart.
 - **Set `TRUST_PROXY` to the real number of proxies.** If it is too high, visitors can fake their address and avoid the limits.
 - Uploaded web pages and SVG images open with scripts turned off, because they share an address with the dashboard.
+- **Whoever has `AUTH_TOKEN` can also change the files in your connected drives.** Saved cloud sign-ins are encrypted with `CLOUD_ENCRYPTION_KEY`, so keep backups of `.env` and `data/` apart.
 - The dashboard keeps your token only until you close the tab.
 
 ## Upgrading from version 1

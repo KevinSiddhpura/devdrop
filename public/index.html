@@ -31,9 +31,15 @@
     </form>
 
     <div id="workspace" hidden>
+        <nav id="places" aria-label="Where to keep files">
+            <div id="place-list"></div>
+            <button type="button" id="add-account" aria-expanded="false" aria-controls="connect">Connect a drive</button>
+        </nav>
+        <section id="connect" aria-label="Connect a drive" hidden></section>
+
         <section id="drop" aria-label="Upload files">
             <div class="slot"></div>
-            <p><strong>Drop files here</strong><span id="limit"></span></p>
+            <p><strong id="drop-title">Drop files here</strong><span id="limit"></span></p>
             <button type="button" class="primary" id="choose">Choose files</button>
             <p class="hint">You can also paste a screenshot.</p>
             <input id="picker" type="file" multiple hidden>
@@ -41,7 +47,7 @@
 
         <ul id="uploads" aria-label="Recent uploads"></ul>
 
-        <section aria-labelledby="files-heading">
+        <section id="local" aria-labelledby="files-heading">
             <div class="bar">
                 <div>
                     <h2 id="files-heading">Files</h2>
@@ -51,6 +57,32 @@
             </div>
             <ul id="files"></ul>
             <p id="empty" class="hint" hidden></p>
+        </section>
+
+        <section id="cloud" aria-labelledby="cloud-heading" hidden>
+            <div class="bar">
+                <div>
+                    <h2 id="cloud-heading"></h2>
+                    <nav id="trail" aria-label="Folders"></nav>
+                </div>
+                <form id="cloud-search">
+                    <input id="cloud-query" type="search" placeholder="Search this drive" aria-label="Search this drive" maxlength="200">
+                    <button>Search</button>
+                </form>
+            </div>
+            <div class="tools">
+                <button type="button" id="new-folder">New folder</button>
+                <span id="moving" hidden>
+                    <span id="moving-name"></span>
+                    <button type="button" id="move-here">Move here</button>
+                    <button type="button" id="move-cancel">Cancel</button>
+                </span>
+                <span id="disconnect"></span>
+            </div>
+            <ul id="cloud-files"></ul>
+            <p id="cloud-empty" class="hint" role="status"></p>
+            <button type="button" id="cloud-more" hidden>Show more</button>
+            <input id="replacement" type="file" hidden>
         </section>
     </div>
 </main>

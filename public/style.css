@@ -65,14 +65,35 @@ input { padding: 0 0.75rem; border: 1px solid var(--quiet); border-radius: 4px; 
 #drop.over .slot { height: 3rem; }
 
 #uploads { margin: 0.5rem 0 2rem; }
-#uploads li, #files li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
+#uploads li, #files li, #cloud-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
 #uploads progress { width: 8rem; accent-color: var(--link); }
 .name { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 .meta { color: var(--quiet); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .actions { display: flex; gap: 0.75rem; }
 
 .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 0.75rem; padding-bottom: 0.75rem; border-bottom: 2px solid var(--ink); }
-#empty { padding: 1.5rem 0; }
+#empty, #cloud-empty { padding: 1.5rem 0; }
+#cloud-empty:empty { display: none; }
+
+#places { flex-wrap: wrap; justify-content: space-between; margin-bottom: 1rem; }
+#place-list { display: flex; flex-wrap: wrap; gap: 0 1.5rem; min-width: 0; }
+#place-list button { padding: 0.25rem 0; color: var(--quiet); text-align: left; overflow-wrap: anywhere; border-bottom: 3px solid transparent; }
+#place-list button[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--parcel); }
+#place-list small { display: block; font-weight: 400; }
+
+#connect { display: grid; gap: 1.25rem; margin-bottom: 1.5rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
+#connect code { overflow-wrap: anywhere; }
+
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; padding: 0.25rem 0; border-bottom: 1px solid var(--line); }
+#disconnect { margin-left: auto; }
+#moving button { margin-left: 0.75rem; }
+#trail { flex-wrap: wrap; gap: 0 0.4rem; align-items: center; color: var(--quiet); font-size: 0.9rem; }
+#trail button { min-height: 1.75rem; }
+#cloud-search { display: flex; gap: 0.5rem; }
+#cloud-files button.name { text-align: left; }
+#cloud-files button.folder { font-weight: 600; }
+.rename { display: flex; flex: 1; gap: 0.5rem; }
+.rename input { flex: 1; }
 
 #status {
     position: fixed;

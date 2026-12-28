@@ -1,55 +1,20 @@
-const TOKEN_KEY = "devdrop-token";
-const $ = (id) => document.getElementById(id);
+import { $, api, confirmButton, element, formatBytes, say, session } from "./common.js";
+import { closeCloud, cloudDestination, loadCloud } from "./cloud.js";
 
-let token = sessionStorage.getItem(TOKEN_KEY);
+const TOKEN_KEY = "devdrop-token";
+
 let maxFileSize = Infinity;
 let files = [];
 let queue = Promise.resolve();
-let statusTimer;
 
-// File names are untrusted, so text only ever goes in through textContent.
-function element(tag, properties = {}, ...children) {
-    const node = Object.assign(document.createElement(tag), properties);
-    node.append(...children);
-    return node;
-}
-
-function say(message) {
-    $("status").textContent = message;
-    clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => ($("status").textContent = ""), 4000);
-}
-
-function formatBytes(bytes) {
-    const units = ["bytes", "KB", "MB", "GB", "TB"];
-    let unit = 0;
-    while (bytes >= 1024 && unit < units.length - 1) {
-        bytes /= 1024;
-        unit++;
-    }
-    return `${unit && bytes < 10 ? bytes.toFixed(1) : Math.round(bytes)} ${units[unit]}`;
-}
-
-async function api(path, options = {}) {
-    let response;
-    try {
-        response = await fetch(path, { ...options, headers: { Authorization: `Bearer ${token}` } });
-    } catch {
-        throw new Error("Could not reach the server. Check your connection and try again.");
-    }
-    if (response.ok) return response;
-    const body = await response.json().catch(() => ({}));
-    if (response.status === 401) {
-        signOut("That token is not correct.");
-    }
-    throw new Error(body.error ?? `The server answered with error ${response.status}.`);
-}
+session.token = sessionStorage.getItem(TOKEN_KEY);
 
 /* Signing in */
 
 function signOut(message = "") {
-    token = null;
+    session.token = null;
     files = [];
+    closeCloud();
     sessionStorage.removeItem(TOKEN_KEY);
     $("files").replaceChildren();
     $("uploads").replaceChildren();
@@ -61,12 +26,12 @@ function signOut(message = "") {
 
 async function open() {
     try {
-        await refresh();
+        await Promise.all([refresh(), loadCloud()]);
     } catch (err) {
-        if (token) signOut(err.message);
+        if (session.token) signOut(err.message);
         return;
     }
-    sessionStorage.setItem(TOKEN_KEY, token);
+    sessionStorage.setItem(TOKEN_KEY, session.token);
     $("token").value = "";
     $("sign-in").hidden = true;
     $("workspace").hidden = $("account").hidden = false;
@@ -74,11 +39,12 @@ async function open() {
 
 $("sign-in").addEventListener("submit", (event) => {
     event.preventDefault();
-    token = $("token").value.trim();
+    session.token = $("token").value.trim();
     $("sign-in-error").textContent = "";
     open();
 });
 $("sign-out").addEventListener("click", () => signOut());
+addEventListener("signed-out", (event) => signOut(event.detail));
 
 $("sharex").addEventListener("click", async () => {
     try {
@@ -114,31 +80,10 @@ function render() {
 }
 
 function fileRow(file) {
-    const remove = element("button", { type: "button", className: "danger", textContent: "Delete" });
-    remove.setAttribute("aria-label", `Delete ${file.name}`);
-    let resetTimer;
-    remove.addEventListener("click", async () => {
-        if (!remove.dataset.armed) {
-            remove.dataset.armed = "true";
-            remove.textContent = "Confirm delete";
-            remove.setAttribute("aria-label", `Confirm delete ${file.name}`);
-            resetTimer = setTimeout(() => {
-                delete remove.dataset.armed;
-                remove.textContent = "Delete";
-                remove.setAttribute("aria-label", `Delete ${file.name}`);
-            }, 4000);
-            return;
-        }
-        clearTimeout(resetTimer);
-        remove.disabled = true;
-        try {
-            await api(`/files/${encodeURIComponent(file.name)}`, { method: "DELETE" });
-            say(`Deleted ${file.name}`);
-            await refresh();
-        } catch (err) {
-            say(err.message);
-            remove.disabled = false;
-        }
+    const remove = confirmButton("Delete", file.name, async () => {
+        await api(`/files/${encodeURIComponent(file.name)}`, { method: "DELETE" });
+        say(`Deleted ${file.name}`);
+        await refresh();
     });
 
     return element(
@@ -178,12 +123,12 @@ $("filter").addEventListener("input", render);
 
 /* Uploading */
 
-function send(file, onProgress) {
+function send(file, path, onProgress) {
     return new Promise((resolve, reject) => {
         const request = new XMLHttpRequest();
-        request.open("PUT", `/upload/${encodeURIComponent(file.name)}`);
-        request.setRequestHeader("Authorization", `Bearer ${token}`);
-        request.setRequestHeader("Content-Type", "application/octet-stream");
+        request.open("PUT", path);
+        request.setRequestHeader("Authorization", `Bearer ${session.token}`);
+        request.setRequestHeader("Content-Type", file.type || "application/octet-stream");
         request.responseType = "json";
         request.upload.addEventListener("progress", (event) => onProgress(event.loaded));
         request.addEventListener("load", () => {
@@ -196,7 +141,9 @@ function send(file, onProgress) {
 }
 
 function upload(selected) {
-    if (!token) return;
+    if (!session.token) return;
+    // Set now, so that changing folders does not redirect files that are still waiting
+    const cloud = cloudDestination();
     for (const file of selected) {
         const label = element("span", { className: "name", textContent: file.name });
         const progress = element("progress", { max: file.size || 1, value: 0 });
@@ -207,15 +154,24 @@ function upload(selected) {
         // One at a time, so that a large batch does not open dozens of connections
         queue = queue.then(async () => {
             try {
-                if (!token) return;
+                if (!session.token) return;
                 if (file.size > maxFileSize) throw new Error(`Too large. The limit is ${formatBytes(maxFileSize)}.`);
-                const { name, url } = await send(file, (loaded) => (progress.value = loaded));
-                row.replaceChildren(
-                    fileLink(name, url),
-                    element("span", { className: "meta", textContent: "Uploaded" }),
-                    copyButton(name, url)
-                );
-                await refresh();
+                const path = cloud ? cloud.uploadPath(file.name) : `/upload/${encodeURIComponent(file.name)}`;
+                const { name, url } = await send(file, path, (loaded) => (progress.value = loaded));
+                if (cloud) {
+                    row.replaceChildren(
+                        element("span", { className: "name", textContent: name }),
+                        element("span", { className: "meta", textContent: `Uploaded to ${cloud.label}` })
+                    );
+                    await cloud.refresh();
+                } else {
+                    row.replaceChildren(
+                        fileLink(name, url),
+                        element("span", { className: "meta", textContent: "Uploaded" }),
+                        copyButton(name, url)
+                    );
+                    await refresh();
+                }
             } catch (err) {
                 if (progress.isConnected) progress.replaceWith(element("span", { className: "error", textContent: err.message }));
             }
@@ -249,5 +205,5 @@ addEventListener("paste", (event) => {
     if (event.clipboardData.files.length) upload([...event.clipboardData.files]);
 });
 
-if (token) open();
+if (session.token) open();
 else signOut();

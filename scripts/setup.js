@@ -33,6 +33,7 @@ const settings = {
     AUTH_TOKEN: authToken,
     UPLOAD_TOKEN: randomBytes(32).toString("hex"),
     RANDOM_NAMES: "true",
+    CLOUD_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
     // An HTTPS address means that a proxy such as Nginx sits in front
     TRUST_PROXY: domain.startsWith("https:") ? "1" : "0"
 };
