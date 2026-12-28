@@ -427,6 +427,104 @@ inBrowser('PDFs, pictures and sounds open in the app, one after another', async 
   await page.getByRole('heading', { name: 'b book.pdf' }).waitFor();
 }, { skip: skipReal });
 
+/** What another program finds in a PDF: the text of each page, and what was put on it. */
+async function lookInside(file) {
+  const { getDocument } = await import('../../ui/node_modules/pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({ data: new Uint8Array(fs.readFileSync(file)), verbosity: 0 });
+  const doc = await task.promise;
+  const found = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const one = await doc.getPage(n);
+    const marks = await one.getAnnotations();
+    found.push({ text: (await one.getTextContent()).items.map((i) => i.str).join(' '), marks: marks.map((m) => m.subtype).sort(), said: marks.map((m) => m.contentsObj?.str).filter(Boolean), values: marks.map((m) => m.fieldValue).filter(Boolean) });
+  }
+  await task.destroy();
+  return found;
+}
+/** A page with one box to fill in. */
+const FORM = () => { const parts = ['<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]/DR<</Font<</F 5 0 R>>>>/DA(/F 12 Tf 0 g)>>>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 300]/Annots[4 0 R]/Resources<</Font<</F 5 0 R>>>>>>', '<</Type/Annot/Subtype/Widget/FT/Tx/T(name)/Rect[50 200 250 224]/F 4/P 3 0 R/DA(/F 12 Tf 0 g)>>', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']; let text = '%PDF-1.7\n'; const places = parts.map((x, i) => { const at = text.length; text += `${i + 1} 0 obj\n${x}\nendobj\n`; return at; }); const at = text.length; return `${text}xref\n0 6\n0000000000 65535 f \n${places.map((x) => `${String(x).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${at}\n%%EOF`; };
+
+inBrowser('a PDF is marked, signed, filled in and put in another order', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const file = (name) => path.join(s.files, 'Photos', name);
+  const paper = await page.context().newPage();
+  const print = async (names) => { await paper.setContent(`<style>body{font:16px sans-serif}section{break-after:page}</style>${names.map((n) => `<section><h1>${n}</h1><p>The river ran past the old mill.</p></section>`).join('')}`); return paper.pdf({ format: 'A5' }); };
+  fs.writeFileSync(file('contract.pdf'), await print(['One', 'Two', 'Three']));
+  fs.writeFileSync(file('extra.pdf'), await print(['Extra']));
+  fs.writeFileSync(file('form.pdf'), FORM());
+  await paper.setContent('<body style="margin:0;background:#0a7;color:white;font:700 48px sans-serif;display:grid;place-items:center;height:120px;width:240px">LOGO');
+  const logo = await paper.screenshot({ clip: { x: 0, y: 0, width: 240, height: 120 } });
+  await paper.close();
+  await open(`#/open/${s.id}/Photos/contract.pdf`);
+  const line = page.locator('.textLayer').first().getByText('The river ran past');
+  await line.waitFor();
+  const { x, y, width, height } = await line.boundingBox();
+  const drag = async (...points) => { await page.mouse.move(...points[0]); await page.mouse.down(); for (const p of points.slice(1)) await page.mouse.move(...p, { steps: 5 }); await page.mouse.up(); };
+  // A comment on some words.
+  await drag([x + 2, y + height / 2], [x + width / 2, y + height / 2]);
+  await button(page.getByRole('toolbar', { name: 'Editing' }), 'Comment').click();
+  await page.getByRole('dialog').getByRole('textbox').fill('Which river?');
+  await button(page.getByRole('dialog'), 'Save comment').click();
+  await page.getByText('Not saved yet').waitFor();
+  await button(page, 'Text').click();
+  await page.mouse.click(x + 20, y + 120);
+  await page.keyboard.type('Checked');
+  await button(page, 'Draw').click();
+  await drag([x + 20, y + 200], [x + 90, y + 240], [x + 160, y + 200]);
+  await page.locator('input[type=file][accept*="image/png"]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo });
+  await page.locator('.stampEditor canvas').waitFor();
+  await button(page, 'Sign').click();
+  const pad = await page.getByRole('img', { name: 'Draw your signature here' }).boundingBox();
+  await drag([pad.x + 80, pad.y + 110], [pad.x + 130, pad.y + 40], [pad.x + 170, pad.y + 130], [pad.x + 240, pad.y + 60], [pad.x + 330, pad.y + 110]);
+  await picture('edit-sign');
+  await button(page.getByRole('dialog'), 'Add').click();
+  await page.locator('.signatureEditor').waitFor();
+  const signed = await page.locator('.signatureEditor').boundingBox();
+  await drag([signed.x + signed.width / 2, signed.y + signed.height / 2], [signed.x + signed.width / 2 - 60, signed.y + signed.height / 2 + 230]);
+  await picture('edit-pdf');
+  await button(page, 'Save').click();
+  await page.getByRole('status').getByText('Saved', { exact: true }).first().waitFor();
+  const [first] = await lookInside(file('contract.pdf'));
+  assert.deepEqual(first.marks.filter((m) => m !== 'Popup'), ['FreeText', 'Highlight', 'Ink', 'Stamp', 'Stamp']);
+  assert.ok(first.said.includes('Which river?') && first.said.includes('Checked'), String(first.said));
+  // The pages: another one is added, one is moved and one is deleted.
+  const small = page.getByRole('navigation', { name: 'Pages' });
+  const titles = async () => (await lookInside(file('contract.pdf'))).map((p) => p.text.split(' ')[0]);
+  await button(small, 'Page 1').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Add pages after it…' }).click();
+  await page.getByRole('dialog').getByText('extra.pdf').click();
+  await button(page.getByRole('dialog'), 'Add pages').click();
+  await page.getByText('of 4', { exact: true }).waitFor();
+  await page.locator('.page[data-page-number="2"] .textLayer').getByText('Extra').waitFor();
+  // By hand: dragTo scrolls between the press and the first move, and so picks up another page.
+  await button(small, 'Page 4').hover();
+  await page.mouse.down();
+  const from = await button(small, 'Page 4').boundingBox();
+  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2, { steps: 4 });
+  await button(small, 'Page 1').scrollIntoViewIfNeeded();
+  const to = await button(small, 'Page 1').boundingBox();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.locator('.page[data-page-number="1"] .textLayer').getByText('Three').waitFor();
+  await small.locator('[aria-current]').getByText('1', { exact: true }).waitFor();
+  await button(small, 'Page 4').click({ button: 'right' });
+  await picture('edit-pages');
+  await page.getByRole('menuitem', { name: 'Delete page' }).click();
+  await page.getByText('of 3', { exact: true }).waitFor();
+  await button(page, 'Save').click();
+  await soon(async () => String(await titles()) === 'Three,One,Extra', 'the new order');
+  assert.ok((await lookInside(file('contract.pdf')))[1].said.includes('Which river?'), 'what was marked goes along');
+  await button(page, 'Undo').click();
+  await page.getByText('of 4', { exact: true }).waitFor();
+  await button(page, 'Save').click();
+  await soon(async () => String(await titles()) === 'Three,One,Extra,Two', 'the page that came back');
+  await page.keyboard.press('Escape');
+  await openIt(page, 'form.pdf');
+  await page.locator('.annotationLayer input').fill('Asha');
+  await button(page, 'Save').click();
+  await soon(async () => (await lookInside(file('form.pdf')))[0].values.includes('Asha'), 'the form');
+}, { skip: skipReal });
+
 /** The parts of a Word or Excel file, as text. */
 const partsOf = (bytes) => Object.fromEntries(Object.entries(unzipSync(new Uint8Array(bytes))).map(([name, data]) => [name, strFromU8(data)]));
 const sample = (name) => fs.readFileSync(path.join(import.meta.dirname, 'files', name));

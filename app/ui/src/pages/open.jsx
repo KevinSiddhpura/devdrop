@@ -67,7 +67,7 @@ export function OpenPage() {
   const back = () => visit(at('files', id, parent(path)));
   const press = useRef(null);
   press.current = (e) => {
-    if (!isView(kind) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest?.('input, textarea, select, video, audio, [contenteditable=true], [role=menu], [role=dialog], [role=alertdialog], [role=radiogroup]')) return;
+    if (!isView(kind) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || document.querySelector('[data-editing]') || e.target.closest?.('input, textarea, select, video, audio, [contenteditable=true], [role=menu], [role=dialog], [role=alertdialog], [role=radiogroup]')) return;
     if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else if (e.key === 'Escape') back(); else return;
     e.preventDefault();
   };
@@ -92,7 +92,8 @@ export function OpenPage() {
   else if (played) page = <>{bar(get)}<Player id={id} path={path} name={name} kind={kind} /></>;
   else if (!file) page = <>{bar(null)}{opening}</>;
   else if (kind === 'picture') page = <>{bar(get, about)}<Picture name={name} bytes={file.bytes} /></>;
-  else if (kind === 'pdf' || kind === 'preview') page = <>{bar(<>{get}{kind === 'preview' && item.web && <Button asChild size="sm"><a href={item.web} target="_blank" rel="noreferrer"><ArrowUpRight aria-hidden="true" />Edit in {kindOf(connection).name}</a></Button>}</>, kind === 'pdf' ? about : <span className="text-sm text-muted-foreground">Only for reading</span>)}<Suspense fallback={opening}><Pdf name={name} bytes={file.bytes} onError={setError} /></Suspense></>;
+  else if (kind === 'pdf') page = <PdfFile id={id} path={path} name={name} first={file} files={(items ?? []).filter((i) => i.path !== path && opensIn(i) === 'pdf')} bar={bar} get={get} onError={setError} />;
+  else if (kind === 'preview') page = <>{bar(<>{get}{item.web && <Button asChild size="sm"><a href={item.web} target="_blank" rel="noreferrer"><ArrowUpRight aria-hidden="true" />Edit in {kindOf(connection).name}</a></Button>}</>, <span className="text-sm text-muted-foreground">Only for reading</span>)}<Suspense fallback={opening}><Pdf name={name} bytes={file.bytes} onError={setError} /></Suspense></>;
   else if (kind === 'word' || kind === 'sheet') page = <OfficeFile id={id} path={path} name={name} kind={kind} first={file} bar={bar} get={get} />;
   else if (!text) page = <>{bar(get)}<div className="p-6"><ErrorNote error={{ title: 'This file can\'t be edited here', detail: 'It isn\'t plain text, or it uses an old way of writing letters that would be damaged by saving.', fix: 'Download it, and open it with another program.' }} /></div></>;
   else page = <TextFile key="text" id={id} path={path} name={name} first={file} start={text} bar={bar} get={get} />;
@@ -129,6 +130,20 @@ function useSaving({ id, path, name, first, make }) {
   // Wherever the focus is.
   useEffect(() => { const press = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !e.defaultPrevented) { e.preventDefault(); latest.current(); } }; window.addEventListener('keydown', press); return () => window.removeEventListener('keydown', press); }, []);
   return { changed, save, copy: copying && <SaveCopy id={id} path={path} name={name} lost={copying.lost} make={make} onClose={() => setCopying(null)} /> };
+}
+
+function PdfFile({ id, path, name, first, files, bar, get, onError }) {
+  const bytes = useRef(null);
+  const [note, setNote] = useState(null);
+  const { changed, save, copy } = useSaving({ id, path, name, first, make: () => bytes.current() });
+  return (
+    <>
+      {bar(<>{get}<SaveButton save={save} /></>, <Saved />)}
+      {note && <p className="border-b bg-raised px-6 py-2 text-sm">{note}</p>}
+      <Suspense fallback={<p className="flex items-center gap-3 p-6"><Dots />Opening…</p>}><Pdf name={name} bytes={first.bytes} onError={onError} edit={{ id, files, onReady: (make) => { bytes.current = make; }, onChange: changed, onNote: setNote }} /></Suspense>
+      {copy}
+    </>
+  );
 }
 
 function OfficeFile({ id, path, name, kind, first, bar, get }) {
