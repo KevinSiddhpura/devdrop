@@ -170,7 +170,7 @@ function Browser({ connection: { id, name }, path }) {
             const isOver = item.type === 'folder' && over === item.path;
             return (
               <li key={item.path} {...source(item)} {...(item.type === 'folder' ? target(item.path) : {})} onContextMenu={offer(() => menu(item))} onKeyDown={(e) => { if (e.target.closest('[data-open]')) { if (e.key === 'Delete') askRemove(id, [item], clear); if (e.key === 'F2') setNaming({ kind: 'rename', item }); } }}
-                className={cn('grid min-h-11 items-center border-b pl-3', cols, isOver ? 'bg-to text-on-badge' : picked.has(item.path) ? 'bg-accent' : 'hover:bg-raised')}>
+                className={cn('grid min-h-11 items-center border-b pl-3', cols, isOver ? 'bg-to text-on-badge [&_*]:text-on-badge' : picked.has(item.path) ? 'bg-accent' : 'hover:bg-raised')}>
                 <label className="grid size-11 place-items-center"><input type="checkbox" className={box} aria-label={`Choose ${item.name}`} checked={picked.has(item.path)} onChange={(e) => tick(item, e)} /></label>
                 <button type="button" data-open="" title={item.type === 'file' && !opensIn(item) ? `Download ${item.name}` : item.name} className="flex min-h-11 min-w-0 items-center gap-3 text-left" onClick={() => open(item)}>
                   <Icon className={cn('size-4 shrink-0', isOver ? '' : item.type === 'folder' ? 'text-to' : 'text-muted-foreground')} aria-hidden="true" />

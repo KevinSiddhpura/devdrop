@@ -156,7 +156,9 @@ async function each(items, run, said) {
   showError(items.length === 1 ? err : { title: `${num(wrong.length)} of ${num(items.length)} didn't work`, detail: `${item.name}: ${err.title}. ${err.detail ?? ''}`, fix: err.fix });
 }
 export const makeFolder = async (id, folder, name) => { const made = await api('files/folder', { id, path: join(folder, name.trim()) }); touch(); tell('Folder made'); return made; };
-export const makeFile = async (id, folder, name) => { const made = await send(new Blob([]), { id, path: join(folder, name.trim()), quiet: true }); touch(); return made; };
+/** Word and Excel files can't be empty, so a new one starts as a document with nothing in it. */
+const blank = async (name) => { const kind = OFFICE[ending(name)]; return kind === 'word' ? [await (await import('./blank')).newDocument()] : kind === 'sheet' ? [await (await import('./workbook')).newWorkbook()] : []; };
+export const makeFile = async (id, folder, name) => { const made = await send(new Blob(await blank(name.trim())), { id, path: join(folder, name.trim()), quiet: true }); touch(); return made; };
 export const rename = async (id, item, name) => { await api('files/move', { id, from: item.path, into: join(parent(item.path), name.trim()) }); touch(); tell('Renamed'); };
 export const moveTo = (id, items, folder) => {
   const moving = items.filter((i) => parent(i.path) !== folder && i.path !== folder);
@@ -170,13 +172,14 @@ export const emptyTrash = async (id) => { await api('files/purge', { id, all: tr
 // ---------- opening ----------
 const TEXT = new Set('txt md markdown log csv tsv json jsonc json5 xml yaml yml toml ini cfg conf config env properties html htm css scss sass less js mjs cjs jsx ts mts cts tsx vue svelte astro py rb php java kt kts c h cpp cc hpp cs go rs swift dart lua r pl sh bash zsh fish ps1 bat cmd sql graphql gql proto diff patch tex srt vtt gitignore gitattributes editorconfig dockerfile makefile'.split(' '));
 const PICTURE = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', svg: 'image/svg+xml' };
-const MOST = { text: 5 * 1024 * 1024, picture: 50 * 1024 * 1024 };
+const OFFICE = { docx: 'word', docm: 'word', dotx: 'word', xlsx: 'sheet', xlsm: 'sheet', xltx: 'sheet' };
+const MOST = { text: 5 * 1024 * 1024, picture: 50 * 1024 * 1024, word: 25 * 1024 * 1024, sheet: 25 * 1024 * 1024 };
 export const ending = (name) => { const i = name.lastIndexOf('.'); return (i < 0 ? name : name.slice(i + 1)).toLowerCase(); };
 export const pictureType = (name) => PICTURE[ending(name)];
-/** What a file opens in here: 'text', 'picture' or null. */
+/** What a file opens in here: 'text', 'picture', 'word', 'sheet' or null. */
 export function opensIn({ name, type, bytes }) {
   if (type === 'folder') return null;
-  const kind = PICTURE[ending(name)] ? 'picture' : TEXT.has(ending(name)) ? 'text' : null;
+  const kind = OFFICE[ending(name)] ?? (PICTURE[ending(name)] ? 'picture' : TEXT.has(ending(name)) ? 'text' : null);
   return kind && !(bytes > MOST[kind]) ? kind : null;
 }
 export async function read(id, path) {

@@ -22,7 +22,7 @@ export function TopNav() {
   const cell = 'grid min-w-12 place-items-center border-l text-muted-foreground transition-colors hover:bg-muted hover:text-foreground';
   const link = (id) => (
     <a key={id} href={`#/${id}`} aria-current={route === id || (id === 'files' && ['trash', 'open'].includes(route)) ? 'page' : undefined} className={cn('group flex items-center text-muted-foreground transition-colors hover:text-foreground', wide ? 'px-2' : 'min-h-12 border-b px-5')}>
-      <span className={cn('caps px-1.5 py-0.5', route === id && 'bg-primary text-primary-foreground')}>{PAGE[id].name}</span>
+      <span className={cn('caps px-1.5 py-0.5', (route === id || (id === 'files' && ['trash', 'open'].includes(route))) && 'bg-primary text-primary-foreground')}>{PAGE[id].name}</span>
     </a>
   );
   const links = MENU.map(link);

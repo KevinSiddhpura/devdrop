@@ -164,3 +164,7 @@ html[data-bar] { scrollbar-color: auto; }
 .prose-view code { padding: .1em .3em; } .prose-view pre { overflow-x: auto; border: 1px solid var(--border); padding: 1rem; } .prose-view pre code { padding: 0; }
 .prose-view blockquote { border-left: 3px solid var(--to); padding-left: 1rem; color: var(--muted-foreground); }
 .prose-view table { display: block; overflow-x: auto; border-collapse: collapse; } .prose-view :is(th, td) { border: 1px solid var(--border); padding: .4rem .75rem; text-align: left; }
+
+/* Workbooks are made for white paper: most set their text to black, so the sheet itself stays light when the app is dark. It takes its colours from the page. */
+.dark :is(.ic-widget, body.ic-root > [class*='ic-']) { --palette-common-white: #1e1e1e; --palette-common-black: #fff; --palette-sheet-default-text-color: #e4e4e4; }
+.dark .ic-worksheet-sheet-container { --palette-common-white: #fff; --palette-common-black: #1b1c1f; --palette-sheet-grid-color: #e0e0e0; --palette-sheet-default-text-color: #1b1c1f; --palette-sheet-grid-separator-color: #c4c4c4; }

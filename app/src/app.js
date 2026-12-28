@@ -11,7 +11,7 @@ import { Problem } from './shared/problem.js';
 import { allNews } from './update/news.js';
 import { SMALL, Updater } from './update/update.js';
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.woff': 'font/woff', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.woff': 'font/woff', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
 /** The window's process knows these words too. */
 const UNSAVED = 'a document with unsaved changes';
 export const COOKIE = 'devdrop-session';
@@ -20,7 +20,7 @@ const digest = (text) => createHash('sha256').update(String(text)).digest();
 const OPENED = 50 * 1024 * 1024;
 const HEADERS = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 
 /**
@@ -93,7 +93,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
   async function shutdown() { updater?.stop(); transfers.stop(); links.stop(); }
 
   function send(res, status, type, body) {
-    res.writeHead(status, { 'Content-Type': `${type}; charset=utf-8`, ...HEADERS });
+    res.writeHead(status, { 'Content-Type': type === 'application/wasm' ? type : `${type}; charset=utf-8`, ...HEADERS });
     res.end(body);
   }
   const readBody = async (req) => {
