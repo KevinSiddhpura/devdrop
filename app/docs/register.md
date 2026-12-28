@@ -1,5 +1,7 @@
 # Registering DevDrop with Google and Microsoft
 
+**DevDrop is registered with both since 28 December 2026.** This is how it was done, for a copy of your own or if it ever has to be done again.
+
 Google and Microsoft only let apps in that they know. The maker of DevDrop registers it once with each, and everybody who uses the app then just signs in. Until that's done, the app shows Google Drive and OneDrive as "Not in this version yet".
 
 You can do one now and the other later. Both are free.
@@ -12,12 +14,13 @@ You can do one now and the other later. Both are free.
 
    Don't choose **Personal**: it only lets in the one account that made the project, and that can't be changed later.
 4. Under **Data access**, add the scope `https://www.googleapis.com/auth/drive`.
-5. Under **Audience**, add your own Google account as a test user. Now that account can connect, but Google ends its sign-ins after 7 days.
-
-   To let everybody in, choose **Publish app** there. Google only allows that once the **Branding** page has the address of a public home page and of a privacy policy.
-6. Under **Clients**, choose **Create client**, and **Desktop app** as the type. Copy the **client ID** and the **client secret**. Google says that a new client can take from 5 minutes to a few hours to work.
+5. Under **Branding**, fill in the home page `https://devdrop.kevinsidd.dev`, its privacy policy and its terms. They come from the `site/` folder. Google needs them before the next step.
+6. Under **Audience**, choose **Publish app**. Now every Google account can connect. Before that, only test users can, and Google ends their sign-ins after 7 days.
+7. Under **Clients**, choose **Create client**, and **Desktop app** as the type. Copy the **client ID** and the **client secret**. Google says that a new client can take from 5 minutes to a few hours to work.
 
 Until Google has verified the app, it warns people that it isn't verified. They can go on under **Advanced**. Without verification, at most 100 people can ever connect. Verification removes both. This scope is a restricted one, so Google may ask for a security assessment too, depending on whether files from Google Drive pass through a server. In DevDrop they don't: the app talks to Google directly.
+
+Google checks the app against `site/privacy.html`. If the app starts to keep, send or log anything new, change that page in the same pull request.
 
 ## OneDrive
 
