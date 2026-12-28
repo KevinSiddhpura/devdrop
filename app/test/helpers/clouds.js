@@ -129,7 +129,7 @@ function google(asked) {
   const [, id, copy] = /^\/drive\/v3\/files\/([^/]+)(\/export)?$/.exec(url.pathname) ?? [];
   const f = at(id);
   if (!f) return no(404, 'notFound');
-  if (copy) return new Response(`exported as ${url.searchParams.get('mimeType')}`);
+  if (copy) return new Response(now.pdf && url.searchParams.get('mimeType') === 'application/pdf' ? now.pdf : `exported as ${url.searchParams.get('mimeType')}`);
   if (method === 'DELETE') { files.delete(id); return json(null, 204); }
   if (url.searchParams.get('alt') === 'media') return f.folder || f.type.startsWith(GOOGLE) ? no(403, 'fileNotDownloadable') : content(f.body, headers);
   if (method === 'PATCH') {

@@ -5,13 +5,14 @@ import http from 'node:http';
 import path from 'node:path';
 import { Writable } from 'node:stream';
 import { Connections } from './connections/connections.js';
+import { Media } from './files/media.js';
 import { Transfers } from './files/transfers.js';
 import { DOWNLOADS, PUBLIC } from './paths.js';
 import { Problem } from './shared/problem.js';
 import { allNews } from './update/news.js';
 import { SMALL, Updater } from './update/update.js';
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.woff': 'font/woff', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.woff': 'font/woff', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
 /** The window's process knows these words too. */
 const UNSAVED = 'a document with unsaved changes';
 export const COOKIE = 'devdrop-session';
@@ -20,7 +21,7 @@ const digest = (text) => createHash('sha256').update(String(text)).digest();
 const OPENED = 50 * 1024 * 1024;
 const HEADERS = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 
 /**
@@ -32,6 +33,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
   fs.mkdirSync(dataDir, { recursive: true });
   const links = connections ?? new Connections({ dataDir, log });
   const transfers = new Transfers({ links, dataDir, downloads, window, log });
+  const media = new Media({ links, log });
   const expected = digest(session);
   const known = (text) => timingSafeEqual(digest(text), expected);
   let asked = 0; // Requests being answered that an update has to wait for.
@@ -46,12 +48,14 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
   const files = (run) => ({ id, ...body }) => links.use(id, (kind, to) => run(kind, to, body));
   const routes = {
     'POST /api/files/list': files((kind, to, { path: at }) => kind.list(to, at ?? '')),
-    'POST /api/files/open': files(async (kind, to, { path: at }) => {
+    'POST /api/files/open': files(async (kind, to, { path: at, preview }) => {
       const parts = [];
       let about;
-      await kind.download(to, { path: at, sink: () => new Writable({ write(part, _, next) { parts.push(part); next(); } }), onStart: (a) => { if (a.size > OPENED) throw new Problem('This file is too large to open here', '', 'Download it instead.'); about = a; } });
+      await kind.download(to, { path: at, preview: preview === true, sink: () => new Writable({ write(part, _, next) { parts.push(part); next(); } }), onStart: (a) => { if (a.size > OPENED) throw new Problem('This file is too large to open here', '', 'Download it instead.'); about = a; } });
       return { bytes: Buffer.concat(parts), edition: about.edition };
     }),
+    // Films and music are played while they come in, however large they are.
+    'POST /api/files/play': ({ id, path: at }) => ({ url: media.add(id, String(at ?? '')) }),
     // Own servers have none. The page makes them itself then.
     'POST /api/files/thumbnail': files(async (kind, to, { path: at }) => { const bytes = await kind.thumbnail?.(to, at ?? '').catch(() => null); return bytes ? { bytes } : {}; }),
     'POST /api/files/search': files((kind, to, { text }) => kind.search(to, text ?? '')),
@@ -145,6 +149,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
           return send(res, 400, 'application/json', JSON.stringify({ title, detail, fix, code }));
         } finally { if (counts) asked--; }
       }
+      if (req.method === 'GET' && url.pathname.startsWith('/media/')) return await media.answer(req, res, url.pathname.slice(7), HEADERS);
       const file = path.join(publicDir, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
       if (req.method !== 'GET' || !file.startsWith(publicDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'text/plain', 'Not found');
       return send(res, 200, TYPES[path.extname(file)] ?? 'application/octet-stream', fs.readFileSync(file));

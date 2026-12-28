@@ -196,3 +196,23 @@ test('a folder for downloads can only be chosen in the window, and names are mad
   fs.writeFileSync(path.join(chosen, 'a.txt'), '');
   assert.equal(freePlace(chosen, 'a.txt', new Set([path.join(chosen, 'a (1).txt').toLowerCase()])), path.join(chosen, 'a (2).txt'));
 });
+
+test('films and music are played from any place, by an address nobody can guess', { skip: skipReal }, async () => {
+  const app = await start();
+  const [{ id }] = app.servers;
+  const film = randomBytes(300_000);
+  await put(app, id, 'a film.mp4', film);
+  await put(app, id, 'page.html', '<script>alert(1)</script>');
+  const get = (url, range, auth = `Bearer ${SESSION}`) => fetch(app.url + url, { headers: { ...(auth && { Authorization: auth }), ...(range && { Range: range }) } });
+  const { url } = await app.ok('files/play', { id, path: 'a film.mp4' });
+  const whole = await get(url, 'bytes=0-');
+  assert.deepEqual([whole.status, whole.headers.get('content-type'), whole.headers.get('content-range')], [206, 'video/mp4', 'bytes 0-299999/300000']);
+  assert.ok(Buffer.from(await whole.arrayBuffer()).equals(film));
+  const later = await get(url, 'bytes=250000-');
+  assert.deepEqual([later.status, later.headers.get('content-range'), later.headers.get('content-length')], [206, 'bytes 250000-299999/300000', '50000']);
+  assert.ok(Buffer.from(await later.arrayBuffer()).equals(film.subarray(250_000)));
+  assert.equal((await get(url, null, null)).status, 403);
+  assert.equal((await get('/media/0000')).status, 404);
+  assert.equal((await get((await app.ok('files/play', { id, path: 'page.html' })).url)).status, 404, 'only films and music');
+  assert.equal((await get((await app.ok('files/play', { id, path: 'gone.mp4' })).url)).status, 502);
+});

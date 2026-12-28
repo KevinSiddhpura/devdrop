@@ -2,21 +2,18 @@
 import { useRef } from 'react';
 import { Cloud, Ellipsis, File, FileSpreadsheet, FileText, Film, Folder, Image, Music } from 'lucide-react';
 import { cn } from 'cn';
-import { ending, opensIn, parent } from '@/lib/files';
+import { opensIn, parent } from '@/lib/files';
 import { size, when } from '@/lib/format';
 import { useThumb } from '@/lib/thumbs';
 import { MenuItems, offer } from '@/components/common/right-click';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
-const FILM = new Set(['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi']);
-const MUSIC = new Set(['mp3', 'wav', 'flac', 'm4a', 'ogg', 'aac']);
-const ICON = { text: FileText, word: FileText, sheet: FileSpreadsheet, picture: Image };
+const ICON = { text: FileText, word: FileText, pdf: FileText, sheet: FileSpreadsheet, picture: Image, video: Film, audio: Music };
 export function iconFor(item) {
   if (item.type === 'folder') return Folder;
   if (item.online) return Cloud;
-  const end = ending(item.name);
-  return ICON[opensIn(item)] ?? (end === 'pdf' ? FileText : FILM.has(end) ? Film : MUSIC.has(end) ? Music : File);
+  return ICON[opensIn(item)] ?? File;
 }
 /** A small picture of a file where there is one, and its icon everywhere else. */
 export function Thumb({ id, item, cloud, className }) {

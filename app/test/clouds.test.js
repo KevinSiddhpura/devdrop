@@ -241,6 +241,15 @@ test('equal names, slashes, Google\'s own documents and shortcuts in Google Driv
   assert.equal((await app.ok('files/list', { id, path: 'Folder/Back' })).items.length, 4);
 });
 
+test('a document of Google comes as a PDF for looking at it', async () => {
+  const app = await start();
+  const user = person();
+  const id = await app.connect('google', user);
+  put(user, { name: 'Plan', type: 'application/vnd.google-apps.document' });
+  const res = await app.ask('api/files/open', { body: { id, path: 'Plan', preview: true } });
+  assert.equal(await res.text(), 'exported as application/pdf');
+});
+
 test('the trash of Google Drive can be used, and OneDrive says where its own is', async () => {
   const app = await start();
   const user = person();
