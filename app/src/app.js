@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { Writable } from 'node:stream';
+import { Captures, LARGEST } from './captures.js';
 import { Connections } from './connections/connections.js';
 import { Media } from './files/media.js';
 import { Transfers } from './files/transfers.js';
@@ -34,6 +35,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
   const links = connections ?? new Connections({ dataDir, log });
   const transfers = new Transfers({ links, dataDir, downloads, window, log });
   const media = new Media({ links, log });
+  const captures = new Captures({ links, transfers, dataDir, window, log });
   const expected = digest(session);
   const known = (text) => timingSafeEqual(digest(text), expected);
   let asked = 0; // Requests being answered that an update has to wait for.
@@ -74,6 +76,12 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     'POST /api/transfers/cancel': ({ key }) => { transfers.cancel(key); return transfers.list(); },
     'POST /api/transfers/clear': ({ key }) => { transfers.clear(key); return transfers.list(); },
     'POST /api/transfers/show': ({ key }) => { transfers.show(key); return {}; },
+    'GET /api/captures': () => captures.view(),
+    'POST /api/captures/change': (body) => { captures.change(body); return captures.view(); },
+    'POST /api/captures/take': ({ way }) => { captures.take(way); return {}; },
+    'POST /api/captures/open': ({ key }) => ({ bytes: captures.open(key) }),
+    'POST /api/captures/discard': ({ key }) => { captures.discard(key); return captures.view(); },
+    'POST /api/captures/forget': ({ item }) => { captures.forget(item); return captures.view(); },
     'GET /api/downloads': () => ({ folder: transfers.folder }),
     'POST /api/downloads/choose': () => transfers.choose(),
     'POST /api/downloads/usual': () => transfers.usual(),
@@ -114,6 +122,18 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     try { const body = text ? JSON.parse(text) : {}; if (body && typeof body === 'object' && !Array.isArray(body)) return body; } catch { /* handled below */ }
     throw new Problem('That request couldn\'t be read');
   };
+  /** What comes as a file and not as JSON. */
+  const puts = {
+    'PUT /api/transfers/upload': (req, about) => transfers.upload(req, about),
+    'PUT /api/captures/keep': async (req) => captures.keep(await readBytes(req)),
+    'PUT /api/captures/send': async (req, about) => captures.send(await readBytes(req), about),
+  };
+  async function readBytes(req) {
+    const parts = [];
+    let size = 0;
+    for await (const chunk of req) { size += chunk.length; if (size > LARGEST) throw new Problem('That\'s too large'); parts.push(chunk); }
+    return Buffer.concat(parts);
+  }
   /** The page sends the cookie by itself. The window's process sends the secret in a header. */
   function allowed(req) {
     const header = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
@@ -130,7 +150,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
       const url = new URL(req.url, 'http://127.0.0.1');
       if (url.pathname.startsWith('/api/')) {
         const name = `${req.method} ${url.pathname}`;
-        const upload = name === 'PUT /api/transfers/upload';
+        const upload = Object.hasOwn(puts, name);
         if (!upload && !Object.hasOwn(routes, name)) return send(res, 404, 'application/json', '{}');
         // A page elsewhere can't add this header without being asked first, and that is never allowed.
         if (req.headers['x-devdrop'] !== '1') return send(res, 403, 'text/plain', 'Forbidden');
@@ -138,7 +158,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
         if (counts) asked++;
         try {
           if ((counts || upload) && leaving) throw new Problem('DevDrop is being updated', '', 'Wait a moment, then try again.');
-          if (upload) return send(res, 200, 'application/json', JSON.stringify(await transfers.upload(req, Object.fromEntries(url.searchParams))));
+          if (upload) return send(res, 200, 'application/json', JSON.stringify(await puts[name](req, Object.fromEntries(url.searchParams))));
           const body = req.method === 'POST' ? await readBody(req) : {};
           const answer = await routes[name](body);
           if (Buffer.isBuffer(answer?.bytes)) { res.setHeader('X-Version', answer.edition ?? ''); return send(res, 200, 'application/octet-stream', answer.bytes); }
@@ -158,5 +178,5 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
       if (!res.headersSent) send(res, 400, 'text/plain', 'Bad request');
     }
   });
-  return { server, shutdown };
+  return { server, shutdown, captures };
 }

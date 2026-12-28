@@ -13,17 +13,19 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 const quit = () => { const going = allTransfers(get()).filter((t) => ['waiting', 'running'].includes(t.state)).length; if (get().unsaved || going) ask('Quit anyway?', get().unsaved ? `Your changes to ${get().unsaved} aren't saved, and are lost then.` : 'Files are still on their way. They stop, and have to be started again.', 'Quit', leave, true); else leave(); };
 const leave = async () => { set({ closed: true }); await api('quit', {}).catch(() => {}); };
 
+/** Pages that aren't in the menu, and the one they belong to. */
+const HOME = { trash: 'files', open: 'files', capture: 'captures' };
 export function TopNav() {
   const { route } = useApp();
   useSettings();
   // The links fold into a menu in a narrow window, or when the text is made much larger.
-  const wide = useWide(inBar ? 58 : 50);
+  const wide = useWide(inBar ? 67 : 59);
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [route, wide]);
   const cell = 'grid min-w-12 place-items-center border-l text-muted-foreground transition-colors hover:bg-muted hover:text-foreground';
   const link = (id) => (
-    <a key={id} href={`#/${id}`} aria-current={route === id || (id === 'files' && ['trash', 'open'].includes(route)) ? 'page' : undefined} className={cn('group flex items-center text-muted-foreground transition-colors hover:text-foreground', wide ? 'px-2' : 'min-h-12 border-b px-5')}>
-      <span className={cn('caps px-1.5 py-0.5', (route === id || (id === 'files' && ['trash', 'open'].includes(route))) && 'bg-primary text-primary-foreground')}>{PAGE[id].name}</span>
+    <a key={id} href={`#/${id}`} aria-current={route === id || HOME[route] === id ? 'page' : undefined} className={cn('group flex items-center text-muted-foreground transition-colors hover:text-foreground', wide ? 'px-2' : 'min-h-12 border-b px-5')}>
+      <span className={cn('caps px-1.5 py-0.5', (route === id || HOME[route] === id) && 'bg-primary text-primary-foreground')}>{PAGE[id].name}</span>
     </a>
   );
   const links = MENU.map(link);

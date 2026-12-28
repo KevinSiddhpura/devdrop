@@ -17,9 +17,11 @@ import { FilesPage } from '@/pages/files';
 import { Help } from '@/pages/help';
 import { OpenPage } from '@/pages/open';
 import { SettingsPage } from '@/pages/settings';
+import { CapturePage } from '@/pages/capture';
+import { CapturesPage } from '@/pages/captures';
 import { TrashPage } from '@/pages/trash';
 
-const PAGES = { connections: [ConnectionsPage, 'Connections'], files: [FilesPage, 'Files'], trash: [TrashPage, 'Trash'], open: [OpenPage, 'Files'], help: [Help, 'Help'], settings: [SettingsPage, 'Settings'] };
+const PAGES = { connections: [ConnectionsPage, 'Connections'], files: [FilesPage, 'Files'], trash: [TrashPage, 'Trash'], open: [OpenPage, 'Files'], captures: [CapturesPage, 'Captures'], capture: [CapturePage, 'Capture'], help: [Help, 'Help'], settings: [SettingsPage, 'Settings'] };
 
 function App() {
   const { route, place, loaded, closed, message } = useApp();
@@ -36,7 +38,7 @@ function App() {
       <TopNav />
       <Flakes />
       <div className="frame flex flex-1 flex-col">
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-x-clip">{loaded && <><UpdateBar /><Page key={route === 'open' ? `${place.id}/${place.path}` : route} /></>}</main>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-x-clip">{loaded && <><UpdateBar /><Page key={['open', 'capture'].includes(route) ? `${place.id}/${place.path}` : route} /></>}</main>
         <Dock />
         <Footer />
       </div>
