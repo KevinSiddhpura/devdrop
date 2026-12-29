@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { officeFile, PARTS as OFFICE } from '../src/office/files.js';
 import { PARTS } from '../src/update/install.js';
 
 const root = path.join(import.meta.dirname, '..');
@@ -35,6 +36,9 @@ try {
   await flipFuses(path.join(made, 'DevDrop.exe'), { version: FuseVersion.V1, [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false, [FuseV1Options.EnableNodeCliInspectArguments]: false, [FuseV1Options.EnableCookieEncryption]: true });
   // The server and the page, which updates replace.
   for (const name of PARTS) fs.cpSync(path.join(root, name), path.join(made, 'app', name), { recursive: true });
+  // What opens other documents. Updates leave it alone, because it's larger than everything else.
+  fs.mkdirSync(path.join(made, 'app', 'office'));
+  for (const name of OFFICE) fs.copyFileSync(officeFile(name) ?? stop('Run "npm run ui:install" first.'), path.join(made, 'app', 'office', name));
 
   const folder = path.join(out, 'DevDrop');
   for (const name of ['data', path.join('app', 'data')]) {

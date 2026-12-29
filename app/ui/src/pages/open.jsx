@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Save } from 'lucide-react';
 import { api, at, set, showError, setUnsaved, tell, useApp, visit } from '@/lib/store';
-import { base, download, isView, opensIn, parent, read, send, toText } from '@/lib/files';
+import { base, download, editable, ending, isView, opensIn, parent, read, send, toText } from '@/lib/files';
+import { convert } from '@/lib/to-pdf';
 import { byName, listed, size } from '@/lib/format';
 import { opened } from '@/lib/kept';
 import { isCloud, kindOf } from '@/lib/kinds';
@@ -17,6 +18,7 @@ const Code = lazy(() => import('@/components/files/code').then((m) => ({ default
 const Word = lazy(() => import('@/components/files/word').then((m) => ({ default: m.Word })));
 const Sheet = lazy(() => import('@/components/files/sheet').then((m) => ({ default: m.Sheet })));
 const Pdf = lazy(() => import('@/components/files/pdf').then((m) => ({ default: m.Pdf })));
+const Pages = lazy(() => import('@/components/files/pages').then((m) => ({ default: m.Pages })));
 const Markdown = lazy(() => import('@/components/files/markdown').then((m) => ({ default: m.Markdown })));
 
 /** What else can be looked at in the same folder, in the order in which the list showed it. */
@@ -40,7 +42,7 @@ export function OpenPage() {
   const items = useBeside(id, path);
   const item = items?.find((i) => i.path === path);
   // One of Google's own documents can have any name, so what the list says about it comes first.
-  const kind = item?.online ? opensIn(item) : opensIn({ name, type: 'file' });
+  const kind = item?.online ? opensIn(item) : opensIn({ name, type: 'file', bytes: item?.bytes }) ?? opensIn({ name, type: 'file' });
   const sure = !isCloud(connection) || Boolean(items);
   const played = kind === 'video' || kind === 'audio';
   useEffect(() => {
@@ -85,6 +87,7 @@ export function OpenPage() {
   else if (kind === 'picture') page = <>{bar(get, about)}<Picture name={name} bytes={file.bytes} /></>;
   else if (kind === 'pdf') page = <PdfFile id={id} path={path} name={name} first={file} files={(items ?? []).filter((i) => i.path !== path && opensIn(i) === 'pdf')} bar={bar} get={get} onError={setError} />;
   else if (kind === 'preview') page = <>{bar(<>{get}{item.web && <Button asChild size="sm"><a href={item.web} target="_blank" rel="noreferrer"><ArrowUpRight aria-hidden="true" />Edit in {kindOf(connection).name}</a></Button>}</>, <span className="text-sm text-muted-foreground">Only for reading</span>)}<Suspense fallback={opening}><Pdf name={name} bytes={file.bytes} onError={setError} /></Suspense></>;
+  else if (kind === 'pages') page = <PagesFile id={id} path={path} name={name} bytes={file.bytes} bar={bar} get={get} />;
   else if (kind === 'word' || kind === 'sheet') page = <OfficeFile id={id} path={path} name={name} kind={kind} first={file} bar={bar} get={get} />;
   else if (!text) page = <>{bar(get)}<div className="p-6"><ErrorNote error={{ title: 'This file can\'t be edited here', detail: 'It isn\'t plain text, or it uses an old way of writing letters that would be damaged by saving.', fix: 'Download it, and open it with another program.' }} /></div></>;
   else page = <TextFile key="text" id={id} path={path} name={name} first={file} start={text} bar={bar} get={get} />;
@@ -137,13 +140,33 @@ function PdfFile({ id, path, name, first, files, bar, get, onError }) {
   );
 }
 
+/** Other documents are only read here. The ones that Word or Excel files can hold get a copy that can be edited. */
+function PagesFile({ id, path, name, bytes, because, bar, get }) {
+  const [error, setError] = useState(null);
+  const to = because ? null : editable(name);
+  const copy = async () => {
+    const body = await convert(name, bytes, to);
+    const made = await send(new Blob([body]), { id, path: `${path.slice(0, path.length - ending(name).length)}${to}`, conflict: 'keep', quiet: true });
+    tell(`${base(made.path)} is a copy that you can edit`);
+    visit(at('open', id, made.path));
+  };
+  if (error) return <>{bar(get)}<div className="p-6"><ErrorNote error={error} /></div></>;
+  return (
+    <>
+      {bar(<>{get}{to && <Act size="sm" busy="Making a copy…" onAct={copy} onError={showError}>Edit a copy</Act>}</>, <span className="text-sm text-muted-foreground">Only for reading</span>)}
+      <Suspense fallback={<p className="flex items-center gap-3 p-6"><Dots />Opening…</p>}><Pages name={name} bytes={bytes} because={because} onError={setError} /></Suspense>
+    </>
+  );
+}
+
 function OfficeFile({ id, path, name, kind, first, bar, get }) {
   const bytes = useRef(null);
   const [error, setError] = useState(null);
   const [note, setNote] = useState(null);
   const { changed, save, copy } = useSaving({ id, path, name, first, make: () => bytes.current() });
   const Editor = kind === 'word' ? Word : Sheet;
-  if (error) return <>{bar(get)}<div className="p-6"><ErrorNote error={error} /></div></>;
+  // Its pages may still be readable, for example when it's in an older format than its name says.
+  if (error) return <PagesFile id={id} path={path} name={name} bytes={first.bytes} because={error} bar={bar} get={get} />;
   return (
     <>
       {bar(<>{get}<SaveButton save={save} /></>, <Saved />)}

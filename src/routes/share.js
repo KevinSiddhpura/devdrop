@@ -33,6 +33,8 @@ router.use("/s", (_, res, next) => {
 async function find(req, res, next) {
     if (req.link) req.file = await openFile(req.link.path).catch(() => null);
     if (!req.share && !req.file) return showGone(res);
+    // With a password, a file has a page too, so nobody gets something without knowing what it is
+    if (req.link?.password) req.share = { ...req.link, name: req.file.name, items: [req.link.path] };
     next();
 }
 function needsPass(req, res, next) {
@@ -79,7 +81,7 @@ router.post("/s/:id", find, passwordLimiters(tooMany), express.urlencoded({ exte
     if (one.password) {
         if (!await opens(one, req.body?.password)) return show(res, 403, passwordPage(one, "That password isn’t right."));
         givePass(res, one);
-        if (req.share) countVisit(one);
+        countVisit(one);
     }
     res.redirect(303, `/s/${one.id}`);
 });

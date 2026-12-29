@@ -46,6 +46,9 @@ test('it needs no Node.js, keeps everything next to DevDrop.exe also after it wa
   t.diagnostic(`It answered after ${app.took} ms`);
   assert.equal((await fetch(`http://127.0.0.1:${app.port}/`)).status, 403, 'other programs get nothing');
   assert.equal((await app.call('update')).canInstall, true);
+  const wasm = await fetch(`http://127.0.0.1:${app.port}/office/dsoffice.wasm`, { headers: { Authorization: `Bearer ${SESSION}` } });
+  assert.ok(wasm.ok && Number(wasm.headers.get('content-length')) > 100e6, 'other documents can be shown');
+  await wasm.body.cancel();
   const added = await app.call('connections/add', { address: s.address, secret: TOKEN, name: 'Mine' });
   assert.ok(added?.id, `${JSON.stringify(added)}\n${app.log()}`);
   assert.ok(!fs.readFileSync(path.join(home, 'data/sign-ins.json'), 'utf8').includes(TOKEN));

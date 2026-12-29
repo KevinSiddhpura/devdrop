@@ -10,6 +10,13 @@ const count = (n, one) => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}
 
 const PICTURE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
 const OPENS = /\.(pdf|txt|mp4|webm|mov|mp3|m4a|ogg|wav)$/i;
+const KINDS = {
+    "Word document": "doc docx docm dotx", "Excel workbook": "xls xlsx xlsm", "PowerPoint presentation": "ppt pptx", "PDF document": "pdf", "Text file": "txt md",
+    "ZIP file": "zip", "Picture": "png jpg jpeg gif webp avif bmp svg heic", "Video": "mp4 webm mov mkv", "Sound": "mp3 m4a ogg wav flac", "Windows program": "exe msi"
+};
+const endingOf = (name) => /\.([a-z0-9]{1,5})$/i.exec(name)?.[1].toLowerCase() ?? "";
+/** What a file is in words, so people know what they are about to download. */
+const kindOf = (name) => Object.keys(KINDS).find((kind) => KINDS[kind].split(" ").includes(endingOf(name))) ?? (endingOf(name) ? `${endingOf(name).toUpperCase()} file` : "File");
 const SMALL = 2 * 1024 * 1024; // The most that is loaded for a little picture in a list
 const MEDIUM = 12 * 1024 * 1024; // And for a larger one in a gallery
 
@@ -43,8 +50,8 @@ const plain = (title, text) => page(title, `<section class="hero"><div class="pa
 export const gone = () => plain("This link doesn’t work any more", "It has ended, or the files were removed. Ask the person who sent it to you for a new one.");
 export const busy = () => plain("Too many downloads at once", "Wait a minute, then go back and try again. You can also download the files one by one.");
 
-export function passwordPage({ id = "", items }, wrong) {
-    const title = items ? "These files need a password" : "This file needs a password";
+export function passwordPage({ id = "", key }, wrong) {
+    const title = key ? "These files need a password" : "This file needs a password";
     return page(title, `<section class="hero"><div class="pad"><h1>${title}</h1>
 <form method="post" action="/s/${escape(id)}">
 <label for="password">Password</label>
@@ -57,10 +64,20 @@ function row({ at, name, type, bytes }, base, gallery) {
     const [safe, to] = [escape(name), address(at)];
     if (type === "folder") return `<li class="folder"><a class="open" href="${base}/in/${to}"><span class="mark"></span><span class="name">${safe}</span></a><a class="get" href="${base}/zip/${to}" aria-label="Download ${safe}">Download</a></li>`;
     const picture = PICTURE.test(name);
-    const ending = /\.([a-z0-9]{1,5})$/i.exec(name)?.[1].toLowerCase() ?? "";
+    const ending = endingOf(name);
     const mark = picture && bytes <= (gallery ? MEDIUM : SMALL) ? `<img src="${base}/view/${to}" alt="" loading="lazy" decoding="async">` : escape(ending);
     const shows = picture || OPENS.test(name);
     return `<li><a class="open" href="${base}/${shows ? "view" : "get"}/${to}"${picture ? ` data-picture="${safe}"` : shows ? ' target="_blank" rel="noreferrer"' : ""}><span class="mark">${mark}</span><span class="name">${safe}</span><span class="size">${size(bytes)}</span></a><a class="get" href="${base}/get/${to}" aria-label="Download ${safe}">Download</a></li>`;
+}
+
+/** One file: what it is, how large, and a button. A picture is shown right away. */
+function filePage(share, { at, name, bytes }, title) {
+    const base = `/s/${share.id}`;
+    const picture = PICTURE.test(name) && bytes <= MEDIUM;
+    const about = `${title === name ? "" : `${escape(name)}. `}${kindOf(name)}, ${size(bytes)}`;
+    const look = PICTURE.test(name) || OPENS.test(name) ? `<a href="${base}/view/${address(at)}" target="_blank" rel="noreferrer">Look at it first</a>` : "";
+    const show = picture ? `<div class="stage"><img class="picture" src="${base}/view/${address(at)}" alt="${escape(name)}"></div>` : logo("landed", [name]);
+    return page(title, `<section class="hero${picture ? " shown" : ""}"><div class="pad"><h1${title.length > 24 ? ' class="long"' : ""}>${escape(title)}</h1><p class="soft">${about}</p><p class="actions"><a class="button" href="${base}/get/${address(at)}">Download</a>${picture ? "" : look}</p></div>${show}</section>`, { ends: share.expires, kind: "alone" });
 }
 
 /** Everything in a share, or in the folder `at`. Only the first one has a `total`. */
@@ -71,8 +88,8 @@ export function filesPage(share, { items, name = share.name, at = "", missing, t
     const sum = total ?? { files: files.length, bytes: files.reduce((all, one) => all + one.bytes, 0) };
     const folders = items.length - files.length;
     const about = missing ? "The files aren’t here any more. Ask the person who sent you the link." : items.length && total ? `${count(sum.files, "file")}, ${size(sum.bytes)}` : [folders && count(folders, "folder"), files.length && `${count(files.length, "file")}, ${size(sum.bytes)}`].filter(Boolean).join(" and ") || "Nothing is in here";
-    const single = total && items.length === 1 && files.length === 1;
-    const button = items.length === 0 ? "" : `<p class="actions"><a class="button" href="${base}/${single ? "get" : "zip"}${single ? `/${address(items[0].at)}` : at && `/${address(at)}`}">${single ? "Download" : at ? "Download this folder" : "Download everything"}</a></p>`;
+    if (total && items.length === 1 && files.length === 1) return filePage(share, files[0], name);
+    const button = items.length === 0 ? "" : `<p class="actions"><a class="button" href="${base}/zip${at && `/${address(at)}`}">${at ? "Download this folder" : "Download everything"}</a></p>`;
     const steps = at.split("/");
     // The names above come from the address, and the first part of that is only a number
     const way = at && `<nav aria-label="Folder"><a href="${base}">${escape(share.name)}</a>${steps.slice(1, -1).map((step, i) => ` <span>/</span> <a href="${base}/in/${address(steps.slice(0, i + 2).join("/"))}">${escape(step)}</a>`).join("")}</nav>`;

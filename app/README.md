@@ -14,6 +14,7 @@ Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move 
 
 - A click opens something. Tick one thing, and a click ticks others too. The eye shows a preview. Right-click for everything else.
 - Drag files in from your computer, between folders, or onto another connection to copy them there.
+- PowerPoint, LibreOffice, RTF and old Word and Excel files open for reading, without Office on your computer.
 - PDFs, pictures, films and music open in the app. PDFs can be marked up, signed and filled in, and their pages moved, added or deleted. Text that's already in a PDF can't be rewritten, and a change makes a digital signature in it invalid.
 - Ctrl+K searches every connection at once.
 - On your own server, **Share** puts folders or several files behind one link, with a password and an end date. Whoever gets it sees a page with everything and can download it. **Shared** shows how often it was opened, and turns it off.
@@ -46,7 +47,9 @@ Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move 
 | Text, code and Markdown, up to 5 MB | Edit and save. Markdown shows the result next to it |
 | Word: `.docx`, `.docm`, `.dotx`, up to 25 MB | Edit and save |
 | Excel: `.xlsx`, `.xlsm`, `.xltx`, up to 25 MB | Edit and save. Charts, pictures and comments aren't shown, but stay in the file |
-| Pictures | Look at them |
+| Older and other documents: `.doc`, `.xls`, `.ppt`, `.pptx`, `.odt`, `.ods`, `.odp`, `.rtf` and more, up to 50 MB | Read and search them. **Edit a copy** makes a Word or Excel file of a text or a table |
+| PDFs, up to 50 MB | Read, mark, sign and fill them in, and move pages |
+| Pictures, films and music | Look at them and play them |
 
 Saving only changes what you changed. The version before goes to the trash of a server, or stays an earlier version in Google Drive and OneDrive. If somebody else saved the file meanwhile, yours becomes a copy. The same happens when a change can't be combined with something else in the file, such as a new row in a workbook with charts: DevDrop says what a copy would be without, and leaves the original alone.
 
@@ -57,7 +60,7 @@ Saving only changes what you changed. The version before goes to the trash of a 
 - **Tokens and sign-ins** are encrypted with AES-256-GCM. The key is protected by your Windows account (DPAPI), and each token is tied to the address it was saved for.
 - **Servers** need HTTPS, except on the same computer. Redirects aren't followed, so a token never goes anywhere else.
 - **The local service** only listens on `127.0.0.1`, and only answers the window, with a secret that's new at every start.
-- **Documents** never leave the app: the editors are part of it, and the page can't reach anything but the local service.
+- **Documents** never leave the app: the editors are part of it, and the page can't reach anything but the local service. Older documents are read by LibreOffice, which runs inside the page and only gets its own files, not your connections.
 - **Updates** need the maker's Ed25519 signature. A version that doesn't start is replaced by the one before.
 
 A program that already runs under your own Windows account can still get at what you can get at. No app can prevent that.

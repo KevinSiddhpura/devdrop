@@ -10,7 +10,7 @@ import { MenuItems, offer } from '@/components/common/right-click';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
-const ICON = { text: FileText, word: FileText, pdf: FileText, sheet: FileSpreadsheet, picture: Image, video: Film, audio: Music };
+const ICON = { text: FileText, pages: FileText, word: FileText, pdf: FileText, sheet: FileSpreadsheet, picture: Image, video: Film, audio: Music };
 export function iconFor(item) {
   if (item.type === 'folder') return Folder;
   if (item.online) return Cloud;
