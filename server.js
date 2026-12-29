@@ -4,9 +4,9 @@ import https from "node:https";
 import { styleText } from "node:util";
 
 // Loaded after env.js, so that a bad setting can be explained without a stack trace
-const { config, app, usage, formatBytes, cleanUp, ownCertificate, takeCommands, listDevices } = await load();
+const { config, app, usage, formatBytes, cleanUp, ownCertificate, certificateFor, keepCertificate, takeCommands, listDevices } = await load();
 
-const server = config.HTTPS ? https.createServer(ownCertificate(config.UPLOAD_DIR), app) : http.createServer(app);
+const server = config.HTTPS ? https.createServer({ ...ownCertificate(config.UPLOAD_DIR), SNICallback: certificateFor }, app) : http.createServer(app);
 // Node ends a request after five minutes, which a large upload can need more than. One that stands still is ended instead.
 server.requestTimeout = 0;
 server.timeout = 2 * 60_000;
@@ -17,6 +17,7 @@ server.on("error", (err) => {
 server.listen(config.PORT, config.HOST, async () => {
     const { files, bytes } = await usage();
     cleanUp();
+    if (config.HTTPS) keepCertificate();
     const facts = {
         Address: config.DOMAIN,
         // On a panel, that's the address inside the container
@@ -54,9 +55,10 @@ async function load() {
         const { usage, cleanUp } = await import("./src/services/files.js");
         const { formatBytes } = await import("./src/utils/helpers.js");
         const { ownCertificate } = await import("./src/services/certificate.js");
+        const { certificateFor, keepCertificate } = await import("./src/services/domain-certificate.js");
         const { takeCommands } = await import("./src/console.js");
         const { listDevices } = await import("./src/services/devices.js");
-        return { config, app, usage, formatBytes, cleanUp, ownCertificate, takeCommands, listDevices };
+        return { config, app, usage, formatBytes, cleanUp, ownCertificate, certificateFor, keepCertificate, takeCommands, listDevices };
     } catch (err) {
         if (err.name === "ConfigError") fail(err.message);
         throw err;

@@ -4,7 +4,8 @@ import { config } from "../config/index.js";
 import { requireAdmin, requireInvited, requireOwner } from "../middleware/auth.js";
 import { addDevice, invite, listDevices, removeDevice, useUpInvite } from "../services/devices.js";
 import { changeLink, createFolder, editShare, FileError, list, listTrash, move, openFile, purge, remove, restore, search, share, unshare, upload } from "../services/files.js";
-import { linkAddress, ownAddress, tryAddress, useAddress } from "../services/link-address.js";
+import { certificateState, forgetCertificate, startCertificate } from "../services/domain-certificate.js";
+import { domainOf, linkAddress, ownAddress, tryAddress, useAddress } from "../services/link-address.js";
 import { listShares } from "../services/shares.js";
 import { FileTooLargeError } from "../services/storage.js";
 import { formatBytes } from "../utils/helpers.js";
@@ -66,7 +67,7 @@ router.delete("/shares/:id", async (req, res) => {
 });
 
 // The domain that links begin with. It is tried out first, because every link would be broken by one that leads somewhere else.
-const address = () => ({ url: linkAddress(), own: ownAddress() !== null, usual: config.DOMAIN });
+const address = () => ({ url: linkAddress(), own: ownAddress() !== null, usual: config.DOMAIN, certificate: certificateState() });
 const badAddress = () => new FileError(400, "bad_address", "Use a domain with HTTPS, such as https://files.example.com, and try it out first");
 router.get("/address", (_, res) => res.json(address()));
 router.post("/address/try", json, (req, res) => {
@@ -78,8 +79,19 @@ router.put("/address", json, (req, res) => {
     if (typeof req.body?.url !== "string" || !useAddress(req.body.url)) throw badAddress();
     res.json(address());
 });
+// A server that does HTTPS itself can get a certificate for the domain. `target` is what the domain has to lead to.
+router.post("/address/certificate", json, (req, res) => {
+    const { url, token, target } = req.body ?? {};
+    const host = domainOf(url);
+    if (!host) throw badAddress();
+    if (typeof token !== "string" || !/^[\w-]{20,200}$/.test(token)) throw new FileError(400, "cloudflare_token", "This is not an API token of Cloudflare");
+    if (!["A", "AAAA", "CNAME"].includes(target?.type) || typeof target.value !== "string" || target.value.length > 253) throw badAddress();
+    if (!startCertificate({ host, token, target: { type: target.type, value: target.value } })) throw new FileError(409, "certificate_busy", "This server is getting a certificate already, or doesn't need to");
+    res.status(202).json(address());
+});
 router.delete("/address", (_, res) => {
     useAddress(null);
+    forgetCertificate();
     res.json(address());
 });
 

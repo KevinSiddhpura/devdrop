@@ -1,20 +1,9 @@
 // DevDrop's own certificate, for a server that has no web server with HTTPS in front of it.
 // Nobody else vouches for it. Connection links carry its fingerprint, so the app knows that it talks to the right server.
-import { createHash, generateKeyPairSync, randomBytes, sign, X509Certificate } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, X509Certificate } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-
-// Node can read certificates, but not make them. This is the little of DER (the format of X.509) that one needs.
-const der = (tag, ...parts) => {
-    const body = Buffer.concat(parts);
-    if (body.length < 128) return Buffer.concat([Buffer.from([tag, body.length]), body]);
-    // In as few bytes as possible. OpenSSL lets more pass, but the desktop app and browsers don't.
-    const length = Buffer.from(body.length.toString(16).padStart(body.length < 256 ? 2 : 4, "0"), "hex");
-    return Buffer.concat([Buffer.from([tag, 0x80 | length.length]), length, body]);
-};
-const sequence = (...parts) => der(0x30, ...parts);
-const oid = (hex) => der(0x06, Buffer.from(hex, "hex"));
-const ECDSA_SHA256 = sequence(oid("2a8648ce3d040302"));
+import { der, ECDSA_SHA256, oid, publicPart, sequence, signed } from "../utils/der.js";
 
 function makeCertificate() {
     const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
@@ -29,11 +18,9 @@ function makeCertificate() {
         // It ends when the key is replaced, not on a date. The start is long ago, for computers whose clock is wrong.
         sequence(der(0x17, Buffer.from("200101000000Z")), der(0x18, Buffer.from("99991231235959Z"))),
         name,
-        publicKey.export({ type: "spki", format: "der" })
+        publicPart(publicKey)
     );
-    const signature = sign("sha256", details, privateKey);
-    const certificate = sequence(details, ECDSA_SHA256, der(0x03, Buffer.from([0]), signature));
-    return privateKey.export({ type: "pkcs8", format: "pem" }) + new X509Certificate(certificate).toString();
+    return privateKey.export({ type: "pkcs8", format: "pem" }) + new X509Certificate(signed(details, privateKey)).toString();
 }
 
 /** Until December 2026, DevDrop wrote a length in the certificate in a way that the app can't read. Such a one never worked, so it can be replaced. */

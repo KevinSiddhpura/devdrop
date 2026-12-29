@@ -27,6 +27,10 @@ setup 127.0.0.1
 use first
 setup
 use again
+# With another address, the one before keeps working
+setup 127.0.0.2
+for address in 127.0.0.1 127.0.0.2; do inside devdrop-server curl -fsS --cacert /var/lib/devdrop-web/caddy/pki/authorities/local/root.crt "https://$address/"; done
+setup 127.0.0.1
 # The files stay when it moves, and an update keeps the port
 setup --port 8443
 use again 8443

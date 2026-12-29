@@ -47,7 +47,7 @@ function Line({ children }) {
   const copy = () => navigator.clipboard.writeText(children).then(() => tell('Copied'), () => tell('Select the line to copy it'));
   return <><code className="border bg-raised p-3 text-sm select-all wrap-anywhere">{children}</code><span><Button type="button" size="sm" variant="outline" onClick={copy}><Copy aria-hidden="true" />Copy</Button></span></>;
 }
-const Out = ({ to, children }) => <a className="underline underline-offset-4" href={to} target="_blank" rel="noreferrer" aria-label={`${children}, ${opens()}`}>{children}</a>;
+export const Out = ({ to, children }) => <a className="underline underline-offset-4" href={to} target="_blank" rel="noreferrer" aria-label={`${children}, ${opens()}`}>{children}</a>;
 const INSTALL = `curl -fsSL ${AUTHOR.install} | sudo bash`;
 const LAST = 'It ends with a connection link. Paste that into DevDrop.';
 /** Every way ends with the same connection link. The first one is right for most people. */

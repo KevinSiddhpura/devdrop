@@ -30,7 +30,7 @@ curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install
 
 Allow that port in the firewall of your hosting provider, if it has one. On a Linux machine at home, put its address in your network in front: `... | sudo bash -s -- 192.168.1.20 --port 8443`
 
-DevDrop then [makes its own certificate](docs/server.md#its-own-certificate). To use a domain and a normal certificate instead, set it up [behind Nginx](docs/server.md#behind-nginx).
+DevDrop then [makes its own certificate](docs/server.md#its-own-certificate). For links without a browser warning, [give it a domain](docs/server.md#your-own-domain-for-links).
 
 ### Commands on the server
 

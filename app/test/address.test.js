@@ -18,7 +18,7 @@ test('links begin with a domain once it leads to the server, and older ones keep
   const url = async () => (await list(to, '')).items[0].url;
   const before = await url();
   assert.ok(before.startsWith(s.address));
-  assert.deepEqual(await address(to), { url: s.address, own: false, usual: s.address, target: { type: 'A', value: '127.0.0.1' }, near: true });
+  assert.deepEqual(await address(to), { url: s.address, own: false, usual: s.address, certificate: { host: null, until: null, busy: false, problem: null }, target: { type: 'A', value: '127.0.0.1' }, near: true });
 
   for (const wrong of ['', 'files', '10.0.0.1', 'https://a.example.com/x', 'a b.com', '[::1]']) await assert.rejects(useDomain(to, wrong, quick), { title: /can't be used/ }, wrong);
   await assert.rejects(useDomain(to, 'nobody.example.com', quick), { title: /doesn't lead anywhere/ });

@@ -740,6 +740,24 @@ inBrowser('a domain for links is asked for, and checked before it\'s used', asyn
   await form.waitFor({ state: 'detached' });
 });
 
+inBrowser('a server that does HTTPS itself asks for Cloudflare, to get a certificate for a domain', async (page, { open, picture, links }) => {
+  const s = await ownServer();
+  const { id } = await links.add({ address: await s.link(), name: 'Panel' });
+  await open(`#/files/${id}`);
+  await button(page, 'Domain for links').click();
+  const form = page.getByRole('dialog', { name: 'Domain for links of Panel' });
+  await form.getByLabel('Your domain or subdomain').fill('files.example.com');
+  assert.ok(await button(form, 'Check and use it').isDisabled(), 'the token is missing');
+  await form.getByLabel('Cloudflare token').fill('not a token');
+  await picture('domain-cloudflare');
+  await button(form, 'Check and use it').click();
+  await form.getByText('Cloudflare doesn\'t accept this token').waitFor();
+  await form.getByRole('radio', { name: 'Somewhere else' }).click();
+  await form.getByText('Browsers will show a warning first').waitFor();
+  assert.ok(await form.getByText('127.0.0.1', { exact: true }).isVisible());
+  await picture('domain-elsewhere');
+});
+
 inBrowser('a link gets an end and a password, and is turned off', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);

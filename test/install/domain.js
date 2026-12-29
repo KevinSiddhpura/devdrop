@@ -1,0 +1,132 @@
+// A domain for the links of a server that does HTTPS itself. It gets its certificate from Pebble, the test server that Let's Encrypt
+// makes for this, and the desktop app's own code sets it up. Only Cloudflare is played here. Started by domain.sh.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { createPrivateKey, createPublicKey, X509Certificate } from "node:crypto";
+import dns from "node:dns";
+import { once } from "node:events";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+import tls from "node:tls";
+import { address, connect, inspect, parseAddress, parseLink, useDomain, usualAddress } from "../../app/src/connections/own-server.js";
+import { der, ECDSA_SHA256, publicPart, sequence, signed } from "../../src/utils/der.js";
+
+const PORT = 8443;
+const TOKEN = "cloudflare-token-for-tests-0123456789";
+const root = path.join(import.meta.dirname, "../..");
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "devdrop-domain-"));
+
+// ---------- Cloudflare, with example.com and a name server that Pebble asks ----------
+const records = new Map();
+const names = (what, body) => fetch(`http://localhost:8055/${what}`, { method: "POST", body: JSON.stringify(body) });
+const cloudflare = http.createServer(async (req, res) => {
+    const say = (status, result) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify({ success: status < 300, result, errors: [] }));
+    if (req.headers.authorization !== `Bearer ${TOKEN}`) return say(403);
+    const url = new URL(req.url, "http://x");
+    if (url.pathname === "/zones") return say(200, url.searchParams.get("name") === "example.com" ? [{ id: "z", status: "active", name_servers: ["127.0.0.1"] }] : []);
+    const id = url.pathname.split("/")[4];
+    const body = await new Response(req).json().catch(() => null);
+    if (req.method === "GET") return say(200, [...records.values()].filter((one) => one.name === url.searchParams.get("name")));
+    if (req.method === "POST") {
+        const one = { id: `r${Math.random()}`, ...body };
+        records.set(one.id, one);
+        if (one.type === "TXT") await names("set-txt", { host: `${one.name}.`, value: one.content.replaceAll('"', "") });
+        return say(200, one);
+    }
+    if (req.method === "PATCH") return say(200, Object.assign(records.get(id), body));
+    if (records.get(id).type === "TXT") await names("clear-txt", { host: `${records.get(id).name}.` });
+    records.delete(id);
+    say(200, { id });
+}).listen(0, "127.0.0.1");
+await once(cloudflare, "listening");
+
+// ---------- the server ----------
+const settings = {
+    ...process.env,
+    AUTH_TOKEN: "a".repeat(64), HTTPS: "true", DOMAIN: `https://127.0.0.1:${PORT}`, PORT, UPLOAD_DIR: path.join(dir, "uploads"), LOG_DIR: path.join(dir, "logs"),
+    TEST_CLOUDFLARE: `http://127.0.0.1:${cloudflare.address().port}`
+};
+let child;
+let shown = "";
+async function start() {
+    child = spawn(process.execPath, ["--import", path.join(import.meta.dirname, "domain-hosts.js"), path.join(root, "server.js")], { cwd: dir, env: settings });
+    for (const out of [child.stdout, child.stderr]) out.setEncoding("utf8").on("data", (text) => (shown += text));
+    for (shown = ""; !shown.includes("DevDrop is running"); ) await new Promise((resolve) => setTimeout(resolve, 50));
+}
+async function stop() {
+    if (child.exitCode !== null || child.signalCode) return;
+    child.kill();
+    await once(child, "exit");
+}
+after(async () => {
+    await stop();
+    cloudflare.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+const lookup = (_, options, done) => (options.all ? done(null, [{ address: "127.0.0.1", family: 4 }]) : done(null, "127.0.0.1", 4));
+const visit = (servername) => new Promise((resolve, reject) => {
+    const line = tls.connect({ host: "127.0.0.1", port: PORT, servername }, () => { resolve(line.getPeerCertificate()); line.destroy(); }).on("error", reject);
+});
+
+/** A certificate that began 60 days ago and ends in an hour. */
+function endingToday(pem) {
+    const date = (time) => der(0x17, Buffer.from(new Date(time).toISOString().replace(/[-:T]|\.\d+/g, "").slice(2)));
+    const dates = sequence(date(Date.now() - 60 * 86_400_000), date(Date.now() + 3_600_000));
+    const name = sequence();
+    return new X509Certificate(signed(sequence(der(0x02, Buffer.from([1])), ECDSA_SHA256, name, dates, name, publicPart(createPublicKey(pem))), createPrivateKey(pem))).toString();
+}
+
+test("a server with its own certificate gets one that browsers know for a domain", { timeout: 240_000 }, async () => {
+    const authority = await (await fetch("https://localhost:15000/roots/0")).text();
+    tls.setDefaultCACertificates([...tls.getCACertificates("default"), authority]);
+
+    await start();
+    const link = parseLink(execFileSync(process.execPath, [path.join(root, "scripts/connect.js")], { cwd: dir, env: settings, encoding: "utf8" }).match(/https:\S+/)[0]);
+    const at = parseAddress(link.address);
+    const { secret } = await connect({ address: at, secret: link.secret }, { name: "Test" });
+    const to = { address: at, secret };
+    const use = (domain, token = TOKEN) => useDomain(to, domain, { lookup, token, pause: 200, patience: 5000 });
+    assert.deepEqual((await address(to)).certificate, { host: null, until: null, busy: false, problem: null });
+
+    await assert.rejects(use("files.example.com", "short"), { title: /doesn't accept this token/ });
+    await assert.rejects(use("files.example.com", "x".repeat(40)), { title: /doesn't accept this token/ });
+    await assert.rejects(use("files.example.org"), { title: /doesn't know files\.example\.org/ });
+    records.set("other", { id: "other", type: "A", name: "files.example.com", content: "192.0.2.1" });
+    await assert.rejects(use("files.example.com"), { title: /used for something else/, message: /192\.0\.2\.1|used for something else/ });
+    records.clear();
+
+    const now = await use("files.example.com");
+    assert.deepEqual([now.url, now.trusted, now.certificate.host], [`https://files.example.com:${PORT}`, true, "files.example.com"]);
+    assert.deepEqual([...records.values()].map(({ type, name, content, proxied }) => ({ type, name, content, proxied })), [{ type: "A", name: "files.example.com", content: "127.0.0.1", proxied: false }], "the proof is gone, and the record stays");
+    assert.equal((await visit("files.example.com")).subjectaltname, "DNS:files.example.com");
+    await assert.rejects(visit("other.example.com"), "by other names, it's DevDrop's own");
+    assert.equal((await inspect(to)).files, 0, "computers that know DevDrop's own certificate stay connected");
+    assert.equal(fs.statSync(path.join(dir, "uploads/.devdrop/domain.json")).mode & 0o777, 0o600);
+
+    // A computer that was connected by the very name that has another certificate now
+    const { lookup: usual } = dns;
+    dns.lookup = (name, options, done) => (name === "files.example.com" ? lookup(name, options, done) : usual(name, options, done));
+    assert.equal((await inspect({ address: now.url, secret })).files, 0);
+    dns.lookup = usual;
+
+    await stop(); await start();
+    assert.ok(await visit("files.example.com"), "it's there after a restart");
+
+    // Near its end, it is renewed when the server starts
+    const file = path.join(dir, "uploads/.devdrop/domain.json");
+    const kept = JSON.parse(fs.readFileSync(file, "utf8"));
+    await stop();
+    const cert = endingToday(kept.key);
+    fs.writeFileSync(file, JSON.stringify({ ...kept, cert }));
+    await start();
+    for (let tries = 0; !shown.includes("Got a certificate") && tries < 300; tries++) await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal((await visit("files.example.com")).subjectaltname, "DNS:files.example.com");
+
+    // And the usual address again
+    assert.deepEqual((await usualAddress(to)).certificate, { host: null, until: null, busy: false, problem: null });
+    await assert.rejects(visit("files.example.com"));
+    assert.ok(!fs.existsSync(file));
+});
