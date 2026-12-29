@@ -41,6 +41,7 @@ The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected 
 | `DELETE /api/shares/:id` | Stops sharing. The files stay |
 | `GET /api/address`, `PUT /api/address`, `DELETE /api/address` | What links begin with, using the domain in `{"url"}`, and using `DOMAIN` again |
 | `POST /api/address/try` | Has to come before that, with the same `{"url"}`. `/.well-known/devdrop` at the domain then has to answer with the `proof` it returns |
+| `POST /api/address/certificate` | On a server that does HTTPS itself, starts getting a certificate for `{"url", "token", "target"}`, with a Cloudflare token and what the domain has to lead to, such as `{"type": "A", "value": "192.0.2.1"}`. `GET /api/address` then says how it goes, under `certificate` |
 | `DELETE /api/items?path=` | Moves a file or folder to the trash |
 | `GET /api/trash` | What is in the trash |
 | `POST /api/trash/:id/restore` | Puts an item back |
