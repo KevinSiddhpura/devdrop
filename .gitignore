@@ -11,6 +11,9 @@ logs/
 uploads/
 tmp/
 
+# While a new version is installed
+.upgrade/
+
 # Systems and editors
 .DS_Store
 Thumbs.db

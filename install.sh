@@ -267,7 +267,7 @@ set -euo pipefail
 [[ $(id -u) == 0 ]] || exec sudo "$0" "$@"
 case ${1:-} in
     connect) cd /opt/devdrop/app; exec /opt/devdrop/node/bin/node --env-file=/etc/devdrop/devdrop.env scripts/connect.js ;;
-    update) curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install.sh | bash ;;
+    update | upgrade) curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install.sh | bash ;;
     log) exec journalctl -u devdrop -u devdrop-web -n "${2:-100}" --no-pager ;;
     *) echo 'sudo devdrop connect   a link that connects one more computer
 sudo devdrop update    the newest version

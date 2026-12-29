@@ -171,7 +171,7 @@ async function manage(to, method, path, more) {
   if (!ok || !answer) throw OLD();
   return answer;
 }
-const OLD = () => coded('old', new Problem('This server is too old to manage files on', 'It runs a DevDrop from before that was possible.', 'Update DevDrop on the server: run "sudo devdrop update" there, or restart it in its panel.'));
+const OLD = () => coded('old', new Problem('This server is too old to manage files on', 'It runs a DevDrop from before that was possible.', 'Update DevDrop on the server: run "sudo devdrop update" there, or type upgrade in the console of its panel. If that isn\'t known there, choose Reinstall Server.'));
 const q = encodeURIComponent;
 
 /**
@@ -211,7 +211,7 @@ export function changeLink(to, path, wish, more) {
 }
 
 /** Throws with better words when the server doesn't know something yet. */
-const oldServer = (work, before = 'links could have their own domain') => work.catch((err) => { if (err.code === 'old') throw coded('old', new Problem('This server is too old for that', `It runs a DevDrop from before ${before}.`, 'Update DevDrop on the server. With the one-line setup, that\'s "sudo devdrop update" there.')); throw err; });
+const oldServer = (work, before = 'links could have their own domain') => work.catch((err) => { if (err.code === 'old') throw coded('old', new Problem('This server is too old for that', `It runs a DevDrop from before ${before}.`, 'Update DevDrop on the server. Run "sudo devdrop update" there, or type upgrade in the console of its panel. If that isn\'t known there, choose Reinstall Server.')); throw err; });
 
 // ---------- several files and folders behind one link ----------
 const sharing = (work) => oldServer(work, 'files could be shared together');

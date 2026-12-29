@@ -1,4 +1,4 @@
-import { onPanel } from "./src/env.js";
+import { givenEnv, onPanel } from "./src/env.js";
 import http from "node:http";
 import https from "node:https";
 import { styleText } from "node:util";
@@ -30,17 +30,27 @@ server.listen(config.PORT, config.HOST, async () => {
     for (const [name, value] of Object.entries(facts)) console.log(`  ${styleText("gray", name.padEnd(11))}${value}`);
     for (const warning of config.WARNINGS) console.warn(`\n  ${styleText("yellow", `Warning: ${warning}`)}`);
     // Nobody can run a script on a panel, but there is a console
-    if (onPanel) takeCommands(shutdown);
+    if (onPanel) takeCommands(shutdown, restart);
 });
 
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+process.on("SIGINT", () => shutdown());
+process.on("SIGTERM", () => shutdown());
 
 function shutdown() {
     console.log("\n  Shutting down...");
-    server.close(() => process.exit(0));
+    finish(() => process.exit(0));
+}
+
+/** Becomes a new process in the same place, so the panel doesn't take it for a crash. */
+function restart() {
+    if (!process.execve) return console.log("  Restart the server on the panel to use it.\n");
+    finish(() => process.execve(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], givenEnv));
+}
+
+function finish(then) {
+    server.close(then);
     // Do not let one slow transfer hold up a restart
-    setTimeout(() => process.exit(0), 10_000).unref();
+    setTimeout(then, 10_000).unref();
 }
 
 function fail(message) {

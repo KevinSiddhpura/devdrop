@@ -1,3 +1,5 @@
+# GitHub fills in the commit and its date when somebody downloads this. The console of a panel compares them for updates.
+src/version.txt export-subst
 # Auto detect text files and perform LF normalization
 * text=auto
 *.sh text eol=lf
