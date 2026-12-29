@@ -61,9 +61,11 @@ Then start the server. The console shows a connection link to paste into the [de
 | In the console | What it does |
 |---|---|
 | `connect` | Shows a link for one more computer |
+| `update` | Looks for a newer version |
+| `upgrade` | Installs the newest version and restarts. Your files and settings stay |
 | `stop` | Stops DevDrop |
 
-To update, choose **Reinstall Server** in the server's settings on the panel. With the DevDrop egg, your files and settings stay. On somebody else's Node.js server, ask first what reinstalling deletes.
+If your console doesn't know `upgrade` yet, choose **Reinstall Server** once in the server's settings on the panel. With the DevDrop egg, your files and settings stay. On somebody else's Node.js server, ask first what reinstalling deletes.
 
 If the link has the wrong address, or you have a web server in front, see [the server guide](docs/server.md#on-a-pterodactyl-panel).
 

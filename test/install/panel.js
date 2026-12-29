@@ -20,7 +20,7 @@ fs.writeFileSync(path.join(work, "install.sh"), script);
 // The egg downloads what is on GitHub. Here, it gets this copy.
 execFileSync("tar", ["-czf", path.join(work, "devdrop.tar.gz"), "--exclude=node_modules", "--exclude=.git", "--exclude=./app", "--transform=s,^\\.,devdrop-main,", "-C", root, "."]);
 const source = http.createServer((_, res) => createReadStream(path.join(work, "devdrop.tar.gz")).pipe(res));
-await new Promise((resolve) => source.listen(0, "127.0.0.1", resolve));
+await new Promise((resolve) => source.listen(0, "0.0.0.0", resolve));
 
 const docker = (...args) => new Promise((resolve, reject) => {
     const child = spawn("docker", args, { stdio: ["ignore", "pipe", "inherit"] });
@@ -37,8 +37,8 @@ const install = async () => {
 };
 const start = () => {
     // The address of a test machine can't be reached from itself, so this one is filled in
-    const env = { ...variables, DOMAIN: `127.0.0.1:${PORT}`, P_SERVER_UUID: "test", SERVER_IP: "172.18.0.1", SERVER_PORT: PORT, SERVER_MEMORY: 512, STARTUP: egg.startup };
-    return docker("run", "-dit", "--name=egg", "--user=1000:1000", "--read-only", "--tmpfs=/tmp:rw,exec,nosuid,size=100M", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--memory=512m", "-p", `${PORT}:${PORT}`, "-v", `${files}:/home/container`, ...Object.entries(env).flatMap(([name, value]) => ["-e", `${name}=${value}`]), Object.values(egg.docker_images)[0]);
+    const env = { ...variables, DOMAIN: `127.0.0.1:${PORT}`, P_SERVER_UUID: "test", SERVER_IP: "172.18.0.1", SERVER_PORT: PORT, SERVER_MEMORY: 512, STARTUP: egg.startup, DEVDROP_SOURCE: `http://host.docker.internal:${source.address().port}/` };
+    return docker("run", "-dit", "--name=egg", "--add-host=host.docker.internal:host-gateway", "--user=1000:1000", "--read-only", "--tmpfs=/tmp:rw,exec,nosuid,size=100M", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--memory=512m", "-p", `${PORT}:${PORT}`, "-v", `${files}:/home/container`, ...Object.entries(env).flatMap(([name, value]) => ["-e", `${name}=${value}`]), Object.values(egg.docker_images)[0]);
 };
 const shows = async (pattern) => {
     for (let tries = 0; tries < 120; tries++) {
@@ -47,6 +47,12 @@ const shows = async (pattern) => {
         await new Promise((resolve) => setTimeout(resolve, 500));
     }
     throw new Error(`${pattern} was never shown:\n${await docker("logs", "egg")}`);
+};
+/** Types into the console, which is a terminal. */
+const type = (text) => {
+    const child = spawn("script", ["-qfc", "docker attach --sig-proxy=false egg", "/dev/null"], { stdio: ["pipe", "ignore", "inherit"] });
+    child.stdin.write(`${text}\n`);
+    return () => child.kill();
 };
 /** Asks the server to end the way the panel's Stop button does. */
 const stop = async () => {
@@ -72,6 +78,13 @@ await stop();
 await install();
 await start();
 await shows(new RegExp(JSON.parse(egg.config.startup).done));
+assert.deepEqual((await list({ address, secret }, "")).items.map((item) => item.bytes), [body.length]);
+
+// Or from the console. The container goes on running, or the panel would take it for a crash.
+const done = type("upgrade");
+await shows(/Installed\. Restarting now[^]*DevDrop is running/);
+done();
+assert.equal((await docker("inspect", "--format={{.State.Running}} {{.RestartCount}}", "egg")).trim(), "true 0");
 assert.deepEqual((await list({ address, secret }, "")).items.map((item) => item.bytes), [body.length]);
 await stop();
 source.close();

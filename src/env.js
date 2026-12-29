@@ -2,6 +2,9 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { publicAddress } from "./address.js";
 
+/** The settings as they came from outside, for a restart that reads .env and looks up the address again. */
+export const givenEnv = { ...process.env };
+
 // Imported first by server.js. Real environment variables win over .env.
 if (fs.existsSync(".env")) process.loadEnvFile(".env");
 
