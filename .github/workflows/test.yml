@@ -37,6 +37,20 @@ jobs:
       - run: shellcheck install.sh test/install/server.sh
       - run: test/install/server.sh ${{ matrix.ubuntu }}
 
+  # A domain for links, with the software that Let's Encrypt tests certificates with
+  domain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: shellcheck test/install/domain.sh
+      - run: test/install/domain.sh
+
   # The egg, in the same containers and with the same limits as on a Pterodactyl panel
   panel:
     runs-on: ubuntu-latest

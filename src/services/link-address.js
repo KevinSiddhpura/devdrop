@@ -29,6 +29,8 @@ function parse(value) {
     return { host: url.hostname, url: url.origin };
 }
 
+export const domainOf = (value) => parse(value)?.host ?? null;
+
 /** Begins to try a domain. Whoever asks for it at its address then gets the answer that is returned here, if it leads to this server. */
 export function tryAddress(value) {
     const found = parse(value);

@@ -36,6 +36,7 @@
 <p>DevDrop asks for the same kind of access to your OneDrive files and basic account details, and uses it in the same way.</p>
 <h3>Your own servers</h3>
 <p>DevDrop reaches a DevDrop server only when you add its address and connection link. When you connect, it tells that server the name of your computer, so that you can recognise it in the server's list of computers. The server is yours, and we can't see it. It counts how often something you share is opened, and keeps a log of requests with their IP addresses for 30 days.</p>
+<p>If you use a domain of yours with a Cloudflare token, your server keeps that token. It uses it to change the domain's records at Cloudflare, and gets a certificate from Let's Encrypt, which lists the domain publicly. We never see the token.</p>
 
 <h2>What is kept on your computer</h2>
 <p>All of this is in the DevDrop folder on your computer, and none of it is sent to us:</p>

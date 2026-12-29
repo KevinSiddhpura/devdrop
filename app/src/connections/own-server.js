@@ -52,18 +52,21 @@ async function certificate(address, cert, signal) {
   if (!seen.has(key)) {
     const { hostname, port } = new URL(address);
     const host = hostname.replace(/^\[|\]$/g, '');
-    const raw = await new Promise((resolve, reject) => {
+    const { raw, known } = await new Promise((resolve, reject) => {
       // It's checked right below, against the fingerprint instead of against the authorities that computers know.
       const line = tls.connect({ host, port: port || 443, servername: isIP(host) ? '' : host, rejectUnauthorized: false, timeout: TIMEOUT });
       const stop = () => line.destroy(signal.reason);
       signal?.addEventListener('abort', stop, { once: true });
-      line.once('secureConnect', () => { resolve(line.getPeerCertificate().raw); line.destroy(); });
+      line.once('secureConnect', () => { resolve({ raw: line.getPeerCertificate().raw, known: line.authorized }); line.destroy(); });
       line.once('timeout', () => line.destroy(Object.assign(new Error('It didn\'t answer'), { name: 'TimeoutError' })));
       line.once('error', reject).once('close', () => { signal?.removeEventListener('abort', stop); reject(Object.assign(new Error('The connection was closed'), { code: 'ECONNRESET' })); });
       if (signal?.aborted) stop();
     });
-    if (!raw || createHash('sha256').update(raw).digest('base64url') !== cert) throw OTHER();
-    seen.set(key, new X509Certificate(raw).toString());
+    if (!raw || createHash('sha256').update(raw).digest('base64url') !== cert) {
+      // The server got a certificate meanwhile that computers know, and that's as good.
+      if (!known) throw OTHER();
+      seen.set(key, null);
+    } else seen.set(key, new X509Certificate(raw).toString());
   }
   return seen.get(key);
 }
@@ -71,7 +74,8 @@ const OTHER = () => new Problem('This server isn\'t the one you connected to', '
 /** What a request needs to be sure of the server. From here on, only this very certificate is let through, whatever address is in it. */
 async function trust({ address, secret }, signal) {
   const { cert } = opened(secret);
-  return cert ? { ca: await certificate(address, cert, signal), checkServerIdentity: () => undefined } : {};
+  const ca = cert && await certificate(address, cert, signal);
+  return ca ? { ca, checkServerIdentity: () => undefined } : {};
 }
 
 const CODES = {
@@ -120,6 +124,8 @@ const REFUSED = {
   too_many_shares: () => ['Too many things are shared on this server', '', 'Remove some that you don\'t need any more.'],
   bad_share: () => ['This can\'t be shared', '', 'Choose up to 200 files and folders.'],
   bad_address: () => ['This domain can\'t be used', '', 'Type a domain or subdomain, such as files.example.com'],
+  cloudflare_token: () => ['Cloudflare doesn\'t accept this token', '', 'Make a new one there with the template "Edit zone DNS", choose your domain in it, and copy all of it.'],
+  certificate_busy: () => ['The server is getting a certificate already', '', 'Wait a minute, then try again.'],
   too_large: ({ limit }) => ['This file is too large for the server', limit ? `Its limit is ${Math.floor(limit / 1024 / 1024) || '<1'} MB.` : '', 'Raise MAX_FILE_SIZE in the .env file on the server, then restart DevDrop there.'],
   disk_full: () => ['The server is full', '', 'Delete something there and empty its trash, or give the server more space.'],
   too_many: () => ['Too many computers are connected to this server', '', 'On another computer, remove one you don\'t use any more.'],
@@ -241,9 +247,28 @@ function domainOf(text) {
   try { const url = new URL(`https://${typed}`); if (typed && url.pathname === '/' && !url.search && !url.hash && !url.username && url.hostname.includes('.') && !isIP(url.hostname) && !url.hostname.startsWith('[')) return url; } catch { /* Not an address. */ }
   throw new Problem('This domain can\'t be used', '', 'Type a domain or subdomain, such as files.example.com');
 }
+const NO_CERTIFICATE = {
+  cloudflare_token: REFUSED.cloudflare_token,
+  cloudflare_zone: ({ host }) => [`Cloudflare doesn't know ${host}`, 'The domain isn\'t in that account, or the token isn\'t for it.', 'In Cloudflare, add the domain first. Then make a token with the template "Edit zone DNS" and choose the domain in it.'],
+  cloudflare_pending: () => ['This domain isn\'t active at Cloudflare yet', '', 'Where you bought it, set the name servers that Cloudflare shows. It can take some hours until that works.'],
+  cloudflare_taken: ({ host, detail }) => [`${host} is used for something else`, `Its record at Cloudflare leads to ${detail}.`, 'Choose another subdomain, or delete that record in Cloudflare if you don\'t need it.'],
+  cloudflare_failed: ({ detail }) => ['Cloudflare refused the change', detail, 'Check that the token was made with the template "Edit zone DNS".'],
+  certificate_failed: ({ detail }) => ['The server couldn\'t get a certificate', detail, 'Check that the server can reach the internet, then try again in an hour. Too many tries are blocked for a while.'],
+};
+/** A server that does HTTPS itself gets a certificate that browsers know. It makes the records for that at Cloudflare. */
+async function getCertificate(to, url, token, { pause, ...more }) {
+  const { target } = await address(to, more);
+  let { certificate } = await manage(to, 'POST', 'address/certificate', { ...more, body: { url, token, target } });
+  for (const ends = Date.now() + 5 * 60_000; certificate.busy; ({ certificate } = await manage(to, 'GET', 'address', more))) {
+    if (Date.now() > ends) throw new Problem('The server is still waiting for its certificate', '', 'Try again in a few minutes.');
+    await new Promise((r) => { setTimeout(r, pause); });
+  }
+  if (certificate.problem) throw new Problem(...(NO_CERTIFICATE[certificate.problem.code] ?? NO_CERTIFICATE.certificate_failed)(certificate.problem));
+}
 /** Makes links begin with a domain, once it's sure that it leads to this server. The first time, the server gets a certificate for it meanwhile. */
-export async function useDomain(to, text, { lookup, patience = 60_000, pause = 3000, ...more } = {}) {
+export async function useDomain(to, text, { lookup, token, patience = 60_000, pause = 3000, ...more } = {}) {
   const { hostname, port, origin } = domainOf(text);
+  if (token) await getCertificate(to, origin, token.trim(), { pause, ...more });
   const { proof } = await oldServer(manage(to, 'POST', 'address/try', { ...more, body: { url: origin } }));
   const { port: usual } = new URL(to.address);
   // A server that does HTTPS itself has the same port with every domain.
@@ -260,9 +285,10 @@ export async function useDomain(to, text, { lookup, patience = 60_000, pause = 3
       } catch (err) {
         if (more.signal?.aborted || err instanceof Problem) throw err;
         const code = err.code ?? '';
-        if (code === 'ENOTFOUND' || code === 'ENODATA') throw new Problem('This domain doesn\'t lead anywhere yet', `There is no record for ${hostname}.`, 'Add the record at your domain provider, wait a few minutes, then try again.');
+        // A record that was made just now may not be known everywhere yet.
+        if (!token && (code === 'ENOTFOUND' || code === 'ENODATA')) throw new Problem('This domain doesn\'t lead anywhere yet', `There is no record for ${hostname}.`, 'Add the record at your domain provider, wait a few minutes, then try again.');
         waiting = true;
-        problem = new Problem('This domain doesn\'t answer yet', isCertificate(code) || code === 'EPROTO' ? 'The server has no certificate for it yet.' : `${url} said ${code || err.message}.`, 'Check that the record points to this server and that ports 80 and 443 are open there. If you just added it, wait a few minutes and try again.');
+        problem = new Problem('This domain doesn\'t answer yet', isCertificate(code) || code === 'EPROTO' ? 'The server has no certificate for it yet.' : `${url} said ${code || err.message}.`, `Check that the record points to this server and that ${usual ? `port ${usual} is` : 'ports 80 and 443 are'} open there. If you just added it, wait a few minutes and try again.`);
       }
     }
     if (!waiting || Date.now() + pause > ends) throw problem;

@@ -34,13 +34,22 @@ You can also add a domain later, or a subdomain such as `files.example.com`, onl
 2. Where you bought the domain, add the DNS record that's shown there.
 3. Choose **Check and use it**.
 
-DevDrop gets the certificate by itself, and links you gave away before keep working. On a server with [its own certificate](#its-own-certificate), the domain works too, but browsers show a warning. Behind a web server of yours, such as Nginx, add the domain and its certificate there first.
+DevDrop gets the certificate by itself, and links you gave away before keep working.
+
+**On a panel, or with `--port`,** DevDrop can't use the ports that certificates are usually checked on. It proves with a DNS record that the domain is yours, and makes that at Cloudflare, which is free. If the domain isn't there yet, [add it](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/) first. Then:
+
+1. At Cloudflare, make an [API token](https://dash.cloudflare.com/profile/api-tokens) with the template **Edit zone DNS**, and choose your domain in it.
+2. In **Domain for links**, type the domain and paste the token. DevDrop adds the record too.
+
+The certificate comes from Let's Encrypt, so browsers show no warning, and it renews by itself. Links keep the port, such as `https://files.example.com:3000`. The token and the certificate are in `.devdrop` inside `UPLOAD_DIR`. With a domain that isn't at Cloudflare, browsers show a warning.
+
+Behind a web server of yours, such as Nginx, add the domain and its certificate there first.
 
 ## Its own certificate
 
 A certificate that every browser knows needs port 80 or 443, or a domain. Without those, DevDrop makes its own. The connection is just as well encrypted, and the connection link tells the desktop app which certificate is the right one, so nobody can pretend to be your server.
 
-Browsers don't know that certificate and warn about it. Everyone who opens a link to one of your files sees that warning too. If you share a lot of links, use a domain, with [the setup line](../README.md#on-a-server) or [behind Nginx](#behind-nginx).
+Browsers don't know that certificate and warn about it. Everyone who opens a link to one of your files sees that warning too. If you share links, use [a domain](#your-own-domain-for-links).
 
 The certificate is in `.devdrop` inside `UPLOAD_DIR`. If it is deleted, DevDrop makes a new one, and every computer needs a new connection link.
 

@@ -74,7 +74,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     'POST /api/files/restore': files((kind, to, { item }) => kind.restore(to, item)),
     'POST /api/files/purge': files(async (kind, to, { item, all }) => { if (!item && all !== true) throw new Problem('Choose something to delete'); await kind.purge(to, item); return {}; }),
     'POST /api/address': files((kind, to) => kind.address(to)),
-    'POST /api/address/use': files((kind, to, { domain }) => (domain === null ? kind.usualAddress(to) : kind.useDomain(to, domain, { lookup }))),
+    'POST /api/address/use': files((kind, to, { domain, token }) => (domain === null ? kind.usualAddress(to) : kind.useDomain(to, domain, { lookup, token }))),
     'POST /api/computers/list': files((kind, to) => kind.devices(to)),
     'POST /api/computers/remove': files(async (kind, to, { computer }) => { await kind.removeDevice(to, computer); return {}; }),
     'GET /api/transfers': () => transfers.list(),

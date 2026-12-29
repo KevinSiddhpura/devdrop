@@ -73,7 +73,7 @@ check() {
     fi
     taken=$(ss -Hltnp '( sport = :80 or sport = :443 )')
     if [[ -n $taken ]] && ! systemctl is-active --quiet devdrop-web; then
-        fail "Another program on this server already uses port 80 or 443: $(grep -o '(("[^"]*' <<< "$taken" | cut -c4- | sort -u | paste -sd ' ' || true)" "Nothing was changed. To give DevDrop a port of its own instead, add this to the end of the line you pasted: -s -- --port 8443" "Or set it up behind your web server: https://github.com/KevinSiddhpura/devdrop#behind-nginx"
+        fail "Another program on this server already uses port 80 or 443: $(grep -o '(("[^"]*' <<< "$taken" | cut -c4- | sort -u | paste -sd ' ' || true)" "Nothing was changed. To give DevDrop a port of its own instead, add this to the end of the line you pasted: -s -- --port 8443" "Or set it up behind your web server: https://github.com/KevinSiddhpura/devdrop/blob/main/docs/server.md#behind-nginx"
     fi
 }
 
@@ -90,6 +90,12 @@ choose_address() {
         is_ip "$ADDRESS" || fail "This server's public address couldn't be found." 'Add a domain that points to it at the end of the line: ... | sudo bash -s -- files.example.com'
     fi
     [[ $ADDRESS =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || fail "\"$ADDRESS\" isn't a domain or an IPv4 address."
+    # Connected computers and links that were given away use the addresses of before, so those keep working.
+    ADDRESSES=("$ADDRESS")
+    local one
+    while read -r one; do
+        [[ -z $one || " ${ADDRESSES[*]} " == *" $one "* ]] || ADDRESSES+=("$one")
+    done < <(sed -E 's|^https://||; s|:[0-9]+$||' <<< "$(current DOMAIN)"; cat "$SETTINGS/addresses" 2> /dev/null || true)
 }
 
 # Everything is put together next to the old version first, so a failed download changes nothing.
@@ -171,11 +177,17 @@ EOF
 
 web_settings() {
     # Let's Encrypt only gives certificates for IP addresses that last six days. Caddy renews them by itself.
-    local global="" tls=""
-    if is_ip "$ADDRESS"; then
-        global="default_sni $ADDRESS"
-        is_private "$ADDRESS" || tls=$'tls {\n\t\tissuer acme {\n\t\t\tprofile shortlived\n\t\t}\n\t}'
-    fi
+    local one tls global="" sites=""
+    for one in "${ADDRESSES[@]}"; do
+        tls=
+        if is_ip "$one"; then
+            # Who asks for an IP address doesn't say which one
+            [[ -n $global ]] || global="default_sni $one"
+            is_private "$one" || tls=$'\ttls {\n\t\tissuer acme {\n\t\t\tprofile shortlived\n\t\t}\n\t}\n'
+        fi
+        sites+="$one {"$'\n'"$tls"$'\t'"reverse_proxy 127.0.0.1:$PORT"$'\n}\n'
+    done
+    printf '%s\n' "${ADDRESSES[@]}" > "$SETTINGS/addresses"
     cat > "$SETTINGS/Caddyfile" << EOF
 # Made by install.sh, which writes it anew at each update.
 {
@@ -186,11 +198,7 @@ web_settings() {
 	}
 	$global
 }
-$ADDRESS {
-	$tls
-	reverse_proxy 127.0.0.1:$PORT
-}
-# A domain that somebody sets for links in the app. DevDrop is asked before a certificate is made.
+$sites# A domain that somebody sets for links in the app. DevDrop is asked before a certificate is made.
 https:// {
 	tls {
 		on_demand
