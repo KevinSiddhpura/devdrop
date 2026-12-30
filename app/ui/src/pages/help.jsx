@@ -18,7 +18,7 @@ const QUESTIONS = [
   ['Can links use my own domain?', 'Yes, on your own server. Choose Domain for links on the Shared page. It shows what to do.'],
   ['How do I change a Google Doc or Sheet?', 'A click shows it. Choose Edit in Google Drive to change it, or right-click it to download it as an Office file.'],
   ['How do I copy files to another connection?', 'Drag them onto it on the left, or right-click them and choose Copy to.'],
-  ['How do I get a file out of DevDrop?', 'Download it, or drag it onto the desktop or into an email.'],
+  ['How do I get a file out of DevDrop?', 'Download it, or drag it onto the desktop or into a folder of Windows.'],
   ['How do I go back to an older version?', 'Right-click the file and choose More, then Older versions.'],
   ['How do I sign or change a PDF?', 'Open it and use the buttons above the page. The file only changes when you choose Save.'],
   ['How do I connect another computer to my server?', 'Each link works for one computer. Run sudo devdrop connect on the server, or type connect in the console of its panel, for a new one.'],

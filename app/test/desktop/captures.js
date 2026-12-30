@@ -290,12 +290,20 @@ test('a file is dragged out of the window, as onto the desktop', { timeout: 90_0
   await page.waitForTimeout(500);
   const box = await name.boundingBox();
   const from = await app.evaluate(({ screen, BrowserWindow }, [x, y]) => { const { x: left, y: top } = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('#/files/')).getContentBounds(); return screen.dipToScreenPoint({ x: Math.round(left + x), y: Math.round(top + y) }); }, [box.x + 40, box.y + box.height / 2]);
+  // What Windows asked DevDrop for, so that a failure says where it went wrong.
+  await app.evaluate(({ session }) => {
+    globalThis.carried = [];
+    session.defaultSession.on('will-download', (_e, item) => { carried.push(`download ${item.getState()} to ${item.getSavePath()}`); item.on('done', (_d, state) => carried.push(`download ${state}`)); });
+    session.defaultSession.webRequest.onCompleted((to) => { if (to.url.includes('/drag?')) carried.push(`answered ${to.statusCode}`); });
+    session.defaultSession.webRequest.onErrorOccurred((to) => { if (to.url.includes('/drag?')) carried.push(`stopped ${to.error}`); });
+  });
   const target = spawn('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', path.join(import.meta.dirname, 'drop-here.ps1'), '-FromX', String(from.x), '-FromY', String(from.y)]);
   let said = '';
   for (const out of [target.stdout, target.stderr]) out.on('data', (part) => { said += part; });
   await new Promise((done) => { target.on('close', done); });
   await main.evaluate((w) => w.setAlwaysOnTop(false));
-  assert.match(said, /got For you, 1\.txt\|Dragged out/, `${said}\n${fs.readFileSync(path.join(home, 'data/devdrop.log'), 'utf8').split('\n').slice(-8).join('\n')}`);
+  const carried = await app.evaluate(({ BrowserWindow }) => [...globalThis.carried, ...BrowserWindow.getAllWindows().map((w) => `window ${w.getTitle()}`)]);
+  assert.match(said, /got For you, 1\.txt\|Dragged out/, `${said}\n${carried.join('\n')}\n${fs.readFileSync(path.join(home, 'data/devdrop.log'), 'utf8').split('\n').slice(-8).join('\n')}`);
 });
 
 test('shortcuts are only taken once they are turned on', { timeout: 60_000 }, async () => {

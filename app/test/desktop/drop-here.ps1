@@ -27,7 +27,13 @@ public class Target : Form {
   void Take(IDataObject data, IWaits waits) {
     try {
       var files = data.GetData(DataFormats.FileDrop) as string[];
-      if (files == null) Console.WriteLine("nothing");
+      if (files == null) {
+        // Why it's nothing, in the words of the other side.
+        var format = new System.Runtime.InteropServices.ComTypes.FORMATETC { cfFormat = 15, dwAspect = System.Runtime.InteropServices.ComTypes.DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = System.Runtime.InteropServices.ComTypes.TYMED.TYMED_HGLOBAL };
+        System.Runtime.InteropServices.ComTypes.STGMEDIUM medium;
+        try { ((System.Runtime.InteropServices.ComTypes.IDataObject)Hidden(Hidden(data, "innerData"), "innerData")).GetData(ref format, out medium); Console.WriteLine("nothing, then something " + medium.tymed); }
+        catch (Exception err) { Console.WriteLine("nothing " + err.Message); }
+      }
       else foreach (var file in files) Console.WriteLine("got " + Path.GetFileName(file) + "|" + File.ReadAllText(file));
       if (waits != null) waits.EndOperation(0, IntPtr.Zero, 1);
     } catch (Exception err) { Console.WriteLine("failed " + err); }

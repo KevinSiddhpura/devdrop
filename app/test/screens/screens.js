@@ -132,7 +132,7 @@ inBrowser('a small window shows everything too', async (page, { open, picture, l
   await links.add({ address: s.address, secret: TOKEN, name: 'Home server' });
   await open();
   await page.getByRole('link', { name: 'Open Home server' }).waitFor();
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'nothing sticks out');
+  await fits(page);
   await picture('small');
 }, { width: 480, height: 700 });
 
@@ -144,6 +144,8 @@ inBrowser('quitting says so', async (page, { open, picture }) => {
   await page.getByRole('heading', { name: 'Closing DevDrop…' }).waitFor();
 });
 
+/** Nothing sticks out at the side. After a change of size, the page needs a moment to lay itself out for it. */
+const fits = (page) => page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, { timeout: 5_000 }).catch(() => assert.fail('something sticks out at the side'));
 /** A connection to the real backend with a few things in it. */
 async function withFiles(links, name = 'Home server') {
   const real = await realBackend();
@@ -331,7 +333,7 @@ inBrowser('the home page leads to every place, and to what was opened and starre
   await page.setViewportSize({ width: 420, height: 800 });
   await open('#/home');
   await page.getByRole('link', { name: 'Open Home server' }).waitFor();
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sticks out');
+  await fits(page);
   await picture('home-small');
 }, { skip: skipReal });
 
@@ -1179,7 +1181,7 @@ inBrowser('a folder and a file are shared with one link, and the page for them w
   await picture('shared');
   await page.setViewportSize({ width: 480, height: 700 });
   await one.getByText('1 time, 1 download').waitFor();
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'nothing sticks out');
+  await fits(page);
   await picture('shared-small');
   await page.setViewportSize({ width: 1280, height: 820 });
   await list.getByRole('radio', { name: 'Ends soon 1' }).click();
