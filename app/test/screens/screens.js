@@ -301,6 +301,7 @@ inBrowser('the home page leads to every place, and to what was opened and starre
   await open('#/files');
   await page.locator('[data-open]', { hasText: 'Notes.md' }).click();
   await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
+  await page.locator('.cm-content, .prose-view').first().waitFor();
   await page.getByRole('link', { name: 'DevDrop, home' }).click();
   // Everything is in its place although the other server hasn't answered yet, and nothing moves when it does.
   const start = page.getByRole('region', { name: 'Start' });
@@ -366,10 +367,14 @@ inBrowser('cards are all the same size, whatever shape a picture has and however
   const grid = await look(files.getByRole('listitem'));
   assert.deepEqual([grid.sizes.length, grid.out], [1, []], JSON.stringify(grid));
   await files.locator('[data-open]').filter({ hasText: '1600x200' }).click();
+  // Only what has really loaded is remembered.
+  const remembered = (n) => page.waitForFunction((most) => JSON.parse(localStorage.getItem('devdrop-kept'))?.recent.length === most, n);
   await page.getByRole('heading', { name: /1600x200/ }).waitFor();
+  await remembered(1);
   await open('#/files');
   await page.locator('[data-open]', { hasText: 'Notes.md' }).click();
   await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
+  await remembered(2);
   await page.getByRole('link', { name: 'DevDrop, home' }).click();
   await page.getByRole('region', { name: 'Opened lately' }).getByRole('listitem').nth(1).waitFor();
   await picture('home-shapes');
