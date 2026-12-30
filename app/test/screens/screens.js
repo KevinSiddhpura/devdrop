@@ -125,7 +125,7 @@ inBrowser('a small window shows everything too', async (page, { open, picture, l
   const s = await backend();
   await links.add({ address: s.address, secret: TOKEN, name: 'Home server' });
   await open();
-  await page.getByText('Home server').waitFor();
+  await page.getByRole('link', { name: 'Open Home server' }).waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'nothing sticks out');
   await picture('small');
 }, { width: 480, height: 700 });
@@ -283,16 +283,37 @@ inBrowser('the home page leads to every place, and to what was opened and starre
   const s = await withFiles(links);
   const other = await backend({ files: 3 });
   await links.add({ address: other.address, secret: TOKEN, name: 'Office server' });
+  let answerNow;
+  const slow = new Promise((r) => { answerNow = r; });
+  other.now.answer = async (req, res) => { if (req.url === '/api/recent') await slow; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ items: [], links: [], totalFiles: 3, totalSize: 5_452_595, maxFileSize: 52_428_800 })); };
   await open('#/files');
   await page.locator('[data-open]', { hasText: 'Notes.md' }).click();
   await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
   await page.getByRole('link', { name: 'DevDrop, home' }).click();
   await page.getByText('Choose a block to open').waitFor();
+  // The newest files are there although the other server hasn't answered yet, and nothing is said about what's empty.
+  const newest = page.getByRole('region', { name: 'Newest files' });
+  await newest.getByRole('button', { name: /logo\.fig/ }).waitFor();
+  await newest.getByText('Looking in Office server').waitFor();
+  assert.equal(await page.getByRole('region', { name: 'Starred' }).count(), 0);
+  answerNow();
+  await newest.getByText('Looking in Office server').waitFor({ state: 'detached' });
+  await page.getByRole('region', { name: 'Space used' }).getByText('3 files, 5.2 MB').waitFor();
   const lately = page.getByRole('region', { name: 'Opened lately' });
   await page.getByRole('link', { name: 'Open Office server' }).hover();
   await page.getByText(/Your own server, 3 files/).waitFor();
   await picture('home');
+  // A file goes right into the connection that's chosen.
+  await button(page, 'Upload').click();
+  const picking = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: 'Home server' }).click();
+  await (await picking).setFiles({ name: 'fresh.txt', mimeType: 'text/plain', buffer: Buffer.from('new') });
+  await newest.getByRole('button', { name: /fresh\.txt/ }).waitFor();
+  assert.ok(s.has('fresh.txt'));
   await lately.getByRole('button', { name: /Notes\.md/ }).click();
+  await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
+  await page.goBack();
+  await newest.getByRole('button', { name: /Notes\.md/ }).click();
   await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
   await page.goBack();
   await page.getByRole('link', { name: 'Open Home server' }).click();

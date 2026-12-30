@@ -123,6 +123,16 @@ export async function search(query, most = 200) {
     return { items, more: false };
 }
 
+/** The files that were changed last, newest first. */
+export async function recent(most = 24) {
+    let items = [];
+    for await (const { parts, place, all } of walk()) {
+        const files = await describeAll(parts, place, all.filter((one) => one.isFile()));
+        items = [...items, ...files].sort((a, b) => b.modified - a.modified).slice(0, most);
+    }
+    return { items };
+}
+
 export async function usage() {
     let [files, bytes] = [0, 0];
     for await (const { place, all } of walk()) {

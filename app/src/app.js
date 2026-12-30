@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { Captures, LARGEST } from './captures.js';
 import { Connections } from './connections/connections.js';
 import { Media } from './files/media.js';
+import { recent } from './files/recent.js';
 import { Transfers } from './files/transfers.js';
 import { officeFile } from './office/files.js';
 import { DOWNLOADS, PUBLIC } from './paths.js';
@@ -66,6 +67,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     // Own servers have none. The page makes them itself then.
     'POST /api/files/thumbnail': files(async (kind, to, { path: at }) => { const bytes = await kind.thumbnail?.(to, at ?? '').catch(() => null); return bytes ? { bytes } : {}; }),
     'POST /api/files/search': files((kind, to, { text }) => kind.search(to, text ?? '')),
+    'POST /api/files/recent': files((kind, to) => recent(kind, to)),
     'POST /api/files/folder': files((kind, to, { path: at }) => kind.createFolder(to, at ?? '')),
     'POST /api/files/move': files((kind, to, { from, into }) => kind.move(to, from, into)),
     'POST /api/files/link': files((kind, to, { path: at, wish }) => { if (!kind.changeLink) throw new Problem('Only links of your own servers can be changed here'); return kind.changeLink(to, at ?? '', wish ?? null); }),

@@ -129,6 +129,7 @@ for (const kind of KINDS) test(`every action works on ${kind}`, async () => {
   assert.deepEqual(await app.names(id, deep.replace('Photos', 'Pictures')), [kept.name]);
   assert.equal((await app.wrong('files/list', { id, path: 'Photos' })).code, 'not_found');
   assert.deepEqual((await app.ok('files/search', { id, text: 'A' })).items.map((i) => i.path), [`Pictures/It's 100% #1 & મોંગો/${kept.name}`]);
+  assert.deepEqual((await app.ok('files/recent', { id })).items.map((i) => i.path).sort(), kind === 'google' ? [`${deep.replace('Photos', 'Pictures')}/${kept.name}`, 'b.txt', 'empty.txt'] : ['b.txt', 'empty.txt'], 'OneDrive is only looked at near the top');
   await app.ok('files/remove', { id, path: 'b.txt' });
   assert.equal((await app.wrong('files/remove', { id, path: 'b.txt' })).code, 'not_found');
   assert.equal((await app.wrong('files/remove', { id, path: '' })).code, 'bad_name');

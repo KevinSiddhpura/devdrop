@@ -203,6 +203,8 @@ export const removeDevice = (to, id, more) => manage(to, 'DELETE', `devices/${q(
 
 export const list = (to, path, more) => manage(to, 'GET', `items?path=${q(path)}`, more);
 export const search = (to, text, more) => manage(to, 'GET', `search?q=${q(text)}`, more);
+/** The files that were changed last. */
+export const recent = (to, more) => manage(to, 'GET', 'recent', more);
 export const createFolder = (to, path, more) => manage(to, 'POST', 'folders', { ...more, body: { path } });
 export const move = (to, from, into, more) => manage(to, 'POST', 'move', { ...more, body: { from, to: into } });
 export const remove = (to, path, more) => manage(to, 'DELETE', `items?path=${q(path)}`, more);
