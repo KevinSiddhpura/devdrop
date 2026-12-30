@@ -172,7 +172,7 @@ function OfficeFile({ id, path, name, kind, first, bar, get }) {
       {bar(<>{get}<SaveButton save={save} /></>, <Saved />)}
       {note && <p className="border-b bg-raised px-6 py-2 text-sm">{note}</p>}
       <Suspense fallback={<p className="flex items-center gap-3 p-6"><Dots />Opening…</p>}>
-        <div className="relative min-h-80 flex-1 overflow-hidden"><Editor name={name} bytes={first.bytes} onReady={(make) => { bytes.current = make; }} onChange={changed} onNote={setNote} onError={setError} /></div>
+        <div className="tall relative flex-1 overflow-hidden"><Editor name={name} bytes={first.bytes} onReady={(make) => { bytes.current = make; }} onChange={changed} onNote={setNote} onError={setError} /></div>
       </Suspense>
       {copy}
     </>

@@ -85,6 +85,9 @@ html:has(.screen) { scrollbar-gutter: auto; }
 .screen > .split { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .screen .split-list { position: relative; top: 0; height: 100%; max-height: none; overflow-y: auto; scrollbar-width: thin; }
 .screen .split-page { min-height: 0; height: 100%; overflow-y: auto; scrollbar-width: thin; }
+/* An editor fills the window, also where the page scrolls. */
+.tall { min-height: max(20rem, calc(100dvh - 9rem)); }
+.screen .tall { min-height: 20rem; }
 /* Files: what's above the list stays, and the list and the details beside it each scroll. */
 .browser { display: flex; flex-direction: column; min-height: 100%; }
 .browser-body { position: relative; display: grid; flex: 1 1 0; min-height: 22rem; }

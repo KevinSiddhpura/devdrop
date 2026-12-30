@@ -37,7 +37,12 @@ const inBrowser = (name, run, { width = 1280, height = 820, skip = false, ...opt
   try {
     await run(page, { dataDir, links, picture, open: (route = '') => page.goto(`${url}/${route}`) });
     assert.deepEqual([wrong, outside], [[], []]);
-  } catch (err) { await picture(`failed-${name.replace(/\W+/g, '-')}`).catch(() => {}); throw err; } finally { await context.close(); await stop(); }
+  } catch (err) {
+    await picture(`failed-${name.replace(/\W+/g, '-')}`).catch(() => {});
+    // What was on the page, for a failure that only happens somewhere else.
+    console.error(`${name}\n${page.url().replace(url, '')}\n${await page.locator('body').innerText({ timeout: 2000 }).catch(() => 'no page')}\n${wrong.join('\n')}`);
+    throw err;
+  } finally { await context.close(); await stop(); }
 });
 const button = (within, name) => within.getByRole('button', { name, exact: true });
 
@@ -382,6 +387,7 @@ inBrowser('a click opens, or ticks once something is ticked, and folders remembe
   await picture('ui-grid');
   await page.keyboard.press('Escape');
   await openIt(page, 'Invoices');
+  await face('2026-11.pdf').waitFor(); // The folder before it is shown as a grid too.
   await page.getByRole('radio', { name: 'Grid', checked: true }).waitFor();
   await page.keyboard.press('Alt+ArrowUp');
   await face('Notes.md').waitFor();
