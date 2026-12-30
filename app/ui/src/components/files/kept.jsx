@@ -8,10 +8,11 @@ import { offer } from '@/components/common/right-click';
 import { iconFor } from '@/components/files/items';
 
 const SHOWN = 6;
-function Part({ name, label, items, Icon, menu = () => [] }) {
+/** `hint` is shown while there's nothing in it. Without one, it's left out then. */
+function Part({ name, label, items, Icon, hint, menu = () => [] }) {
   const { saved } = useApp();
   const { folded } = useKept();
-  if (!items.length) return null;
+  if (!items.length && !hint) return null;
   const open = !folded.includes(name);
   const where = (one) => [saved.find((c) => c.id === one.id).name, parent(one.path)].filter(Boolean).join('/');
   return (
@@ -19,7 +20,8 @@ function Part({ name, label, items, Icon, menu = () => [] }) {
       <h3 onContextMenu={offer(menu)}><button type="button" aria-expanded={open} className="flex min-h-9 w-full items-center gap-2 bg-raised px-5 text-left font-semibold" onClick={() => fold(name)}>
         <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} aria-hidden="true" />{label}
       </button></h3>
-      {open && <ul className="border-t py-1">{items.map((one) => {
+      {open && !items.length && <p className="border-t px-6 py-2 text-sm text-muted-foreground">{hint}</p>}
+      {open && items.length > 0 && <ul className="border-t py-1">{items.map((one) => {
         const Kind = iconFor(one);
         return (
           <li key={`${one.id}/${one.path}`} onContextMenu={offer(() => [
@@ -40,7 +42,7 @@ export function Kept() {
   const there = (list) => list.filter((k) => saved.some((c) => c.id === k.id));
   return (
     <>
-      <Part name="starred" label="Starred" Icon={StarOff} items={there(starred)} />
+      <Part name="starred" label="Starred" Icon={StarOff} hint="Choose the star next to a file or folder to keep it here." items={there(starred)} />
       <Part name="recent" label="Recent" Icon={X} items={there(recent).slice(0, SHOWN)} menu={() => [{ label: 'Clear this list', Icon: X, run: clearRecent }]} />
     </>
   );

@@ -3,11 +3,11 @@ import express from "express";
 import { config } from "../config/index.js";
 import { requireAdmin, requireInvited, requireOwner } from "../middleware/auth.js";
 import { addDevice, invite, listDevices, removeDevice, useUpInvite } from "../services/devices.js";
-import { changeLink, createFolder, editShare, FileError, list, listTrash, move, openFile, purge, recent, remove, restore, search, share, unshare, upload } from "../services/files.js";
+import { changeLink, createFolder, editShare, FileError, list, listTrash, move, openFile, openTrashed, purge, recent, remove, request, restore, search, share, unshare, upload, useVersion, versions } from "../services/files.js";
 import { certificateState, forgetCertificate, startCertificate } from "../services/domain-certificate.js";
 import { domainOf, linkAddress, ownAddress, tryAddress, useAddress } from "../services/link-address.js";
 import { listLinks } from "../services/links.js";
-import { listShares } from "../services/shares.js";
+import { listRequests, listShares } from "../services/shares.js";
 import { FileTooLargeError } from "../services/storage.js";
 import { formatBytes } from "../utils/helpers.js";
 import { sendPlace } from "../utils/send.js";
@@ -54,10 +54,15 @@ router.put("/link", json, async (req, res) => res.json(await changeLink(req.body
 router.delete("/link", async (req, res) => res.json(await changeLink(req.query.path)));
 
 // Several files and folders behind one link, and the single files whose link has a limit
-router.get("/shares", (_, res) => res.json({ items: listShares(), links: listLinks() }));
+router.get("/shares", (_, res) => res.json({ items: listShares(), links: listLinks(), requests: listRequests() }));
 router.post("/shares", express.json({ limit: "256kb" }), async (req, res) => {
     const { paths, name, expires, password } = req.body ?? {};
     res.status(201).json(await share(paths, { name, expires, password }));
+});
+// The other way around: whoever has the link can put files into a folder. It is changed and removed like the others.
+router.post("/requests", json, async (req, res) => {
+    const { path, name, expires, password } = req.body ?? {};
+    res.status(201).json(await request(path, { name, expires, password }));
 });
 router.put("/shares/:id", json, async (req, res) => {
     const { name, off, expires, password } = req.body ?? {};
@@ -98,18 +103,22 @@ router.delete("/address", (_, res) => {
     res.json(address());
 });
 
-router.get("/content", async (req, res) => {
-    const { place, name, version } = await openFile(req.query.path);
+async function sendFile(res, { place, name, version }) {
     res.set("X-Version", version);
     // Always a download, never a page that runs in the browser
     res.attachment(name);
     res.type("bin");
     await sendPlace(res, place);
-});
+}
+router.get("/content", async (req, res) => sendFile(res, await openFile(req.query.path)));
 router.put("/content", async (req, res) => {
     if (Number(req.headers["content-length"]) > config.MAX_FILE_SIZE) throw new FileTooLargeError();
     res.status(201).json(await upload(req, req.query.path, req.query.conflict, req.query.version));
 });
+
+router.get("/versions", async (req, res) => res.json(await versions(req.query.path)));
+router.get("/versions/:id/content", async (req, res) => sendFile(res, await openTrashed(req.params.id)));
+router.post("/versions/:id/use", async (req, res) => res.json(await useVersion(req.params.id)));
 
 router.get("/trash", async (_, res) => res.json(await listTrash()));
 router.delete("/trash", async (_, res) => {

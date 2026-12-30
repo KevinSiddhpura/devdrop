@@ -1,44 +1,39 @@
-import { useRef, useState } from 'react';
-import { ChevronDown, Plus, Upload } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { cn } from 'cn';
-import { at, go, set, showError, useApp } from '@/lib/store';
-import { fromPicker, parent, upload } from '@/lib/files';
+import { at, set, useApp } from '@/lib/store';
+import { parent } from '@/lib/files';
 import { listed, num, plural, when } from '@/lib/format';
 import { openKept, useKept } from '@/lib/kept';
 import { iconOf, isCloud, kindOf } from '@/lib/kinds';
 import { useNewest } from '@/lib/newest';
-import { stateOf, useShares } from '@/lib/shares';
+import { stateOf, usedOf, useShares } from '@/lib/shares';
 import { Panes, Screen, Section, useWide } from '@/components/common/bits';
 import { Dots, Empty } from '@/components/common/pixels';
-import { MenuItems } from '@/components/common/right-click';
 import { FirstSteps } from '@/components/connections/dialogs';
 import { held } from '@/components/connections/list';
 import { iconFor, Thumb } from '@/components/files/items';
-import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 const PLACES = [[0, 33.333], [36.364, 33.333], [72.727, 33.333], [36.364, 0]]; // Where the blocks of the logo are, in percent.
 const COLORS = ['#ffc42e', '#74aaff', '#ffc42e', '#74aaff'];
 const bad = (c) => ['locked', 'problem'].includes(c.status);
 const about = (c) => (bad(c) ? c.problem?.title ?? 'Not connected' : held(c));
 
-/** Your connections, as the blocks of the logo. `onPoint` hears which one you're looking at. */
-function Stack({ saved, onPoint }) {
-  const shown = saved.slice(0, PLACES.length);
+/** Your connections, as the blocks of the logo in a row. */
+function Shelf({ saved }) {
+  const shown = saved.slice(0, 4);
   const more = saved.length - shown.length;
-  const place = ([left, top], i) => ({ left: `${left}%`, top: `${top}%`, '--late': `${i * 0.16}s` });
   return (
-    <nav aria-label="Your connections" className={cn('stack', shown.length < 3 && 'stack-low')} onPointerLeave={() => onPoint(null)} onBlur={() => onPoint(null)}>
+    <nav aria-label="Your connections" className="shelf">
       {shown.map((c, i) => {
         const Icon = iconOf(c);
-        return <a key={c.id} href={c.status === 'locked' ? '#/connections' : at('files', c.id)} aria-label={`Open ${c.name}`} title={c.name} className={cn('stack-block land', bad(c) && 'grayscale')} style={{ ...place(PLACES[i], i), background: COLORS[i] }} onPointerEnter={() => onPoint(c)} onFocus={() => onPoint(c)}><Icon aria-hidden="true" /><span>{c.name}</span></a>;
+        return <a key={c.id} href={at('files', c.id)} aria-label={`Open ${c.name}`} title={`${c.name}, ${about(c) || kindOf(c).name}`} className={cn('shelf-block land', bad(c) && 'grayscale')} style={{ '--late': `${i * 0.09}s`, background: COLORS[i] }}><Icon aria-hidden="true" /><span>{c.name}</span></a>;
       })}
-      {shown.length < PLACES.length && <button type="button" aria-label="Add a connection" className="stack-block stack-free" style={place(PLACES[shown.length], shown.length)} onClick={() => set({ adding: true })}><Plus aria-hidden="true" /><span>Add</span></button>}
-      <div className="stack-tray display"><span aria-hidden="true">DevDrop</span>{more > 0 && <a href="#/connections"><small>{num(more)} more</small></a>}</div>
+      {more > 0 && <a href="#/files" className="shelf-block shelf-free"><span>{num(more)} more</span></a>}
+      {saved.length < 4 && <button type="button" aria-label="Add a connection" className="shelf-block shelf-free" onClick={() => set({ adding: true })}><Plus aria-hidden="true" /><span>Add</span></button>}
     </nav>
   );
 }
-/** The same blocks before anything is connected. Decoration only. */
+/** The logo, before anything is connected. Decoration only. */
 const Blocks = () => <div aria-hidden="true" className="stack">{PLACES.map(([left, top], i) => <span key={i} className="stack-block land" style={{ left: `${left}%`, top: `${top}%`, '--late': `${i * 0.16}s`, background: COLORS[i] }} />)}<div className="stack-tray display">DevDrop</div></div>;
 
 const LINE = 'flex min-h-12 w-full items-center gap-3 border-b px-6 py-1.5 text-left hover:bg-raised';
@@ -84,56 +79,43 @@ function Shared({ servers }) {
   const open = list?.filter((s) => stateOf(s) === 'open') ?? [];
   return open.length > 0 && (
     <Section title="Shared now" bare meta={<More to="shared">See all</More>}>
-      <ul className="rows">{open.slice(0, 4).map((s) => <li key={s.key}><a href="#/shared" className={LINE} title={s.name}><Two first={s.name} second={s.expires ? `Until ${when(s.expires)}` : 'Doesn\'t end'} />{s.kind === 'page' && <span className="text-sm whitespace-nowrap text-muted-foreground">{s.opened ? `Opened ${plural(s.opened, 'time')}` : 'Not opened yet'}</span>}</a></li>)}</ul>
+      <ul className="rows">{open.slice(0, 4).map((s) => <li key={s.key}><a href="#/shared" className={LINE} title={s.name}><Two first={s.name} second={s.expires ? `Until ${when(s.expires)}` : 'Doesn\'t end'} />{s.kind !== 'file' && <span className="text-sm whitespace-nowrap text-muted-foreground">{s.kind === 'request' ? usedOf(s) : s.opened ? `Opened ${plural(s.opened, 'time')}` : 'Not opened yet'}</span>}</a></li>)}</ul>
     </Section>
   );
 }
 
 /** How much is in each connection, and how much still fits where that's known. */
 const Space = ({ saved }) => (
-  <Section title="Space used" bare meta={<More to="connections">See all</More>}>
+  <Section title="Space used" bare meta={saved.length > 6 && <More to="files">See all</More>}>
     <ul className="rows">{saved.slice(0, 6).map((c) => {
       const Icon = iconOf(c);
       const part = c.about?.limit ? Math.min(1, c.about.size / c.about.limit) : null;
-      return <li key={c.id}><a href={bad(c) ? '#/connections' : at('files', c.id)} title={c.name} className={LINE}><Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /><span className="min-w-0 flex-1"><Two first={c.name} second={about(c) || 'Not checked yet'} />{part !== null && !bad(c) && <span aria-hidden="true" className="mt-1 block h-1 bg-muted"><span className={cn('block h-full', part > 0.9 ? 'bg-warn' : 'bg-to')} style={{ width: `${Math.max(1, part * 100)}%` }} /></span>}</span></a></li>;
+      return <li key={c.id}><a href={at('files', c.id)} title={c.name} className={LINE}><Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /><span className="min-w-0 flex-1"><Two first={c.name} second={about(c) || 'Not checked yet'} />{part !== null && !bad(c) && <span aria-hidden="true" className="mt-1 block h-1 bg-muted"><span className={cn('block h-full', part > 0.9 ? 'bg-warn' : 'bg-to')} style={{ width: `${Math.max(1, part * 100)}%` }} /></span>}</span></a></li>;
     })}</ul>
   </Section>
 );
-
-/** Puts files into the top folder of a connection. With more than one, it asks which. */
-function UploadButton({ saved }) {
-  const picker = useRef(null);
-  const into = useRef(null);
-  const works = saved.filter((c) => c.status === 'ok');
-  const choose = (c) => { into.current = c; picker.current.click(); };
-  const label = <><Upload aria-hidden="true" />Upload</>;
-  return (
-    <>
-      <input ref={picker} type="file" multiple hidden aria-label="Files to upload" onChange={(e) => { const list = fromPicker(e.target.files); e.target.value = ''; upload(into.current.id, '', list).catch(showError); }} />
-      {works.length > 1 ? <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline">{label}<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={works.map((c) => ({ label: c.name, Icon: iconOf(c), run: () => choose(c) }))} /></DropdownMenuContent></DropdownMenu>
-        : <Button variant="outline" disabled={!works.length} onClick={() => choose(works[0])}>{label}</Button>}
-    </>
-  );
-}
 
 export function HomePage() {
   const { saved } = useApp();
   const { starred, recent } = useKept();
   const wide = useWide(62);
-  const [pointed, setPointed] = useState(null);
   const servers = saved.filter((c) => c.does?.shares);
-  const now = pointed && saved.find((c) => c.id === pointed.id);
   return (
     <Screen>
-      {/* The blocks are centred above the right part of the page. */}
-      <header className={cn('grid shrink-0 items-center gap-8 overflow-clip border-b px-6 py-6', wide && 'grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)] gap-x-[7.2rem]')}>
-        <div className="grid justify-items-start gap-4">
-          <h1 className="display text-[clamp(2rem,min(3.4vw,6vh),3.75rem)]">All your files,<br /><span className="text-to">in one window</span></h1>
-          <p className="max-w-[62ch] text-muted-foreground">{now ? <><span className="font-medium text-foreground">{now.name}</span>, {[kindOf(now).name, about(now)].filter(Boolean).join(', ')}</> : saved.length ? 'Choose a block to open what\'s in it, or go on where you left off.' : 'Where do you keep your files? Choose one to begin. You can add more later.'}</p>
-          {saved.length > 0 && <div className="flex flex-wrap gap-3"><Button onClick={() => go('files')}>Open your files</Button><UploadButton saved={saved} /><Button variant="outline" onClick={() => go('captures')}>Capture the screen</Button></div>}
-        </div>
-        {(wide || saved.length > 0) && <div className="stack-room justify-self-center">{saved.length ? <Stack saved={saved} onPoint={setPointed} /> : <Blocks />}</div>}
-      </header>
+      {saved.length ? (
+        <header className="flex shrink-0 flex-wrap items-end justify-between gap-x-10 gap-y-4 overflow-clip border-b px-6 pt-5 pb-4">
+          <h1 className="display text-[clamp(1.5rem,2.2vw,2.25rem)]">All your files,<br /><span className="text-to">in one window</span></h1>
+          <Shelf saved={saved} />
+        </header>
+      ) : (
+        <header className={cn('grid shrink-0 items-center gap-8 overflow-clip border-b px-6 py-6', wide && 'grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)] gap-x-[7.2rem]')}>
+          <div className="grid justify-items-start gap-4">
+            <h1 className="display text-[clamp(2rem,min(3.4vw,6vh),3.75rem)]">All your files,<br /><span className="text-to">in one window</span></h1>
+            <p className="max-w-[62ch] text-muted-foreground">Where do you keep your files? Choose one to begin. You can add more later.</p>
+          </div>
+          {wide && <div className="stack-room justify-self-center"><Blocks /></div>}
+        </header>
+      )}
       {saved.length ? (
         <Panes cols="2.4fr 1fr">
           <Newest saved={saved} />

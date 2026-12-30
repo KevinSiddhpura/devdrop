@@ -5,7 +5,7 @@ import '@/lib/settings';
 import '@/lib/page-keys';
 import { begin, useApp } from '@/lib/store';
 import { loadTransfers } from '@/lib/files';
-import { Flakes, Footer, MessageDialog, Toast, TopNav } from '@/components/common/frame';
+import { Flakes, MessageDialog, Toast, TopNav } from '@/components/common/frame';
 import { useWide } from '@/components/common/bits';
 import { useRightClick } from '@/components/common/right-click';
 import { QuickSearch } from '@/components/common/quick';
@@ -13,7 +13,6 @@ import { Ruler } from '@/components/common/rail';
 import { NewsDialog, UpdateBar, UpdateDialog } from '@/components/common/update';
 import { AddDialog } from '@/components/connections/dialogs';
 import { Dock } from '@/components/files/dock';
-import { ConnectionsPage } from '@/pages/connections';
 import { FilesPage } from '@/pages/files';
 import { Help } from '@/pages/help';
 import { HomePage } from '@/pages/home';
@@ -24,7 +23,7 @@ import { CapturesPage } from '@/pages/captures';
 import { SharedPage } from '@/pages/shared';
 import { TrashPage } from '@/pages/trash';
 
-const PAGES = { home: [HomePage, 'Home'], connections: [ConnectionsPage, 'Connections'], files: [FilesPage, 'Files'], shared: [SharedPage, 'Shared'], trash: [TrashPage, 'Trash'], open: [OpenPage, 'Files'], captures: [CapturesPage, 'Captures'], capture: [CapturePage, 'Capture'], help: [Help, 'Help'], settings: [SettingsPage, 'Settings'] };
+const PAGES = { home: [HomePage, 'Home'], files: [FilesPage, 'Files'], shared: [SharedPage, 'Shared'], trash: [TrashPage, 'Trash'], open: [OpenPage, 'Files'], captures: [CapturesPage, 'Captures'], capture: [CapturePage, 'Capture'], help: [Help, 'Help'], settings: [SettingsPage, 'Settings'] };
 
 function App() {
   const { route, place, loaded, closed, message } = useApp();
@@ -43,7 +42,6 @@ function App() {
       <div className="frame flex flex-1 flex-col">
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-x-clip">{loaded && <><UpdateBar /><Page key={['open', 'capture'].includes(route) ? `${place.id}/${place.path}` : route} /></>}</main>
         <Dock />
-        <Footer />
       </div>
       {beside && loaded && <Ruler />}
       <div aria-live="polite" role="status" className="sr-only">{message}</div>

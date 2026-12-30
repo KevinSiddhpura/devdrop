@@ -2,7 +2,8 @@
 import { ending } from '@/lib/files';
 
 const TIME = 120_000;
-let queue = Promise.resolve();
+const jobs = [];
+let now = null; // The one that's being done.
 
 /** LibreOffice takes anything it doesn't know for text, and shows a page of nonsense. */
 function isDocument(bytes) {
@@ -22,25 +23,39 @@ function isDocument(bytes) {
   return bytes.length > 0 && !/[\0-\x08]/.test(new TextDecoder().decode(bytes.subarray(0, 4096)));
 }
 /** Every document gets its own LibreOffice, which is gone afterwards. It needs much memory, and one document can't disturb the next. */
-function turn(name, bytes, to) {
+function turn({ name, bytes, to }) {
   let worker, timer;
-  return new Promise((done, fail) => {
+  const end = () => { clearTimeout(timer); worker?.terminate(); };
+  const work = new Promise((done, fail) => {
     if (!isDocument(bytes)) throw { title: 'This document can\'t be shown here', detail: 'What\'s in it isn\'t a document.', fix: 'It may be damaged. Download it, and try another program.' };
     const not = (detail) => fail({ title: 'This document can\'t be shown here', detail, fix: 'It may be damaged or have a password. Download it, and open it with another program.' });
     timer = setTimeout(() => not('It takes too long to open.'), TIME);
     worker = new Worker('/office/worker.js');
     worker.onmessage = ({ data: { made, problem } }) => {
       if (made) done(made);
-      else if (/is missing|dsoffice/.test(problem)) fail({ title: 'This copy of DevDrop can\'t show this kind of document', fix: 'Get the newest DevDrop from its website, or download the document and open it with another program.' });
+      else if (/is missing|dsoffice/.test(problem)) fail({ code: 'no_office', title: 'This copy of DevDrop can\'t show this kind of document', fix: 'Get the newest DevDrop from its website, or download the document and open it with another program.' });
       else not(problem);
     };
     worker.onerror = (e) => { e.preventDefault(); not(e.message); };
     worker.postMessage({ ending: ending(name), bytes, to });
-  }).finally(() => { clearTimeout(timer); worker?.terminate(); });
+  }).finally(end);
+  return { work, end };
 }
-/** `to` is 'pdf', or 'docx' and 'xlsx' for a copy that can be edited. One after another, because each needs much memory. */
-export function convert(name, bytes, to = 'pdf') {
-  const mine = queue.then(() => turn(name, bytes, to));
-  queue = mine.catch(() => {});
-  return mine;
+/** One after another, because each needs much memory. What somebody waits for comes first. */
+function next() {
+  if (now || !jobs.length) return;
+  const [job] = jobs.splice(Math.max(0, jobs.findIndex((j) => !j.behind)), 1);
+  const { work, end } = turn(job);
+  now = { ...job, end };
+  const mine = now;
+  const over = (tell) => (answer) => { if (now !== mine) return; now = null; tell(answer); next(); };
+  work.then(over(job.done), over(job.fail));
+}
+/** `to` is 'pdf', or 'docx' and 'xlsx' for a copy that can be edited. With `behind`, it's only for a small picture, and makes room for everything else. */
+export function convert(name, bytes, to = 'pdf', behind = false) {
+  return new Promise((done, fail) => {
+    jobs.push({ name, bytes, to, behind, done, fail });
+    if (now?.behind && !behind) { const { end, ...job } = now; now = null; end(); jobs.push(job); } // It starts again later.
+    next();
+  });
 }

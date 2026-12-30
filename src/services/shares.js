@@ -1,5 +1,6 @@
 // Several files and folders behind one link, for somebody who gets them on a page of their own. While something is shared,
 // its usual address does not work, or it would be a way around the password.
+// A request is the other way around: `into` is the folder that visitors can put files in, without seeing what is there.
 import { randomUUID } from "node:crypto";
 import { ended, inside, key, newCode, readList, saveList, seal, toTime } from "./guard.js";
 import { linkAddress } from "./link-address.js";
@@ -46,15 +47,19 @@ const forOwner = (one) => ({
     lastOpened: one.lastOpened,
     downloads: one.downloads
 });
-export const listShares = () => shares.map(forOwner).reverse();
+const isRequest = (one) => one.into !== undefined;
+const forAsker = (one) => ({ ...forOwner(one), items: undefined, folder: one.into, received: one.received, receivedBytes: one.receivedBytes, lastReceived: one.lastReceived });
+const about = (one) => (isRequest(one) ? forAsker(one) : forOwner(one));
+export const listShares = () => shares.filter((one) => !isRequest(one)).map(forOwner).reverse();
+export const listRequests = () => shares.filter(isRequest).map(forAsker).reverse();
 
 /** Null when there are too many already. */
-export async function addShare({ name, items, expires = null, password = null }) {
+export async function addShare({ name, items = [], into, expires = null, password = null }) {
     const sealed = await seal(password);
     if (shares.length >= MOST) return null;
-    const share = { key: randomUUID(), id: newCode(), name, items, expires: toTime(expires), password: sealed, created: new Date().toISOString(), opened: 0, lastOpened: null, downloads: 0 };
+    const share = { key: randomUUID(), id: newCode(), name, items, expires: toTime(expires), password: sealed, created: new Date().toISOString(), opened: 0, lastOpened: null, downloads: 0, ...(into !== undefined && { into, received: 0, receivedBytes: 0, lastReceived: null }) };
     save([...shares, share]);
-    return forOwner(share);
+    return about(share);
 }
 /** What is not mentioned stays. One that was off gets a new address, so the old one never works again. */
 export async function changeShare(id, { name, off, expires, password }) {
@@ -69,7 +74,7 @@ export async function changeShare(id, { name, off, expires, password }) {
         password: sealed === undefined ? before.password : sealed
     };
     save(shares.map((one) => (one === before ? share : one)));
-    return forOwner(share);
+    return about(share);
 }
 export function removeShare(id) {
     if (!shares.some((one) => one.key === id)) return false;
@@ -92,27 +97,39 @@ function countLater() {
         }
     }, 1000);
 }
-/** The link of a single file has no `key`, and nothing is counted for it. */
 export function countVisit(share) {
-    if (!share.key) return;
     share.opened++;
     share.lastOpened = new Date().toISOString();
     countLater();
 }
 export function countDownload(share) {
-    if (!share.key) return;
     share.downloads++;
+    countLater();
+}
+/** It may have been changed while the file was on its way. */
+export function countReceived({ key: its }, bytes) {
+    const one = shares.find((share) => share.key === its);
+    if (!one) return;
+    one.received++;
+    one.receivedBytes += bytes;
+    one.lastReceived = new Date().toISOString();
     countLater();
 }
 
 // ---------- when files are moved or deleted ----------
+const INTO = -1; // In the place of the number of an item
 const change = (work) => {
     let changed = false;
+    const follow = (one) => {
+        const now = work(one.into, one, INTO);
+        if (now !== one.into) changed = true;
+        return now;
+    };
     const next = shares.map((one) => ({ ...one, items: one.items.map((path, i) => {
         const now = work(path, one, i);
         if (now !== path) changed = true;
         return now;
-    }) }));
+    }), ...(isRequest(one) && { into: follow(one) }) }));
     if (changed) save(next);
 };
 const followed = (from, to) => change((path) => (path !== null && inside(path, from) ? to + path.slice(from.length) : path));
@@ -131,7 +148,7 @@ export async function movingShares(from, to, work) {
     }
 }
 /** What is shared of something that goes to the trash. Another file that gets its name later must not be shared. */
-export const sharesIn = (value) => shares.flatMap((one) => one.items.flatMap((path, item) => (path !== null && inside(path, value) ? [{ share: one.key, item, path: path.slice(value.length) }] : [])));
+export const sharesIn = (value) => shares.flatMap((one) => [...one.items.entries(), [INTO, one.into ?? null]].flatMap(([item, path]) => (path !== null && inside(path, value) ? [{ share: one.key, item, path: path.slice(value.length) }] : [])));
 export const forgetShares = (value) => change((path) => (path !== null && inside(path, value) ? null : path));
 /** Puts back what `sharesIn` gave, for something that is at `value` now. */
 export function rememberShares(value, list = []) {

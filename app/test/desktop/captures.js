@@ -276,6 +276,36 @@ test('the colour of a dot is copied', { timeout: 60_000 }, async () => {
   await waitFor(async () => (copied = await app.evaluate(({ clipboard }) => clipboard.readText())) === shown, 'the copied colour').catch((err) => { throw new Error(`${err.message}: ${shown} was shown, and "${copied}" copied`); });
 });
 
+test('a file is dragged out of the window, as onto the desktop', { timeout: 90_000, skip: skipReal || (process.platform !== 'win32' && 'It needs Windows') }, async () => {
+  const s = await realBackend();
+  fs.writeFileSync(path.join(s.files, 'For you, 1.txt'), 'Dragged out');
+  const { id } = await page.evaluate((body) => fetch('/api/connections/add', { method: 'POST', body: JSON.stringify(body), headers: { 'x-devdrop': '1' } }).then((r) => r.json()), { address: s.address, secret: FULL, name: 'Dragged' });
+  await page.evaluate((to) => { window.location.hash = to; }, `#/files/${id}`);
+  await page.reload();
+  const name = page.locator('[data-open="For you, 1.txt"]');
+  await name.waitFor();
+  // In front of what the other tests opened, and at a known place.
+  const main = await app.browserWindow(page);
+  await main.evaluate((w) => { w.setAlwaysOnTop(true); w.setBounds({ x: 0, y: 0, width: 900, height: 700 }); w.show(); w.focus(); });
+  await page.waitForTimeout(500);
+  const box = await name.boundingBox();
+  const from = await app.evaluate(({ screen, BrowserWindow }, [x, y]) => { const { x: left, y: top } = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('#/files/')).getContentBounds(); return screen.dipToScreenPoint({ x: Math.round(left + x), y: Math.round(top + y) }); }, [box.x + 40, box.y + box.height / 2]);
+  // What Windows asked DevDrop for, so that a failure says where it went wrong.
+  await app.evaluate(({ session }) => {
+    globalThis.carried = [];
+    session.defaultSession.on('will-download', (_e, item) => { carried.push(`download ${item.getState()} to ${item.getSavePath()}`); item.on('done', (_d, state) => carried.push(`download ${state}`)); });
+    session.defaultSession.webRequest.onCompleted((to) => { if (to.url.includes('/drag?')) carried.push(`answered ${to.statusCode}`); });
+    session.defaultSession.webRequest.onErrorOccurred((to) => { if (to.url.includes('/drag?')) carried.push(`stopped ${to.error}`); });
+  });
+  const target = spawn('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', path.join(import.meta.dirname, 'drop-here.ps1'), '-FromX', String(from.x), '-FromY', String(from.y)]);
+  let said = '';
+  for (const out of [target.stdout, target.stderr]) out.on('data', (part) => { said += part; });
+  await new Promise((done) => { target.on('close', done); });
+  await main.evaluate((w) => w.setAlwaysOnTop(false));
+  const carried = await app.evaluate(({ BrowserWindow }) => [...globalThis.carried, ...BrowserWindow.getAllWindows().map((w) => `window ${w.getTitle()}`)]);
+  assert.match(said, /got For you, 1\.txt\|Dragged out/, `${said}\n${carried.join('\n')}\n${fs.readFileSync(path.join(home, 'data/devdrop.log'), 'utf8').split('\n').slice(-8).join('\n')}`);
+});
+
 test('shortcuts are only taken once they are turned on', { timeout: 60_000 }, async () => {
   const held = () => app.evaluate(({ globalShortcut }) => ['Control+Shift+F9', 'Control+Alt+V'].map((k) => globalShortcut.isRegistered(k)));
   const change = (body) => page.evaluate((b) => fetch('/api/captures/change', { method: 'POST', body: JSON.stringify(b), headers: { 'x-devdrop': '1' } }).then((r) => r.status), body);

@@ -4,7 +4,7 @@ import { Cloud, Ellipsis, Eye, File, FileSpreadsheet, FileText, Film, Folder, Im
 import { cn } from 'cn';
 import { opensIn, parent } from '@/lib/files';
 import { size, when } from '@/lib/format';
-import { isStarred, useKept } from '@/lib/kept';
+import { isStarred, star, useKept } from '@/lib/kept';
 import { useThumb } from '@/lib/thumbs';
 import { MenuItems, offer } from '@/components/common/right-click';
 import { Button } from '@/components/ui/button';
@@ -24,8 +24,13 @@ export function Thumb({ id, item, cloud, className }) {
   return <span ref={box} className={cn('relative grid place-items-center overflow-hidden bg-muted', className)}>{url ? <img src={url} alt="" draggable={false} data-thumb="" className={cn('absolute inset-0 size-full object-cover', opensIn(item) !== 'picture' && 'object-top')} /> : <Icon className={cn('size-10', item.type === 'folder' ? 'text-to' : 'text-muted-foreground')} strokeWidth={1.25} aria-hidden="true" />}</span>;
 }
 
-/** Next to the name of what's starred or shared. */
-const Mark = ({ id, item, shared }) => <>{shared(item) && <Share2 className="size-3.5 shrink-0 text-to" role="img" aria-label="Shared" />}{isStarred(useKept(), id, item.path) && <Star className="size-3.5 shrink-0 fill-current text-warn" role="img" aria-label="Starred" />}</>;
+/** Next to the name of what's shared. */
+const Mark = ({ item, shared }) => shared(item) && <Share2 className="size-3.5 shrink-0 text-to" role="img" aria-label="Shared" />;
+/** What has a star always shows it. Everywhere else it comes up under the pointer. */
+export function StarButton({ id, item, className }) {
+  const on = isStarred(useKept(), id, item.path);
+  return <Button size="icon" variant="ghost" data-look="" aria-pressed={on} className={cn('size-10', on ? 'text-warn' : 'opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100', className)} aria-label={`Star ${item.name}`} title={on ? 'Take the star away' : 'Star it, and it\'s in the list on the left'} onClick={() => star(id, [item])}><Star className={cn(on && 'fill-current')} aria-hidden="true" /></Button>;
+}
 const tickbox = 'size-4 accent-(--to)';
 const More = ({ item, on }) => (
   <DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-10" aria-label={`More for ${item.name}`} title="More"><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={on.menu(item)} /></DropdownMenuContent></DropdownMenu>
@@ -53,21 +58,21 @@ export function List({ rows, wide, found, id, ...all }) {
       const Icon = iconFor(item);
       const { className, ...does } = behave(item, all);
       return (
-        <li key={item.path} {...does} className={cn('grid min-h-11 items-center border-b pl-3', colsOf(wide), className)}>
+        <li key={item.path} {...does} className={cn('group/item grid min-h-11 items-center border-b pl-3', colsOf(wide), className)}>
           <Tick item={item} picked={picked} on={on} />
           <button {...face(item, picked)} className="flex min-h-11 min-w-0 items-center gap-3 text-left">
             <Icon className={cn('size-4 shrink-0', item.type === 'folder' ? 'text-to' : 'text-muted-foreground')} aria-hidden="true" />
-            <span className="min-w-0"><span className="block truncate">{item.name}</span>{(found || !wide) && <span className="block truncate text-sm text-muted-foreground">{found ? parent(item.path) || 'All files' : [size(item.bytes), when(item.modified)].filter(Boolean).join(', ')}</span>}</span><Mark id={id} item={item} shared={on.shared} />
+            <span className="min-w-0"><span className="block truncate">{item.name}</span>{(found || !wide) && <span className="block truncate text-sm text-muted-foreground">{found ? parent(item.path) || 'All files' : [size(item.bytes), when(item.modified)].filter(Boolean).join(', ')}</span>}</span><Mark item={item} shared={on.shared} />
           </button>
           {wide && <span className="text-right text-sm text-muted-foreground tabular-nums">{size(item.bytes)}</span>}
           {wide && <span className="pl-6 text-sm text-muted-foreground tabular-nums">{when(item.modified)}</span>}
-          <span className="flex justify-end"><Glance item={item} on={on} /></span>
+          <span className="flex justify-end"><StarButton id={id} item={item} /><Glance item={item} on={on} className="-ml-1" />{!opensIn(item) && <span className="w-9" />}</span>
           <More item={item} on={on} />
         </li>);
     })}</ul>
   );
 }
-export const colsOf = (wide) => (wide ? 'grid-cols-[2.75rem_minmax(0,1fr)_5.5rem_9.5rem_2.75rem_3rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_2.75rem_3rem]');
+export const colsOf = (wide) => (wide ? 'grid-cols-[2.75rem_minmax(0,1fr)_5.5rem_9.5rem_5rem_3rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_5rem_3rem]');
 
 export function Grid({ rows, found, id, cloud, ...all }) {
   const { picked, on } = all;
@@ -78,15 +83,17 @@ export function Grid({ rows, found, id, cloud, ...all }) {
         const { className, ...does } = behave(item, all);
         const folder = item.type === 'folder';
         return (
-          <li key={item.path} {...does} className={cn('group/tile relative grid min-w-0 grid-cols-[minmax(0,1fr)] content-start overflow-hidden rounded-md border transition-[translate,border-color] duration-200 hover:-translate-y-0.5 hover:border-input', picked.has(item.path) && 'border-to', className)}>
-            {!folder && <Tick item={item} picked={picked} on={on} className={cn('absolute top-1 left-1 z-10 size-8 rounded-md bg-background/80', !picked.size && 'opacity-0 group-hover/tile:opacity-100 has-focus-visible:opacity-100')} />}
+          <li key={item.path} {...does} className={cn('group/item relative grid min-w-0 grid-cols-[minmax(0,1fr)] content-start overflow-hidden rounded-md border transition-[translate,border-color] duration-200 hover:-translate-y-0.5 hover:border-input', picked.has(item.path) && 'border-to', className)}>
+            {!folder && <Tick item={item} picked={picked} on={on} className={cn('absolute top-1 left-1 z-10 size-8 rounded-md bg-background/80', !picked.size && 'opacity-0 group-hover/item:opacity-100 has-focus-visible:opacity-100')} />}
+            {!folder && <StarButton id={id} item={item} className="absolute top-1 right-10 z-10 size-8 rounded-md bg-background/80" />}
             {!folder && <Glance item={item} on={on} className="absolute top-1 right-1 z-10 size-8 rounded-md bg-background/80" />}
             {!folder && <Thumb id={id} item={item} cloud={cloud} className="aspect-4/3 w-full border-b" />}
             <div className="flex min-w-0 items-center">
               {folder && <Tick item={item} picked={picked} on={on} className="w-9 shrink-0" />}
               <button {...face(item, picked)} className={cn('flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm', !folder && 'pl-3')}>
-                {folder && <Folder className="size-4 shrink-0 text-to" aria-hidden="true" />}<span className="min-w-0"><span className="block truncate">{item.name}</span>{found && <span className="block truncate text-muted-foreground">{parent(item.path) || 'All files'}</span>}</span><Mark id={id} item={item} shared={on.shared} />
+                {folder && <Folder className="size-4 shrink-0 text-to" aria-hidden="true" />}<span className="min-w-0"><span className="block truncate">{item.name}</span>{found && <span className="block truncate text-muted-foreground">{parent(item.path) || 'All files'}</span>}</span><Mark item={item} shared={on.shared} />
               </button>
+              {folder && <StarButton id={id} item={item} className="-mr-2" />}
               <More item={item} on={on} />
             </div>
           </li>);

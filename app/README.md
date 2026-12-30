@@ -6,20 +6,24 @@ A Windows app that manages your files in Google Drive, in OneDrive and on your o
 
 1. Unzip `DevDrop-<version>-windows.zip` somewhere you may save files, such as Documents.
 2. Open `DevDrop.exe`. Windows may warn about an unknown publisher, because the app has no paid certificate yet: choose **More info**, then **Run anyway**.
-3. Choose **New connection**. For Google Drive or OneDrive, sign in in your browser. For your own server, paste its connection link. The [setup line](../README.md#on-a-server) prints one, and so does `sudo devdrop connect` on the server.
+3. Choose **Connect** at the top. For Google Drive or OneDrive, sign in in your browser. For your own server, paste its connection link. The [setup line](../README.md#on-a-server) prints one, and so does `sudo devdrop connect` on the server.
 
 Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move DevDrop, quit it and move the whole folder. On another computer, it asks for each token and sign-in once more.
 
 ### Files
 
 - A click opens something. Tick one thing, and a click ticks others too. The eye shows a preview. Right-click for everything else.
-- Drag files in from your computer, between folders, or onto another connection to copy them there.
+- Drag files in from your computer, between folders, or onto another connection to copy them there. Drag a file out of the window to put a copy on the desktop or in a folder of Windows. Some other programs take it too.
 - PowerPoint, LibreOffice, RTF and old Word and Excel files open for reading, without Office on your computer.
 - PDFs, pictures, films and music open in the app. PDFs can be marked up, signed and filled in, and their pages moved, added or deleted. Text that's already in a PDF can't be rewritten, and a change makes a digital signature in it invalid.
-- Ctrl+K searches every connection at once.
+- Ctrl+K searches everywhere, or in one connection. In **Files**, Ctrl+F searches the folder you're in and everything below it.
+- The star next to a file or folder keeps it in the list on the left. **Add** in that list makes a new connection, and the menu of a connection changes or removes it.
+- **Older versions** in the menu of a file shows what it was before: look at it, download it or put it back. Your own server keeps them for 30 days, Google Drive and OneDrive decide for themselves.
 - The **Home** page has a block for each connection, and shows the newest files of all of them. Next to those is what you starred, opened lately and share now, and how much space is used.
 - On your own server, **Share** puts folders or several files behind one link, with a password and an end date. Whoever gets it sees a page with everything, can look at the files and download them. The **Shared** page lists every link from all your servers: search it, filter it, see how often something was opened, change it or stop it.
-- On your own server, **Who can open the link** sets an end date or a password, and **Domain for links** uses your own domain. The server has to be as new as the app.
+- On your own server, **New** and **Ask for files** make a link where others put files into a folder of yours. They can't see what's in it.
+- **Domain for links** uses your own domain. For all of this, the server has to be as new as the app.
+- Windows tells you when somebody uses one of your links, or when a long upload is done while you do something else. **Settings** turns that off, and starts DevDrop with Windows if you like.
 - What you delete goes to the trash, on your own server for 30 days.
 
 ### Captures

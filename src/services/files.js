@@ -3,11 +3,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config/index.js";
 import { cleanName, splitExtension } from "../utils/helpers.js";
-import { whatIsWrong } from "./guard.js";
+import { inside as isInside, key, whatIsWrong } from "./guard.js";
 import { followMove, forget, isOff, limit, limitsIn, linkOf, remember, unlimit } from "./links.js";
 import { locked } from "./lock.js";
-import { addShare, changeShare, forgetShares, isShared, movingShares, rememberShares, removeShare, sharesIn } from "./shares.js";
-import { PARTIAL_DIR, randomized, receivePartial, removeOldLogs } from "./storage.js";
+import { addShare, changeShare, countReceived, forgetShares, isShared, movingShares, rememberShares, removeShare, sharesIn } from "./shares.js";
+import { FileTooLargeError, PARTIAL_DIR, randomized, receivePartial, removeOldLogs } from "./storage.js";
 
 const ROOT = config.UPLOAD_DIR;
 // Dot directories are never served or listed.
@@ -205,6 +205,52 @@ export async function unshare(id) {
     if (!await locked(async () => removeShare(id))) throw notFound();
 }
 
+/** Asks for files: whoever has the link can put some into a folder, and sees nothing of what is there. */
+export function request(value, { name, expires, password }) {
+    checkShare({ expires, password });
+    return locked(async () => {
+        const parts = parse(value);
+        await folder(parts);
+        const made = await addShare({ name: titleOf(name) || "Send me your files", into: parts.join("/"), expires, password });
+        if (!made) throw new FileError(409, "too_many_shares", "There are too many shares. Remove one first");
+        return made;
+    });
+}
+// Nobody who gets such a link should be able to fill the whole server
+const MOST_RECEIVED = 1000;
+const MOST_RECEIVED_BYTES = 20 * 1024 ** 3;
+const MOST_ARRIVING = 20; // At the same time. What is not complete yet takes space too
+const arriving = new Map();
+/** Stores what a visitor sends. A name that is taken gets a number, so nobody learns what is there or replaces it. */
+export async function receive(one, req, wanted) {
+    const name = typeof wanted === "string" && cleanName(wanted);
+    if (!name) throw new FileError(400, "bad_name", "This name cannot be used");
+    const parts = parse(one.into);
+    await folder(parts);
+    const full = (bytes) => {
+        if (one.received >= MOST_RECEIVED || one.receivedBytes + bytes > MOST_RECEIVED_BYTES) throw new FileError(409, "full", "This link has taken all the files it can");
+    };
+    const length = Number(req.headers["content-length"]) || 0;
+    if (length > config.MAX_FILE_SIZE) throw new FileTooLargeError();
+    full(length);
+    const others = arriving.get(one.key) ?? 0;
+    if (others >= MOST_ARRIVING) throw new FileError(429, "busy", "Too many files are arriving at once");
+    arriving.set(one.key, others + 1);
+    try {
+        return await receivePartial(req, (partial) => locked(async () => {
+            const place = await folder(parts);
+            const { size } = await fs.lstat(partial);
+            full(size);
+            await fs.rename(partial, path.join(place, await freeName(place, randomized(name))));
+            countReceived(one, size);
+            return { bytes: size };
+        }));
+    } finally {
+        const left = arriving.get(one.key) - 1;
+        if (left) arriving.set(one.key, left); else arriving.delete(one.key);
+    }
+}
+
 /** Where something in a share is. `at` begins with the number of its item, so no address tells where the files are kept. */
 async function findShared({ items }, at) {
     const [number, ...rest] = parse(at);
@@ -349,6 +395,7 @@ export function move(from, to) {
             });
             forget(was);
         });
+        await versionsFollow(was, is);
         return describe([...parent, name], await fs.lstat(place));
     });
 }
@@ -373,7 +420,7 @@ async function discard(parts, stats, { stays = false } = {}) {
     const box = path.join(TRASH, randomUUID());
     await fs.mkdir(box, { recursive: true });
     try {
-        await fs.writeFile(path.join(box, "info.json"), JSON.stringify({ path: at, limits: limitsIn(at), shares: stays ? [] : sharesIn(at), type: stats.isDirectory() ? "folder" : "file", bytes: stats.isDirectory() ? null : stats.size, deleted: new Date() }));
+        await fs.writeFile(path.join(box, "info.json"), JSON.stringify({ path: at, limits: limitsIn(at), shares: stays ? [] : sharesIn(at), ...(stays && { replaced: true }), type: stats.isDirectory() ? "folder" : "file", bytes: stats.isDirectory() ? null : stats.size, deleted: new Date() }));
         await fs.rename(place, path.join(box, "item"));
         if (!stays) gone(at);
     } catch (err) {
@@ -406,7 +453,7 @@ async function boxes() {
 }
 export async function listTrash() {
     const items = await boxes();
-    return { days: config.TRASH_DAYS, items: items.map((item) => ({ ...item, limits: undefined, shares: undefined })).sort((a, b) => b.deleted.localeCompare(a.deleted)) };
+    return { days: config.TRASH_DAYS, items: items.map((item) => ({ ...item, limits: undefined, shares: undefined, replaced: undefined })).sort((a, b) => b.deleted.localeCompare(a.deleted)) };
 }
 
 /** Puts something back where it was, under a free name if that one is taken by now. */
@@ -432,6 +479,50 @@ export function restore(id) {
         await fs.rm(path.join(TRASH, id), { recursive: true, force: true });
         return describe([...parts, name], await fs.lstat(path.join(place, name)));
     });
+}
+
+// ---------- older versions ----------
+// A file that was replaced is in the trash, with the path it had. So that is where its older versions are.
+/** The newest one first, without the file as it is now. */
+export async function versions(value) {
+    const at = parse(value).join("/");
+    const all = (await boxes()).filter((box) => box.type === "file" && key(box.path) === key(at));
+    const items = await inGroups(all, async ({ id, bytes, deleted }) => {
+        const stats = await statsOf(path.join(TRASH, id, "item"));
+        return stats && { id, bytes, modified: stats.mtime, replaced: deleted };
+    });
+    return { days: config.TRASH_DAYS, items: items.filter(Boolean).sort((a, b) => b.modified - a.modified || b.replaced.localeCompare(a.replaced)) };
+}
+/** Something in the trash that somebody wants to look at. */
+export async function openTrashed(id) {
+    const box = (await boxes()).find((item) => item.id === id && item.type === "file");
+    if (!box) throw notFound();
+    const place = path.join(TRASH, id, "item");
+    return { place, name: box.name, version: versionOf(await fs.lstat(place)) };
+}
+/** Puts an older version in the place of the file, which becomes an older version itself. Its link stays. */
+export function useVersion(id) {
+    return locked(async () => {
+        const box = (await boxes()).find((item) => item.id === id && item.type === "file");
+        if (!box) throw notFound();
+        const parts = parse(box.path);
+        const there = await find(parts);
+        if (!there?.stats.isFile()) throw notFound();
+        const item = path.join(TRASH, id, "item");
+        const now = new Date();
+        await fs.utimes(item, now, now); // It is changed now, and whoever has the file open notices
+        await discard(parts, there.stats, { stays: true });
+        await fs.rename(item, there.place);
+        await fs.rm(path.join(TRASH, id), { recursive: true, force: true });
+        return describe(parts, await fs.lstat(there.place));
+    });
+}
+/** The older versions of what was moved or renamed go along. What was deleted stays under its old name. */
+async function versionsFollow(from, to) {
+    for (const { id, name: _, ...info } of await boxes()) {
+        if (!info.replaced || !isInside(info.path, from)) continue;
+        await fs.writeFile(path.join(TRASH, id, "info.json"), JSON.stringify({ ...info, path: to + info.path.slice(from.length) })).catch(() => {});
+    }
 }
 
 /** Removes one item from the trash for good, or everything when no id is given. */

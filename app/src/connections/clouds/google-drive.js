@@ -1,5 +1,6 @@
 // Google Drive, in the same shape as own-server.js. Drive knows everything by an id, and lets two things in a folder have the same name.
 // The rest of the app knows things by their path, so this keeps which path belongs to which id.
+import { Readable } from 'node:stream';
 import { Problem } from '../../shared/problem.js';
 import { readClients } from './clients.js';
 import { ask, askJson, fetchPicture, REASONS, receive, sendParts } from './web.js';
@@ -15,7 +16,7 @@ export const service = {
   asking: { access_type: 'offline', prompt: 'select_account consent' },
 };
 /** What the page has to know about this kind. */
-export const does = { computers: false, trash: true, versions: true };
+export const does = { computers: false, trash: true, versions: true, history: true };
 
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
@@ -233,8 +234,34 @@ export async function upload(to, { path, body, size, conflict, version, signal, 
   return describe(made, place(to, up(path), made));
 }
 
+// ---------- older versions ----------
+const revisionUrl = (f, id, params) => `${API}/files/${encodeURIComponent(f.id)}/revisions${id ? `/${encodeURIComponent(id)}` : ''}?${new URLSearchParams(params)}`;
+/** The newest one first, without the file as it is now. Google's own documents only have theirs on its website. */
+export async function versions(to, path, more) {
+  const f = await fresh(to, path, more);
+  if (online(f.mimeType) || f.shortcutDetails) return { days: 30, items: [] };
+  const all = [];
+  let page = null;
+  do {
+    const got = await askJson(service, to, revisionUrl(f, null, { pageSize: '1000', fields: 'nextPageToken,revisions(id,size,modifiedTime)', ...(page && { pageToken: page }) }), more);
+    all.push(...got.revisions ?? []);
+    page = got.nextPageToken;
+  } while (page);
+  return { days: 30, items: all.slice(0, -1).reverse().map((r) => ({ id: r.id, bytes: Number(r.size), modified: r.modifiedTime })) };
+}
+async function openVersion(to, f, old, signal) {
+  const { size } = await askJson(service, to, revisionUrl(f, old, { fields: 'size' }), { signal });
+  return { size: Number(size), res: await ask(service, to, revisionUrl(f, old, { alt: 'media' }), { signal, headers: { 'Accept-Encoding': 'identity' } }) };
+}
+/** Drive has no way to go back, so the older version is stored once more as the newest one. */
+export async function useVersion(to, path, old, { signal } = {}) {
+  const { size, res } = await openVersion(to, await fresh(to, path, { signal }), old, signal);
+  const body = Readable.fromWeb(res.body);
+  try { return await upload(to, { path, body, size, conflict: 'replace', signal }); } finally { body.destroy(); }
+}
+
 /** With `preview`, one of Google's own documents comes as a PDF, for looking at it. */
-export async function download(to, { path, from = 0, version, preview, sink, signal, onStart = () => {}, onBytes }) {
+export async function download(to, { path, old, from = 0, version, preview, sink, signal, onStart = () => {}, onBytes }) {
   let f = await fresh(to, path, { signal });
   if (f.shortcutDetails) f = await askJson(service, to, fileUrl(idOf(f), { fields: FIELDS }), { signal });
   if (f.mimeType === FOLDER) throw REASONS.not_found();
@@ -242,6 +269,11 @@ export async function download(to, { path, from = 0, version, preview, sink, sig
     if (!EXPORTS[f.mimeType]) throw new Problem('This can\'t be downloaded', 'It only exists in Google Drive itself.', 'Open it there.');
     const res = await ask(service, to, `${API}/files/${f.id}/export?${new URLSearchParams({ mimeType: preview ? 'application/pdf' : EXPORTS[f.mimeType][1] })}`, { signal });
     onStart({ start: 0, size: 0, version: null, edition: null }); // Nobody knows how large it gets.
+    return receive(service, res, { sink, signal, onBytes });
+  }
+  if (old) {
+    const { size, res } = await openVersion(to, f, old, signal);
+    onStart({ start: 0, size, version: null, edition: null });
     return receive(service, res, { sink, signal, onBytes });
   }
   const edition = versionOf(f);

@@ -23,7 +23,8 @@ export function allTransfers({ transfers, uploads }) {
 }
 let timer;
 const copies = new Set(); // Copies that are still on their way.
-let quick = false;
+let since = 0; // When the files that are on their way now started.
+const batch = new Set(); // Those files.
 export async function loadTransfers() {
   clearTimeout(timer);
   try { set({ transfers: await api('transfers') }); } catch { /* The rest of the page says so. */ }
@@ -31,12 +32,21 @@ export async function loadTransfers() {
   for (const t of get().transfers.filter((x) => x.kind === 'copy')) if (going(t)) copies.add(t.key); else if (copies.delete(t.key) && t.state === 'done') landed = true;
   if (landed) touch();
   clearTimeout(timer);
-  const busy = allTransfers(get()).some(going);
-  if (quick && !busy) { const failed = allTransfers(get()).filter((t) => t.state === 'failed').length; tell(failed ? `${plural(failed, 'file')} didn't come through` : 'All files are through'); }
-  quick = busy;
+  const all = allTransfers(get());
+  const busy = all.some(going);
+  if (busy && !since) since = Date.now();
+  for (const t of all) if (going(t)) batch.add(t.key);
+  if (since && !busy) {
+    const count = (state) => all.filter((t) => batch.has(t.key) && t.state === state).length;
+    const [done, failed] = [count('done'), count('failed')];
+    if (failed || done) tell(failed ? `${plural(failed, 'file')} didn't come through` : 'All files are through');
+    api('finished', { done, failed, took: Date.now() - since }).catch(() => {}); // It may tell Windows.
+    since = 0;
+    batch.clear();
+  }
   if (busy) timer = setTimeout(loadTransfers, 400);
 }
-export const download = async (id, items) => { set({ transfers: await api('transfers/download', { id, items: items.map(({ path, type, bytes, saveAs }) => ({ path, type, bytes, saveAs })) }) }); tell(items.length === 1 ? `Downloading ${items[0].name}` : `Downloading ${num(items.length)} things`); loadTransfers(); };
+export const download = async (id, items) => { set({ transfers: await api('transfers/download', { id, items: items.map(({ path, type, bytes, saveAs, old }) => ({ path, type, bytes, saveAs, old })) }) }); tell(items.length === 1 ? `Downloading ${items[0].name}` : `Downloading ${num(items.length)} things`); loadTransfers(); };
 
 // ---------- up ----------
 const AT_ONCE = 3;
@@ -156,8 +166,17 @@ export async function clearFinished() {
 // ---------- across ----------
 /** What's being dragged inside the app, so it isn't taken for a file from the computer. */
 export const MINE = 'application/x-devdrop';
+/** Starts a drag of things in the app. One file can also be dropped outside of it, such as onto the desktop. */
+export function carryOut(e, id, items) {
+  const [one] = items;
+  e.dataTransfer.setData(MINE, JSON.stringify({ id, items: brief(items) }));
+  e.dataTransfer.effectAllowed = 'move';
+  if (items.length > 1 || one.type === 'folder' || one.online) return;
+  e.dataTransfer.effectAllowed = 'copyMove';
+  e.dataTransfer.setData('DownloadURL', `application/octet-stream:${one.name.replaceAll(':', '_')}:${window.location.origin}/drag?${new URLSearchParams({ id, path: one.path })}`);
+}
 /** What the page needs to know about things later, on another page or in another connection. */
-export const brief = (items) => items.map(({ path, name, type, bytes, saveAs }) => ({ path, name, type, bytes, saveAs }));
+const brief = (items) => items.map(({ path, name, type, bytes, saveAs }) => ({ path, name, type, bytes, saveAs }));
 /** Copies things to a folder of any connection. If a name is taken there, it asks first. */
 export async function copyTo(id, items, to, folder) {
   const { items: there } = await api('files/list', { id: to, path: folder });
@@ -264,8 +283,9 @@ export function opensIn({ name, type, bytes, online, saveAs }) {
 /** What a document that's only read here can be turned into, to edit it. Slides can't. */
 export const editable = (name) => (/^(doc|dot|dotm|odt|ott|fodt|rtf|wps|wpd)$/.test(ending(name)) ? 'docx' : /^(xls|xlt|xlsb|xltm|ods|ots|fods)$/.test(ending(name)) ? 'xlsx' : null);
 export const isView = (kind) => ['picture', 'pdf', 'video', 'audio', 'preview', 'pages'].includes(kind);
-export async function read(id, path, preview) {
-  const res = await fetch('/api/files/open', { method: 'POST', headers: { 'x-devdrop': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ id, path, preview }) }).catch(() => { throw { title: 'DevDrop isn\'t running any more', fix: 'Open DevDrop again.' }; });
+/** With `old`, it's that older version. */
+export async function read(id, path, preview, old) {
+  const res = await fetch('/api/files/open', { method: 'POST', headers: { 'x-devdrop': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ id, path, preview, old }) }).catch(() => { throw { title: 'DevDrop isn\'t running any more', fix: 'Open DevDrop again.' }; });
   if (!res.ok) throw await res.json().catch(() => ({ title: 'Something went wrong' }));
   return { bytes: new Uint8Array(await res.arrayBuffer()), version: res.headers.get('x-version') };
 }

@@ -1,12 +1,12 @@
 // Reading and changing PDF files, with PDF.js, the reader of Firefox. Scripts in a PDF never run.
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, FilePlus, MoveHorizontal, PanelLeft, RotateCw, Square, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
-import { AnnotationEditorParamsType as Param, AnnotationEditorType as Mode, AnnotationMode, getDocument, GlobalWorkerOptions, PasswordResponses } from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { AnnotationEditorParamsType as Param, AnnotationEditorType as Mode, AnnotationMode, getDocument, PasswordResponses } from 'pdfjs-dist';
 import { EventBus, LinkTarget, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { cn } from 'cn';
 import { num } from '@/lib/format';
+import { EXTRAS } from '@/lib/pdf-parts';
 import { showError, tell } from '@/lib/store';
 import { Field, useWide } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
@@ -18,8 +18,6 @@ import { selectText, useAll } from '@/lib/keys';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-GlobalWorkerOptions.workerSrc = workerUrl;
-const EXTRAS = { cMapUrl: '/pdf/cmaps/', cMapPacked: true, iccUrl: '/pdf/iccs/', standardFontDataUrl: '/pdf/standard_fonts/', wasmUrl: '/pdf/wasm/' };
 const WIDE = 128; // A small page in the list, in pixels.
 
 /** One small page. It's drawn once it comes into view. */
@@ -253,7 +251,7 @@ export function Pdf({ name, bytes, onError, edit, plain }) {
         </form>
       </div>
       {edit && doc && <EditBar key={past.current.length} mode={mode} can={{ undo: can.undo || past.current.length > 0, redo: can.redo }} on={tools} />}
-      <div className="flex min-h-[70vh] flex-1 in-[.screen]:min-h-0">
+      <div className="flex min-h-[max(20rem,calc(100dvh-11.8rem))] flex-1 in-[.screen]:min-h-0">
         {pages && doc && <nav aria-label="Pages" className="w-44 shrink-0 overflow-y-auto border-r"><ol>{Array.from({ length: doc.numPages }, (_, i) => <Small key={i} doc={doc} n={i + 1} shape={shape} here={page === i + 1} onGo={() => go(i + 1)} edit={small} />)}</ol>{edit && <div className="p-3"><Button size="sm" variant="outline" className="w-full px-2" disabled={busy} onClick={() => setDialog(['pages', doc.numPages - 1])}><FilePlus aria-hidden="true" />Add pages</Button></div>}</nav>}
         <div className="relative min-w-0 flex-1 bg-sunken">
           <div ref={container} tabIndex={0} aria-label={name} role="document" onCopyCapture={copyAll} className="pdf-pages absolute inset-0 overflow-auto outline-none"><div className="pdfViewer" /></div>

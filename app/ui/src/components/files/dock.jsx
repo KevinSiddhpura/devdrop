@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Copy, ChevronDown, ChevronUp, FolderOpen, RotateCw, TriangleAlert, X } from 'lucide-react';
 import { showError, useApp } from '@/lib/store';
 import { allTransfers, canRetry, cancel, clearFinished, retry, show } from '@/lib/files';
@@ -30,13 +30,22 @@ export function Dock() {
   const app = useApp();
   const [open, setOpen] = useState(false);
   const all = allTransfers(app);
+  const box = useRef(null);
+  // Messages come up above it, and never over what's on its way.
+  useEffect(() => {
+    const el = document.documentElement;
+    if (!box.current) { el.style.removeProperty('--dock'); return undefined; }
+    const eye = new ResizeObserver(() => el.style.setProperty('--dock', `${box.current?.offsetHeight ?? 0}px`));
+    eye.observe(box.current);
+    return () => { eye.disconnect(); el.style.removeProperty('--dock'); };
+  }, [all.length > 0]);
   if (!all.length) return null;
   const going = all.filter((t) => ['waiting', 'running'].includes(t.state));
   const failed = all.filter((t) => t.state === 'failed').length;
   const [done, whole] = [going.reduce((n, t) => n + t.done, 0), going.reduce((n, t) => n + t.size, 0)];
   const percent = whole ? Math.floor((done / whole) * 100) : 0;
   return (
-    <section aria-label="Files on their way" className="rise relative z-30 border-t bg-raised">
+    <section ref={box} aria-label="Files on their way" className="rise relative z-30 border-t bg-raised">
       {going.length > 0 && <span aria-hidden="true" className="absolute -top-px left-0 h-0.5 bg-to transition-[width] duration-300" style={{ width: `${percent}%` }} />}
       <div className="flex min-h-11 items-center gap-3 px-6">
         <button type="button" aria-expanded={open} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setOpen(!open)}>

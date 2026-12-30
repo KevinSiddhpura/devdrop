@@ -11,7 +11,7 @@ import path from 'node:path';
 import { supervise } from '../src/update/supervise.js';
 import { makeCaptures } from './capture.js';
 
-const SHELL = 4;
+const SHELL = 5;
 /** The folder somebody unzipped, or this project while it's being worked on. */
 const HOME = app.isPackaged ? path.dirname(process.execPath) : process.env.DEVDROP_HOME ?? path.join(import.meta.dirname, '..');
 const ROOT = app.isPackaged ? path.join(HOME, 'app') : path.join(import.meta.dirname, '..');
@@ -76,11 +76,20 @@ function start(port) {
   child.on('message', (m) => {
     if (typeof m?.show === 'string') shell.showItemInFolder(m.show);
     if (typeof m?.choose === 'string') pick(m.choose, child);
+    if (m?.say) notify(m.say);
+    if (typeof m?.starting === 'boolean') startWithWindows(m.starting);
     if (m?.capturing) { sharing = m.capturing; menu(); const refused = captures.apply(m.capturing); if (child.connected) child.send({ refused }, () => {}); }
     if (typeof m?.capture === 'string' && captures.can(m.capture)) captures.take(m.capture, { away: true }); // From a button in the window.
   });
   child.send({ session: SESSION }, () => {}); // Not in its environment, where other programs could look. If it closed already, that's noticed anyway.
   return child;
+}
+/** Whether Windows opens DevDrop after signing in. It's said again at every start, because the folder may have been moved. */
+function startWithWindows(on) {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const how = { path: process.execPath, args: ['--hidden'] };
+  // Another copy of DevDrop may have put itself there, and that one isn't touched.
+  if (on || app.getLoginItemSettings(how).openAtLogin) app.setLoginItemSettings({ ...how, openAtLogin: on });
 }
 /** Lets somebody choose a folder for downloads. */
 async function pick(defaultPath, from) {
@@ -191,7 +200,17 @@ async function share() {
   } catch (err) { say('Nothing was changed', err.message); }
   menu();
 }
-const say = (title, content) => { if (process.platform === 'win32') tray?.displayBalloon({ title, content: content || ' ', icon: ICON, iconType: 'custom' }); };
+let told = null; // The page that belongs to the last message next to the clock.
+const say = (title, content, to = null) => { told = to; if (process.platform === 'win32') tray?.displayBalloon({ title, content: content || ' ', icon: ICON, iconType: 'custom' }); };
+/** Something that happened while nobody may be looking. With `quiet`, it isn't said when the window is in front. */
+function notify({ title, text, to, quiet }) { if (!(quiet && win.isVisible() && win.isFocused())) say(String(title), String(text ?? ''), to === 'shared' ? '#/shared' : null); }
+/** Opens the window, and the page that the message was about. The page itself asks before anything unsaved is lost. */
+function openTold() {
+  const to = told;
+  if (to && up && !loaded) { loaded = true; win.loadURL(`${url}/${to}`).catch(() => { loaded = false; }); }
+  open();
+  if (to && up) win.webContents.executeJavaScript(`window.location.hash = ${JSON.stringify(to)}`).catch(() => {});
+}
 /** Puts the window away while `run` works, so it isn't in the picture. */
 async function hidden(run) {
   const seen = win.isVisible() && !win.isMinimized();
@@ -210,7 +229,7 @@ function hide() {
   win.hide();
   if (notes.told) return;
   note({ told: true });
-  if (process.platform === 'win32') tray.displayBalloon({ title: 'DevDrop is still running', content: 'Click this icon to open it again. You can change this under Settings.', icon: ICON, iconType: 'custom' });
+  say('DevDrop is still running', 'Click this icon to open it again. You can change this under Settings.');
 }
 const about = (work) => (work.includes('unsaved') ? { type: 'warning', message: 'A document isn\'t saved yet', detail: 'If you quit now, your changes to it are lost.' } : work === 'unknown' ? { type: 'question', message: 'DevDrop isn\'t answering right now', detail: 'It may still be working. If you stop it now, that work may have to be started again.' } : { type: 'question', message: `${work[0].toUpperCase()}${work.slice(1)} is still running`, detail: 'If you stop it now, it has to be started again.' });
 
@@ -257,7 +276,7 @@ function menus() {
   tray.setToolTip('DevDrop');
   menu();
   tray.on('click', open);
-  tray.on('balloon-click', open);
+  tray.on('balloon-click', openTold);
 }
 /** The menu of the icon next to the clock. It's made again when something in it changes. */
 function menu() {
@@ -268,7 +287,7 @@ async function main() {
   if (!prepare()) return app.exit(1);
   // Only one per folder. Opening it again shows the window that's already there.
   if (!app.requestSingleInstanceLock()) return app.exit(0);
-  app.on('second-instance', () => { if (leaving) again = true; else open(); });
+  app.on('second-instance', (_, argv) => { if (leaving) again = true; else if (!argv.includes('--hidden')) open(); });
   app.on('before-quit', (e) => { if (!leaving) { e.preventDefault(); quit(); } });
   app.on('window-all-closed', () => {});
   app.setAppUserModelId('DevDrop');
@@ -282,7 +301,8 @@ async function main() {
     captures = makeCaptures({ ask: hand, edit, say, hidden, log: write, part: path.join(DATA, 'captures', 'recording.part') });
     menus();
     makeWindow();
-    open();
+    // Together with Windows, it only takes its place next to the clock.
+    if (!process.argv.includes('--hidden')) open();
     await serve(port);
   } catch (err) {
     dialog.showErrorBox('DevDrop couldn\'t start', err.message);
@@ -291,7 +311,7 @@ async function main() {
   leaving = true;
   captures.stop();
   tray?.destroy();
-  if (again) app.relaunch({ args: process.argv.slice(1) });
+  if (again) app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden') });
   return app.exit(0);
 }
 main();

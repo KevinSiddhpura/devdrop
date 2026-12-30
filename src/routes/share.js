@@ -4,19 +4,33 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { passwordLimiters } from "../middleware/rateLimit.js";
 import { givePass } from "../middleware/visitor.js";
-import { everythingIn, FileError, openFile, openShared } from "../services/files.js";
+import { everythingIn, FileError, openFile, openShared, receive } from "../services/files.js";
 import { opens } from "../services/guard.js";
-import { countDownload, countVisit } from "../services/shares.js";
+import { countLink } from "../services/links.js";
+import * as shares from "../services/shares.js";
+import { FileTooLargeError } from "../services/storage.js";
+import { formatBytes } from "../utils/helpers.js";
 import { nameHeader, sendPlace } from "../utils/send.js";
 import { typeHeaders } from "../utils/type-headers.js";
 import { zip } from "../utils/zip.js";
-import { busy, filesPage, gone, passwordPage } from "../views/share.js";
+import { config } from "../config/index.js";
+import { askPage, busy, filesPage, gone, passwordPage } from "../views/share.js";
 
 const router = express.Router();
 const MOST_ZIPS = 8; // At the same time, because each keeps the disk busy
 const QUIET = 2 * 60 * 1000;
 // Chat programs open a link to show a preview of it. That is nobody who looked at the files.
 const ROBOT = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|slack|telegram|skype|curl|wget/i;
+
+// The link of a single file is counted next to its limit
+const countVisit = (one) => (one.key ? shares.countVisit(one) : countLink(one.id));
+const countDownload = (one) => (one.key ? shares.countDownload(one) : countLink(one.id, "downloads"));
+/** Somebody who opens a link for the first time in this browser. */
+function greet(req, res, one) {
+    if (req.hasPass) return;
+    givePass(res, one);
+    if (req.method === "GET" && !ROBOT.test(req.get("User-Agent") ?? "")) countVisit(one);
+}
 
 // Previews run on the page itself, without anything from elsewhere. WebAssembly is for some of the pictures in a PDF.
 function show(res, status, html) {
@@ -33,7 +47,7 @@ router.use("/s", (_, res, next) => {
 /** One that has ended looks like one that never was. */
 async function find(req, res, next) {
     if (req.link) req.file = await openFile(req.link.path).catch(() => null);
-    if (!req.share && !req.file) return showGone(res);
+    if ((!req.share && !req.file) || req.share?.into === null) return showGone(res);
     // With a password, a file has a page too, so nobody gets something without knowing what it is
     if (req.link?.password) req.share = { ...req.link, name: req.file.name, items: [req.link.path] };
     next();
@@ -43,7 +57,7 @@ function needsPass(req, res, next) {
     if (one.password && !req.hasPass) return show(res, 401, passwordPage(one));
     next();
 }
-const needsShare = (req, res, next) => (req.share ? next() : showGone(res));
+const needsShare = (req, res, next) => (req.share && req.share.into === undefined ? next() : showGone(res));
 
 // Files and their sizes are counted again after a while, not for everybody who opens the page
 const FRESH = 30_000;
@@ -59,16 +73,15 @@ async function totalOf(share) {
 
 router.get("/s/:id", find, needsPass, async (req, res) => {
     if (req.share) {
-        if (!req.hasPass) {
-            givePass(res, req.share);
-            if (req.method === "GET" && !ROBOT.test(req.get("User-Agent") ?? "")) countVisit(req.share);
-        }
+        greet(req, res, req.share);
+        if (req.share.into !== undefined) return show(res, 200, askPage(req.share, config.MAX_FILE_SIZE));
         let { items } = await openShared(req.share);
         const missing = items.length === 0;
         // A folder that is alone is open already
         if (items.length === 1 && items[0].type === "folder") ({ items } = await openShared(req.share, items[0].at));
         return show(res, 200, filesPage(req.share, { items, missing, total: await totalOf(req.share) }));
     }
+    greet(req, res, req.link);
     const { place, name } = req.file;
     typeHeaders(res, place);
     // Saved under its own name, which is not in the address
@@ -85,6 +98,27 @@ router.post("/s/:id", find, passwordLimiters(tooMany), express.urlencoded({ exte
         countVisit(one);
     }
     res.redirect(303, `/s/${one.id}`);
+});
+
+// ---------- files that visitors send ----------
+router.put("/s/:id/put", async (req, res) => {
+    const refuse = (status, code, more) => {
+        req.resume(); // Discard the rest, or the connection stalls
+        res.status(status).json({ code, ...more });
+    };
+    const { share, hasPass } = req;
+    if (typeof share?.into !== "string") return refuse(404, "gone");
+    if (!hasPass) return refuse(401, "pass"); // The page gives one to everybody who may be here
+    try {
+        res.status(201).json(await receive(share, req, req.query.name));
+    } catch (err) {
+        if (res.headersSent || (req.destroyed && !req.complete)) return; // The visitor went away
+        if (err instanceof FileTooLargeError) return refuse(413, "too_large", { limit: formatBytes(config.MAX_FILE_SIZE) });
+        if (err instanceof FileError) return refuse(err.code === "no_folder" ? 404 : err.status, err.code === "no_folder" ? "gone" : err.code);
+        if (err.code === "ENOSPC") return refuse(507, "full");
+        console.error("Failed to store a file from a visitor:", err.message);
+        refuse(500, "failed");
+    }
 });
 
 // ---------- what is in a share ----------

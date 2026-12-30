@@ -11,7 +11,7 @@ import { coded } from '../shared/coded.js';
 import { Problem } from '../shared/problem.js';
 
 /** What the page has to know about this kind. */
-export const does = { computers: true, trash: true, links: true, shares: true, address: true, versions: false };
+export const does = { computers: true, trash: true, links: true, shares: true, address: true, versions: false, history: true };
 
 const TIMEOUT = 15_000;
 const LARGEST = 1024 * 1024; // An answer that isn't a file.
@@ -219,8 +219,10 @@ const oldServer = (work, before = 'links could have their own domain') => work.c
 // ---------- several files and folders behind one link ----------
 const sharing = (work) => oldServer(work, 'files could be shared together');
 /** `links` are the single files whose link ends or needs a password. A server from before that list doesn't mention them. */
-export const shares = async (to, more) => { const { items, links = [] } = await sharing(manage(to, 'GET', 'shares', more)); return { items, links }; };
+export const shares = async (to, more) => { const { items, links = [], requests = [] } = await sharing(manage(to, 'GET', 'shares', more)); return { items, links, requests }; };
 export const addShare = (to, { paths, name, expires, password }, more) => sharing(manage(to, 'POST', 'shares', { ...more, body: { paths, name, expires, password } }));
+/** A link that others can put files into a folder with. It's changed and removed like the ones above. */
+export const addRequest = (to, { path, name, expires, password }, more) => oldServer(manage(to, 'POST', 'requests', { ...more, body: { path, name, expires, password } }), 'links could ask for files');
 /** What isn't mentioned stays: `name`, `expires`, `password` and `off`. */
 export const changeShare = (to, id, wish, more) => sharing(manage(to, 'PUT', `shares/${q(id)}`, { ...more, body: wish }));
 export const removeShare = (to, id, more) => sharing(manage(to, 'DELETE', `shares/${q(id)}`, more));
@@ -312,6 +314,11 @@ export async function useDomain(to, text, { lookup, token, duck, patience = 60_0
 }
 export const usualAddress = (to, more) => oldServer(manage(to, 'DELETE', 'address', more));
 
+// ---------- older versions ----------
+const older = (work) => oldServer(work, 'older versions could be put back');
+export const versions = (to, path, more) => older(manage(to, 'GET', `versions?path=${q(path)}`, more));
+export const useVersion = (to, path, old, more) => older(manage(to, 'POST', `versions/${q(old)}/use`, more));
+
 export const trash = (to, more) => manage(to, 'GET', 'trash', more);
 export const restore = (to, id, more) => manage(to, 'POST', `trash/${q(id)}/restore`, more);
 export const purge = (to, id, more) => manage(to, 'DELETE', id === undefined ? 'trash' : `trash/${q(id)}`, more);
@@ -357,12 +364,12 @@ export async function upload(to, { path, body, size, conflict, version, signal, 
 
 /**
  * Writes a file into `sink(start)`, which opens where to write from byte `start`. With `from` and `version`, only the rest is asked for,
- * if the file is still the same. Returns the size of the whole file.
+ * if the file is still the same. With `old`, it's that older version. Returns the size of the whole file.
  */
-export async function download(to, { path, from = 0, version, sink, signal, onStart = () => {}, onBytes = () => {} }) {
+export async function download(to, { path, old, from = 0, version, sink, signal, onStart = () => {}, onBytes = () => {} }) {
   let res;
   try {
-    const out = await open(to, 'GET', `api/content?path=${q(path)}`, from && version ? { Range: `bytes=${from}-`, 'If-Range': version } : {}, signal);
+    const out = await open(to, 'GET', old ? `api/versions/${q(old)}/content` : `api/content?path=${q(path)}`, from && version ? { Range: `bytes=${from}-`, 'If-Range': version } : {}, signal);
     res = await new Promise((resolve, reject) => {
       out.on('response', resolve).on('error', reject).end();
     });

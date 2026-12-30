@@ -13,7 +13,7 @@ export const service = {
   loopback: 'localhost', scope: 'offline_access User.Read Files.ReadWrite', asking: { response_mode: 'query', prompt: 'select_account' },
 };
 /** What the page has to know about this kind. Microsoft gives apps no way to look into the recycle bin. */
-export const does = { computers: false, trash: false, versions: true };
+export const does = { computers: false, trash: false, versions: true, history: true };
 
 const FIELDS = 'id,name,size,file,folder,package,remoteItem,lastModifiedDateTime,webUrl,cTag,parentReference';
 const CONFLICT = '@microsoft.graph.conflictBehavior';
@@ -124,17 +124,29 @@ export async function upload(to, { path, body, size, conflict, version, signal, 
   return describe(made, join(up(path), made.name));
 }
 
-export async function download(to, { path, from = 0, version, sink, signal, onStart = () => {}, onBytes }) {
+// ---------- older versions ----------
+/** The newest one first, without the file as it is now. */
+export async function versions(to, path, more) {
+  const { items } = await pages(to, at(path, 'versions'), more);
+  return { days: null, items: items.slice(1).map((v) => ({ id: v.id, bytes: v.size, modified: v.lastModifiedDateTime })) };
+}
+const oldAt = (path, old, more) => at(path, `versions/${encodeURIComponent(old)}/${more}`);
+export async function useVersion(to, path, old, more) {
+  await ask(service, to, oldAt(path, old, 'restoreVersion'), { ...more, method: 'POST' });
+  return describe(await get(to, path, more), path);
+}
+
+export async function download(to, { path, old, from = 0, version, sink, signal, onStart = () => {}, onBytes }) {
   const i = await get(to, path, { signal });
   if (!i.file || elsewhere(i)) throw new Problem('This can\'t be downloaded', 'It only exists in OneDrive itself.', 'Open it there.');
-  const wanted = from > 0 && version === i.cTag && from < i.size ? from : 0;
+  const wanted = !old && from > 0 && version === i.cTag && from < i.size ? from : 0;
   // It answers with another address, made for this one download. The token stays here.
-  const about = await ask(service, to, at(path, 'content'), { signal, fine: (status) => status === 302 });
+  const about = await ask(service, to, old ? oldAt(path, old, 'content') : at(path, 'content'), { signal, fine: (status) => status === 302 });
   const res = about.status === 302 ? await fetchFile(service, about.headers.get('location'), { signal, from: wanted }) : about;
   const start = res.status === 206 ? wanted : 0;
-  const all = res.headers.has('content-length') ? start + Number(res.headers.get('content-length')) : i.size;
+  const all = res.headers.has('content-length') ? start + Number(res.headers.get('content-length')) : old ? 0 : i.size;
   onStart({ start, size: all, version: i.cTag, edition: i.cTag });
   const size = await receive(service, res, { sink, start, signal, onBytes });
-  if (size !== all) throw new Problem('The download isn\'t complete', '', 'Try again.');
+  if (size !== all && !(old && !all)) throw new Problem('The download isn\'t complete', '', 'Try again.');
   return size;
 }

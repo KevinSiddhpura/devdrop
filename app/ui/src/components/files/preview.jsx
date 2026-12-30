@@ -26,7 +26,7 @@ function Look({ id, item }) {
   useEffect(() => {
     if (played) return undefined;
     let mine = true;
-    read(id, path, kind === 'preview').then((f) => mine && setFile(f), (e) => mine && setError(e));
+    read(id, path, kind === 'preview', item.old).then((f) => mine && setFile(f), (e) => mine && setError(e));
     return () => { mine = false; };
   }, []);
   const opening = <Opening />;
@@ -46,7 +46,7 @@ function Look({ id, item }) {
   return <Suspense fallback={opening}>{page()}</Suspense>;
 }
 
-/** `items` are what can be looked at one after another, and `first` is where it begins. `picked` are the paths that are ticked. */
+/** Without `onTick` and `onOpen`, there's nothing to do but look. `items` are what can be looked at one after another, and `first` is where it begins. `picked` are the paths that are ticked. */
 export function Preview({ id, items, first, picked, onTick, onOpen, onClose }) {
   const [here, setHere] = useState(Math.max(0, items.findIndex((i) => i.path === first.path)));
   const item = items[here];
@@ -65,8 +65,8 @@ export function Preview({ id, items, first, picked, onTick, onOpen, onClose }) {
         <header className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-1 border-b py-2 pr-16 pl-6">
           <DialogTitle className="min-w-0 flex-1 basis-40 truncate pr-0 text-lg" title={item.path}>{item.name}</DialogTitle>
           {items.length > 1 && <div className="flex items-center"><Tool label="File before" title={`File before (${arrow}left arrow)`} Icon={ChevronLeft} disabled={!here} onClick={() => step(-1)} /><span className="text-sm whitespace-nowrap text-muted-foreground tabular-nums">{num(here + 1)} of {num(items.length)}</span><Tool label="Next file" title={`Next file (${arrow}right arrow)`} Icon={ChevronRight} disabled={here === items.length - 1} onClick={() => step(1)} /></div>}
-          <label className="flex min-h-9 cursor-pointer items-center gap-2 border px-3"><input type="checkbox" className="size-4 accent-(--to)" checked={picked.has(item.path)} onChange={() => onTick(item)} />Chosen</label>
-          <Button size="sm" variant="outline" onClick={() => onOpen(item)}>Open</Button>
+          {onTick && <label className="flex min-h-9 cursor-pointer items-center gap-2 border px-3"><input type="checkbox" className="size-4 accent-(--to)" checked={picked.has(item.path)} onChange={() => onTick(item)} />Chosen</label>}
+          {onOpen && <Button size="sm" variant="outline" onClick={() => onOpen(item)}>Open</Button>}
         </header>
         <div key={item.path} className="screen relative">{<Look id={id} item={item} />}</div>
       </DialogContent>

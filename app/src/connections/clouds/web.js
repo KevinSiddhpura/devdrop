@@ -17,7 +17,7 @@ const SENDING = 5 * 60_000; // How long one part may take.
 const temporary = (status) => status === 408 || status === 429 || status >= 500;
 const cancel = (res) => res?.body?.cancel().catch(() => {});
 const lost = (service, err) => coded('lost', new Problem(`${service.name} can't be reached`, err?.cause?.message ?? '', 'Check your internet connection, then try again.'));
-export const again = (service) => coded('token', new Problem(`Sign in to ${service.name} again`, 'It doesn\'t accept the saved sign-in any more. That happens when it wasn\'t used for a long time, the password was changed, or access was taken away.', 'Go to Connections and choose Sign in.'));
+export const again = (service) => coded('token', new Problem(`Sign in to ${service.name} again`, 'It doesn\'t accept the saved sign-in any more. That happens when it wasn\'t used for a long time, the password was changed, or access was taken away.', 'Go to Files, open it there and choose Sign in.'));
 
 /** What the answers of both mean for somebody who looks at the app. */
 export const REASONS = {

@@ -86,7 +86,7 @@ function content(body, headers) {
   const some = body.subarray(from);
   return new Response(some, { status: from ? 206 : 200, headers: { 'Content-Length': String(some.length), ...(from && { 'Content-Range': `bytes ${from}-${body.length - 1}/${body.length}` }) } });
 }
-const change = (file, body) => Object.assign(file, { body: Buffer.from(body), edition: file.edition + 1 });
+const change = (file, body) => Object.assign(file, { older: [...file.older ?? [], { id: made('v'), body: file.body, changed: file.changed }], body: Buffer.from(body), edition: file.edition + 1 });
 
 // ---------- Google Drive ----------
 const googleFile = (f) => ({
@@ -127,6 +127,14 @@ function google(asked) {
     const from = Number(url.searchParams.get('pageToken') ?? 0);
     return json({ files: found.slice(from, from + now.page).map(googleFile), ...(found.length > from + now.page && { nextPageToken: String(from + now.page) }) });
   }
+  const rev = /^\/drive\/v3\/files\/([^/]+)\/revisions(?:\/([^/]+))?$/.exec(url.pathname);
+  if (rev) {
+    const f = at(rev[1]);
+    const all = f && [...f.older ?? [], { id: 'head', body: f.body, changed: f.changed }].map((v) => ({ ...v, about: { id: v.id, size: String(v.body.length), modifiedTime: v.changed } }));
+    if (!rev[2]) return f ? json({ revisions: all.map((v) => v.about) }) : no(404, 'notFound');
+    const one = all?.find((v) => v.id === rev[2]);
+    return !one ? no(404, 'notFound') : url.searchParams.get('alt') === 'media' ? content(one.body, headers) : json(one.about);
+  }
   const [, id, copy] = /^\/drive\/v3\/files\/([^/]+)(\/export)?$/.exec(url.pathname) ?? [];
   const f = at(id);
   if (!f) return no(404, 'notFound');
@@ -162,6 +170,18 @@ function graph(asked) {
   const search = /^\/drive\/root\/search\(q='(.*)'\)$/.exec(path);
   if (search) return page(all.filter((f) => f.name.toLowerCase().includes(decodeURIComponent(search[1]).replaceAll('\'\'', '\'').toLowerCase())), user.includes('work'));
 
+  const old = /^\/drive\/root:\/(.+):\/versions(?:\/([^/]+)\/(content|restoreVersion))?$/.exec(path);
+  if (old) {
+    const f = old[1].split('/').map(decodeURIComponent).reduce((up, part) => up && child(up.id, part), files.get('ROOT'));
+    if (!f) return no(404, 'itemNotFound');
+    if (!old[2]) return json({ value: [{ id: 'now', size: f.body.length, lastModifiedDateTime: f.changed }, ...[...f.older ?? []].reverse().map((v) => ({ id: v.id, size: v.body.length, lastModifiedDateTime: v.changed }))] });
+    const one = f.older?.find((v) => v.id === old[2]);
+    if (!one) return no(404, 'itemNotFound');
+    if (old[3] === 'restoreVersion') { change(f, one.body); return json(null, 204); }
+    const key = randomUUID();
+    now.links.set(key, one.body);
+    return json(null, 302, { Location: `https://download.example/${key}` });
+  }
   const [, id, names, action] = /^\/drive\/(?:items\/([^/:]+)|root(?::\/(.+?))?)(?::?\/(children|content|createUploadSession|thumbnails))?$/.exec(path) ?? [];
   if (id) return files.has(id) ? json(item(files.get(id))) : no(404, 'itemNotFound');
   const parts = (names ?? '').split('/').filter(Boolean).map(decodeURIComponent);

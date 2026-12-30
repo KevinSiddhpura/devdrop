@@ -195,6 +195,87 @@ test("previews of chat programs do not count as visits, and a visitor counts onc
     for (let i = 0; i < 80; i++) assert.equal((await get(`${at(url)}/view/0`, pass)).status, 200);
 });
 
+test("a link that asks for files takes them, and shows nothing of what is there", async () => {
+    await folder("inbox");
+    await send("inbox/plan.txt", "ours");
+    for (const token of [null, UPLOADER]) assert.ok([401, 403].includes((await api("POST", "requests", { path: "inbox" }, token)).status));
+    assert.equal((await api("POST", "requests", { path: "nowhere" })).body.code, "no_folder");
+    const { status, body: one } = await api("POST", "requests", { path: "inbox", name: "Photos for <Acme>", password: "open sesame" });
+    assert.equal(status, 201);
+    assert.deepEqual([one.folder, one.received, one.password], ["inbox", 0, true]);
+    const to = at(one.url);
+    const put = (name, body, cookie) => request(`${to}/put?name=${encodeURIComponent(name)}`, { method: "PUT", body, headers: { ...(cookie && { cookie }) } });
+
+    const locked = await (await get(to)).text();
+    assert.ok(!/Acme|inbox|plan/.test(locked), "nothing before the password");
+    assert.equal((await put("a.txt", "a")).status, 401);
+    const { cookie } = await unlock(one.url, "open sesame");
+    const page = await (await get(to, cookie)).text();
+    assert.match(page, /Photos for &#60;Acme&#62;/);
+    assert.ok(!/inbox|plan/.test(page), "nothing of the folder");
+
+    const added = await put("plan.txt", "theirs", cookie);
+    assert.deepEqual([added.status, await added.json()], [201, { bytes: 6 }], "not even that the name was taken");
+    assert.deepEqual([fs.readFileSync(path.join(uploads, "inbox/plan.txt"), "utf8"), fs.readFileSync(path.join(uploads, "inbox/plan(1).txt"), "utf8")], ["ours", "theirs"]);
+    for (const name of ["../out.txt", "a/b.txt", "", "..", "."]) assert.equal((await put(name, "x", cookie)).status, 400, name);
+    assert.equal((await put(".htaccess", "x", cookie)).status, 201);
+    assert.ok(fs.existsSync(path.join(uploads, "inbox/htaccess")), "never a hidden file");
+    for (const way of ["in/0", "view/0", "get/0", "zip"]) assert.equal((await get(`${to}/${way}`, cookie)).status, 404, way);
+    assert.equal((await request("/files/inbox/plan.txt")).status, 200, "asking for files doesn't share the folder");
+
+    const { requests, items } = (await api("GET", "shares")).body;
+    assert.deepEqual([requests[0].received, requests[0].receivedBytes, requests[0].opened], [2, 7, 1]);
+    assert.ok(!items.some((s) => s.id === one.id), "an older app doesn't take it for something shared");
+
+    await api("POST", "move", { from: "inbox", to: "clients/inbox" });
+    assert.equal((await put("b.txt", "b", cookie)).status, 201);
+    assert.ok(fs.existsSync(path.join(uploads, "clients/inbox/b.txt")), "it follows its folder");
+    await api("DELETE", "items?path=clients%2Finbox");
+    await folder("clients/inbox");
+    assert.equal((await put("c.txt", "c", cookie)).status, 404, "and not another one with the same name");
+    assert.equal((await get(to, cookie)).status, 404);
+    const [{ id }] = (await api("GET", "trash")).body.items;
+    await api("DELETE", "items?path=clients%2Finbox");
+    assert.equal((await api("POST", `trash/${id}/restore`)).status, 200);
+    assert.equal((await put("c.txt", "c", cookie)).status, 201);
+    assert.equal((await api("PUT", `shares/${one.id}`, { off: true })).body.url, null);
+    assert.equal((await put("d.txt", "d", cookie)).status, 404);
+    assert.equal((await api("DELETE", `shares/${one.id}`)).status, 200);
+});
+
+test("only so many files can arrive with one link at the same time", async () => {
+    await folder("busy");
+    const { body: one } = await api("POST", "requests", { path: "busy" });
+    const to = at(one.url);
+    const cookie = (await get(to)).headers.get("set-cookie").split(";")[0];
+    const put = (name, body) => request(`${to}/put?name=${name}`, { method: "PUT", body, headers: { cookie }, duplex: "half" });
+    const ends = [];
+    const slow = Array.from({ length: 20 }, (_, i) => put(`${i}.txt`, new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("x")); ends.push(() => c.close()); } })));
+    let last;
+    for (let i = 0; i < 100 && last?.status !== 429; i++) {
+        await new Promise((done) => setTimeout(done, 50));
+        last = await put("more.txt", "x");
+    }
+    assert.deepEqual([last.status, (await last.json()).code], [429, "busy"]);
+    for (const end of ends) end();
+    assert.ok((await Promise.all(slow)).every((res) => res.status === 201));
+    assert.equal((await put("after.txt", "x")).status, 201, "there is room again");
+});
+
+test("the link of a single file counts how often it was opened", async () => {
+    await send("counted.txt", "hello");
+    const { url } = (await api("PUT", "link", { path: "counted.txt", expires: new Date(Date.now() + 1e7).toISOString() })).body;
+    const first = await get(at(url));
+    assert.equal(await first.text(), "hello");
+    await get(at(url), first.headers.get("set-cookie").split(";")[0]);
+    await get(at(url), undefined, { "User-Agent": "WhatsApp/2" });
+    const of = async () => (await api("GET", "shares")).body.links.find((l) => l.path === "counted.txt");
+    assert.equal((await of()).opened, 1, "once for each visitor, and never for a preview in a chat");
+    assert.ok((await of()).lastOpened);
+    await api("PUT", "link", { path: "counted.txt", password: "1234 5678" });
+    assert.equal((await of()).opened, 1, "a change keeps it");
+});
+
 test("guessing a password is slowed down", async () => {
     const { url } = await share(["notes.txt"], { password: "right" });
     for (let i = 0; i < 4; i++) await unlock(url, "guess");

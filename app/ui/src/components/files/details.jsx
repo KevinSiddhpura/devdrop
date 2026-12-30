@@ -4,7 +4,7 @@ import { num, plural, size, when } from '@/lib/format';
 import { aboutLink } from '@/lib/links';
 import { iconOf, isCloud, kindOf } from '@/lib/kinds';
 import { MenuItems } from '@/components/common/right-click';
-import { Thumb } from '@/components/files/items';
+import { StarButton, Thumb } from '@/components/files/items';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
@@ -32,7 +32,7 @@ export function DetailsPanel({ connection, path, items, chosen, on }) {
       ) : (
         <div className="grid gap-5 p-5">
           <Thumb key={item.path} id={connection.id} item={item} cloud={cloud} className="aspect-4/3 w-full border" />
-          <p className="font-semibold wrap-anywhere">{item.name}</p>
+          <div className="flex items-start gap-2"><p className="min-w-0 flex-1 font-semibold wrap-anywhere">{item.name}</p><StarButton id={connection.id} item={item} className="-my-2 -mr-2 opacity-100" /></div>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => on.open(item)}>{on.opening(item)}</Button>
             {opensIn(item) && <Button size="sm" variant="outline" onClick={() => on.look(item)}>Preview</Button>}

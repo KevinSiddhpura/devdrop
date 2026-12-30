@@ -22,10 +22,11 @@ function press(e) {
   if (key === 'f1') { done(() => visit('#/help')); return; }
   if (inEditor(el)) return;
   if (isCtrl(e) && !e.shiftKey) {
-    const { route, toast } = get();
+    const { route, place, toast } = get();
     if (MENU[key - 1]) done(() => visit(`#/${MENU[key - 1]}`));
     else if (key === ',') done(() => visit('#/settings'));
-    else if (key === 'f' && !['open', 'capture'].includes(route)) done(() => { const box = document.querySelector('[data-find]'); if (box) { box.focus(); box.select(); } else set({ quick: true }); });
+    else if (key === 'f' && !['open', 'capture'].includes(route)) done(() => { const box = document.querySelector('[data-find]'); if (box) { box.focus(); box.select(); } else set({ quick: route === 'files' && place.id ? { only: place.id } : true }); });
+    else if (key === 'u' && !inField(el) && !['open', 'capture'].includes(route)) done(() => { const button = document.querySelector('[data-upload]'); if (button?.ariaHasPopup) set({ uploading: true }); else button?.click(); });
     else if (key === 'z' && !inField(el) && toast?.action) done(() => { untell(); Promise.resolve().then(toast.action.run).catch(showError); });
   } else if (e.altKey && !e.ctrlKey && !e.shiftKey && !inField(el) && ['arrowleft', 'arrowright'].includes(key)) done(() => (key === 'arrowleft' ? window.history.back() : window.history.forward()));
 }
