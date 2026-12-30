@@ -31,7 +31,8 @@ const inBrowser = (name, run, { width = 1280, height = 820, skip = false, ...opt
   page.on('response', (r) => { if (!r.url().startsWith(url) && r.url().startsWith('http')) outside.push(r.url()); });
   const wrong = [];
   page.on('pageerror', (err) => wrong.push(err.stack ?? String(err)));
-  page.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource|fonts\.googleapis\.com/.test(m.text())) wrong.push(m.text()); });
+  // LibreOffice tells the console whatever it does.
+  page.on('console', (m) => { if (m.type() === 'error' && !m.location().url.includes('/office/') && !/^Failed to load resource|fonts\.googleapis\.com/.test(m.text())) wrong.push(m.text()); });
   const picture = async (as) => { if (process.env.SCREENS) { fs.mkdirSync(process.env.SCREENS, { recursive: true }); await page.screenshot({ path: path.join(process.env.SCREENS, `${as}.png`) }); } };
   try {
     await run(page, { dataDir, links, picture, open: (route = '') => page.goto(`${url}/${route}`) });
@@ -791,7 +792,12 @@ inBrowser('a link gets an end and a password, and is turned off', async (page, {
     await visit.getByText('That password isn’t right.').waitFor();
     if (process.env.SCREENS) await visit.screenshot({ path: path.join(process.env.SCREENS, 'link-password.png') });
     await visit.getByLabel('Password').fill(password);
-    await Promise.all([visit.waitForResponse((r) => r.url() === own && r.status() === 200), button(visit, 'Open').click()]);
+    await button(visit, 'Open').click();
+    await visit.getByRole('heading', { name: 'Notes.md' }).waitFor();
+    if (process.env.SCREENS) await visit.screenshot({ path: path.join(process.env.SCREENS, 'link-opened.png') });
+    const saved = visit.waitForEvent('download');
+    await visit.getByRole('link', { name: 'Download', exact: true }).click();
+    assert.equal((await saved).suggestedFilename(), 'Notes.md');
   } finally { await guest.close(); }
   await page.getByRole('checkbox', { name: 'Choose Notes.md', exact: true }).click();
   await page.getByRole('complementary', { name: 'Details' }).getByText(/^Needs a password, ends on /).waitFor();
@@ -1119,7 +1125,7 @@ inBrowser('new Word and Excel files open, and damaged ones are explained', async
     assert.equal(await page.getByText(/can't be opened here/).count(), 0);
   }
   for (const [name, text] of [['budget.xlsx', /This workbook can't be opened here/], ['broken.docx', /This document can't be opened here/]]) {
-    fs.writeFileSync(path.join(s.files, name), 'not a zip');
+    fs.writeFileSync(path.join(s.files, name), 'PK\x03\x04 but nothing after it');
     await open(`#/open/${s.id}/${name}`);
     await page.reload();
     await page.getByText(text).waitFor();
@@ -1275,3 +1281,45 @@ inBrowser('a server with its own certificate is connected with its link', async 
   await page.getByText('Connected').first().waitFor();
   await picture('server-own-certificate');
 }, { skip: skipReal });
+
+const OTHERS = { 'letter.doc': 'Plan for the house', 'letter.odt': 'Plan for the house', 'letter.rtf': 'Plan for the house', 'slides.ppt': 'House plan', 'slides.pptx': 'House plan', 'slides.odp': 'House plan', 'list.xls': 'Item 7', 'list.ods': 'Item 7' };
+inBrowser('documents of other programs are shown as pages, and get a copy that can be edited', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const files = path.join(import.meta.dirname, 'files');
+  for (const name of Object.keys(OTHERS)) fs.copyFileSync(path.join(files, name), path.join(s.files, name));
+  // The name says that it's a new one, but it isn't. The editor doesn't take it, so it's only read.
+  fs.copyFileSync(path.join(files, 'letter.doc'), path.join(s.files, 'renamed.docx'));
+  fs.writeFileSync(path.join(s.files, 'half.doc'), fs.readFileSync(path.join(files, 'letter.doc')).subarray(0, 6000));
+  fs.writeFileSync(path.join(s.files, 'half.odt'), fs.readFileSync(path.join(files, 'letter.odt')).subarray(0, 9000));
+  fs.writeFileSync(path.join(s.files, 'nonsense.ppt'), Buffer.alloc(3000, 7));
+  fs.writeFileSync(path.join(s.files, 'empty.odt'), '');
+  const shows = (text) => page.locator('.textLayer').getByText(text).first().waitFor({ timeout: 45_000 });
+  await open('#/files');
+  await button(page, 'Preview letter.doc').click();
+  await shows('Plan for the house');
+  await picture('ui-preview-old-word');
+  await page.keyboard.press('Escape');
+  for (const [name, text] of [...Object.entries(OTHERS), ['renamed.docx', 'Plan for the house']]) {
+    await open('#/files');
+    await page.locator(`[data-open="${name}"]`).click();
+    await page.getByRole('heading', { name, exact: true }).waitFor();
+    await shows(text);
+    await picture(`pages-${name}`);
+  }
+  for (const name of ['half.doc', 'half.odt', 'nonsense.ppt', 'empty.odt']) {
+    await open('#/files');
+    await openIt(page, name);
+    await page.getByRole('heading', { name, exact: true }).waitFor();
+    await page.getByText('This document can\'t be shown here').waitFor({ timeout: 45_000 });
+    await picture(`pages-${name}`);
+  }
+  for (const [name, copy] of [['letter.doc', 'letter.docx'], ['list.xls', 'list.xlsx']]) {
+    await open('#/files');
+    await page.locator(`[data-open="${name}"]`).click();
+    await button(page, 'Edit a copy').click();
+    await page.getByRole('heading', { name: copy, exact: true }).waitFor({ timeout: 45_000 });
+    await button(page, 'Save').waitFor();
+    assert.equal(fs.readFileSync(path.join(s.files, copy)).subarray(0, 2).toString(), 'PK');
+    assert.ok(s.has(name));
+  }
+});

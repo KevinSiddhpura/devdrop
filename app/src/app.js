@@ -4,16 +4,18 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { Writable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { Captures, LARGEST } from './captures.js';
 import { Connections } from './connections/connections.js';
 import { Media } from './files/media.js';
 import { Transfers } from './files/transfers.js';
+import { officeFile } from './office/files.js';
 import { DOWNLOADS, PUBLIC } from './paths.js';
 import { Problem } from './shared/problem.js';
 import { allNews } from './update/news.js';
 import { SMALL, Updater } from './update/update.js';
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.woff': 'font/woff', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.cjs': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.woff': 'font/woff', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
 /** The window's process knows these words too. */
 const UNSAVED = 'a document with unsaved changes';
 export const COOKIE = 'devdrop-session';
@@ -22,6 +24,8 @@ const digest = (text) => createHash('sha256').update(String(text)).digest();
 const OPENED = 50 * 1024 * 1024;
 const HEADERS = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin',
+  // Together these let the page use several threads, which reading documents needs.
+  'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp',
   'Content-Security-Policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 
@@ -181,6 +185,15 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
         } finally { if (counts) asked--; }
       }
       if (req.method === 'GET' && url.pathname.startsWith('/media/')) return await media.answer(req, res, url.pathname.slice(7), HEADERS);
+      if (req.method === 'GET' && url.pathname.startsWith('/office/')) {
+        const part = officeFile(url.pathname.slice(8));
+        if (!part) return send(res, 404, 'text/plain', 'Not found');
+        // LibreOffice writes small pieces of code for itself. In return it only gets its own files: not the page, the connections or the internet.
+        const own = `http://${req.headers.host}/office/`;
+        const rules = `default-src 'none'; script-src ${own} 'unsafe-eval'; connect-src ${own}; worker-src ${own}; frame-ancestors 'none'`;
+        res.writeHead(200, { ...HEADERS, 'Content-Security-Policy': rules, 'Cache-Control': 'private, no-cache', 'Content-Type': TYPES[path.extname(part)] ?? 'application/octet-stream', 'Content-Length': fs.statSync(part).size });
+        return await pipeline(fs.createReadStream(part), res).catch(() => {}); // The page may not wait for all of it.
+      }
       const file = path.join(publicDir, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
       if (req.method !== 'GET' || !file.startsWith(publicDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'text/plain', 'Not found');
       // The names of these change with what is in them. Kept ones start faster, because the browser keeps them compiled as well.

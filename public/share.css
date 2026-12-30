@@ -43,15 +43,19 @@ footer { padding-block: 1.5rem; border-top: 1px solid var(--line); color: var(--
 @media (max-width: 859px) {
     .stage { order: -1; padding: 1.75rem 1.25rem; border-bottom: 1px solid var(--line); }
     .drop { width: min(52vw, 13rem); }
+    .picture { max-height: 50svh; }
     .block b { display: none; }
     .alone .hero { align-content: start; }
 }
 @media (min-width: 860px) {
     .hero { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+    .shown { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
     .stage { border-left: 1px solid var(--line); }
 }
 
-.actions { margin-top: 2rem; }
+.long { font-size: clamp(1.75rem, 3.5vw, 2.5rem); max-width: 22ch; }
+.picture { display: block; max-width: 100%; max-height: 70svh; object-fit: contain; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 2rem; }
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding-inline: 1.4rem; border: 0; border-radius: 0; background: #fff; color: #0b0b0c; font: 600 0.9375rem "Geist Mono", monospace; text-decoration: none; cursor: pointer; }
 .button:hover { background: var(--blue); color: #0b0b0c; }
 form { display: grid; gap: 0.6rem; max-width: 30rem; margin-top: 2rem; }

@@ -29,7 +29,7 @@ export function makeCaptures({ ask, edit, say, hidden, log, part }) {
   // Only our own windows may talk here, and only while something is being chosen.
   const from = (e) => shown.find((w) => !w.isDestroyed() && w.webContents === e.sender);
   ipcMain.handle('about', (e) => from(e)?.about ?? null);
-  ipcMain.on('ready', (e) => { const w = from(e); if (w) { w.show(); if (w.first) w.focus(); } });
+  ipcMain.on('ready', (e) => { const w = from(e); if (w) { w.there = true; w.show(); if (w.first) w.focus(); } });
   ipcMain.on('choose', (e, choice) => { const w = from(e); if (w) answer?.(choice && { ...choice, display: w.display }); });
 
   function own() {
@@ -50,14 +50,22 @@ export function makeCaptures({ ask, edit, say, hidden, log, part }) {
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.webContents.on('will-navigate', (e) => e.preventDefault());
     w.on('closed', () => answer?.(null));
-    w.loadFile(PAGE);
+    // One that never shows up would keep every later capture waiting.
+    const lost = (why) => { if (!shown.includes(w) || w.there) return; log(`The page over the screen didn't open. ${why}`); answer?.({ lost: true }); };
+    w.webContents.on('render-process-gone', () => { w.there = false; lost('It stopped by itself.'); });
+    setTimeout(lost, 15_000, 'It took too long.');
+    w.loadFile(PAGE).catch((err) => lost(err.message));
     return w;
   }
   /** Shows a page over the screens until something is chosen there. Null when it was cancelled. */
   async function choose(all) {
     const chosen = new Promise((done) => { answer = done; });
     shown = all.map(({ display, about, first }) => cover(display, about, first));
-    try { return await chosen; } finally { answer = null; for (const w of shown) if (!w.isDestroyed()) w.destroy(); shown = []; }
+    try {
+      const choice = await chosen;
+      if (choice?.lost) throw new Error('Try it once more.');
+      return choice;
+    } finally { answer = null; for (const w of shown) if (!w.isDestroyed()) w.destroy(); shown = []; }
   }
 
   // ---------- looking ----------

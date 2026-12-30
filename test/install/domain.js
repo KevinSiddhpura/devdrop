@@ -7,11 +7,13 @@ import dns from "node:dns";
 import { once } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
+import https from "node:https";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { after, test } from "node:test";
 import tls from "node:tls";
-import { address, connect, inspect, parseAddress, parseLink, useDomain, usualAddress } from "../../app/src/connections/own-server.js";
+import { address, changeLink, connect, inspect, parseAddress, parseLink, upload, useDomain, usualAddress } from "../../app/src/connections/own-server.js";
 import { der, ECDSA_SHA256, publicPart, sequence, signed } from "../../src/utils/der.js";
 
 const PORT = 8443;
@@ -71,6 +73,13 @@ const visit = (servername) => new Promise((resolve, reject) => {
     const line = tls.connect({ host: "127.0.0.1", port: PORT, servername }, () => { resolve(line.getPeerCertificate()); line.destroy(); }).on("error", reject);
 });
 
+/** What a browser gets, which knows nothing but the link. */
+const open = (url, { method = "GET", headers, body } = {}) => new Promise((resolve, reject) => {
+    https.request(url, { method, headers, lookup, agent: false }, async (res) => {
+        resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(await res.toArray()) });
+    }).on("error", reject).end(body);
+});
+
 /** A certificate that began 60 days ago and ends in an hour. */
 function endingToday(pem) {
     const date = (time) => der(0x17, Buffer.from(new Date(time).toISOString().replace(/[-:T]|\.\d+/g, "").slice(2)));
@@ -124,6 +133,24 @@ test("a server with its own certificate gets one that browsers know for a domain
     await start();
     for (let tries = 0; !shown.includes("Got a certificate") && tries < 300; tries++) await new Promise((resolve) => setTimeout(resolve, 100));
     assert.equal((await visit("files.example.com")).subjectaltname, "DNS:files.example.com");
+
+    // A document behind a password, by the domain
+    const word = fs.readFileSync(path.join(root, "app/test/screens/files/letter.doc"));
+    await upload(to, { path: "Offer.doc", body: Readable.from([word]), size: word.length, conflict: "fail" });
+    const { url } = await changeLink(to, "Offer.doc", { password: "sesame" });
+    assert.ok(url.startsWith(`https://files.example.com:${PORT}/s/`), url);
+    const before = await open(url);
+    assert.equal(before.status, 401);
+    assert.doesNotMatch(before.body.toString(), /Offer/);
+    assert.equal((await open(`${url}/get/0`)).status, 401);
+    const form = { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: new URL(url).origin }, body: "password=sesame" };
+    const cookie = (await open(url, form)).headers["set-cookie"][0];
+    assert.match(cookie, /; Secure/);
+    const pass = { headers: { Cookie: cookie.split(";")[0] } };
+    assert.match((await open(url, pass)).body.toString(), /Offer\.doc[^]*Download/);
+    const got = await open(`${url}/get/0`, pass);
+    assert.match(got.headers["content-disposition"], /^attachment/);
+    assert.ok(got.body.equals(word));
 
     // And the usual address again
     assert.deepEqual((await usualAddress(to)).certificate, { host: null, until: null, busy: false, problem: null });

@@ -108,7 +108,7 @@ curl -H "Authorization: Bearer YOUR_TOKEN" -T photo.png https://files.example.co
 
 ## Security
 
-- **Anyone with a file's link can open it.** Setup makes links that can't be guessed. In the app, **Who can open the link** adds an end date or a password. **Share** puts several files or a folder behind one link, and their usual links stop working meanwhile.
+- **Anyone with a file's link can open it.** Setup makes links that can't be guessed. In the app, **Who can open the link** adds an end date or a password. With a password, nothing about the file is shown before it, and a page with its name, size and a **Download** button after it. **Share** puts several files or a folder behind one link, and their usual links stop working meanwhile.
 - **Use HTTPS**, or your token can be read on the network. Every way above sets it up, except on your own computer without an address.
 - **Each computer has its own token.** A connection link works once, for one hour. If you lose a computer, remove it in the app under **Computers**.
 - **Give scripts `UPLOAD_TOKEN`.** A leaked copy can't list or delete files.

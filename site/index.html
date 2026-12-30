@@ -56,7 +56,7 @@
   <div data-play><svg viewBox="0 0 120 40" width="120" height="40" aria-hidden="true"><path class="line" d="M1 18v21h30V18"/><path class="b back" d="M10 2h12v12H10z"/></svg><h3>Room for mistakes</h3><p>Deleted files go to the trash of the place they were in. Saving a file in Google Drive or OneDrive keeps its earlier version there for a while.</p></div>
 </section>
 <section class="split">
-  <div class="pad"><h2>Open a document and just edit it</h2><p>Word and Excel files, Markdown, text and code open inside DevDrop. Change them and save, and they go straight back to where they came from.</p></div>
+  <div class="pad"><h2>Open a document and just edit it</h2><p>Word and Excel files, Markdown, text and code open inside DevDrop. Change them and save, and they go straight back to where they came from.</p><p>PowerPoint, LibreOffice and old Word and Excel files open for reading, without Office on your computer.</p></div>
   <figure><div class="app word" data-play><img src="word.webp" width="1600" height="1000" alt="A Word document open for editing in DevDrop"><i class="type one"></i><i class="type two"></i><i class="type three"></i></div></figure>
 </section>
 <section class="split turned">
@@ -77,8 +77,12 @@
     <div class="toast"></div>
   </div>
 </section>
+<section class="split turned">
+  <div class="pad"><h2>Send files behind a password</h2><p>Share a file, several or a whole folder with one link from your own server. Nobody sees even a name before the password is right.</p><p>After that, people see what they get, and download it when they want to. They need no app and no account.</p></div>
+  <figure><div class="app guest" data-play><picture><source media="(max-width: 620px)" srcset="unlocked-phone.webp" width="780" height="1200"><img src="unlocked.webp" width="1600" height="1000" alt="The page behind a shared link, with a picture, its name and size, and a button to download it"></picture><picture class="locked"><source media="(max-width: 620px)" srcset="locked-phone.webp" width="780" height="1200"><img src="locked.webp" width="1600" height="1000" alt=""></picture><i class="dots" aria-hidden="true">••••••••</i></div></figure>
+</section>
 <section class="split own">
-  <div class="pad"><h2>Run a server of your own</h2><p>One line sets it up, with HTTPS. It works on an empty Linux server, next to a website, or on a Pterodactyl panel.</p><p>Use your own domain for the links you share. Every computer gets its own key, and you can take it back.</p><p><a href="https://github.com/KevinSiddhpura/devdrop#on-a-server">Read how to set it up</a></p></div>
+  <div class="pad"><h2>Run a server of your own</h2><p>One line sets it up, with HTTPS. It works on an empty Linux server, next to a website, or on a Pterodactyl panel.</p><p>Use your own domain for the links you share, with a certificate that every browser trusts. Every computer gets its own key, and you can take it back.</p><p><a href="https://github.com/KevinSiddhpura/devdrop#on-a-server">Read how to set it up</a></p></div>
   <figure><pre class="terminal" data-play tabindex="0" aria-label="What setting up a server looks like"><span class="typed">curl -fsSL …/install.sh | sudo bash</span>
 <span>Downloading DevDrop</span>
 <span>Getting a certificate for HTTPS</span>
@@ -99,6 +103,7 @@
   <div>
   <details name="q"><summary>What does it cost?</summary><p>Nothing. DevDrop is free, and its code is on GitHub for everyone to read.</p></details>
   <details name="q"><summary>Do I need a server?</summary><p>No. Google Drive and OneDrive work as soon as you sign in. A server of your own is optional.</p></details>
+  <details name="q"><summary>Which documents does it open?</summary><p>Word, Excel, PowerPoint, LibreOffice, RTF, PDF, Markdown, text and code, and pictures, films and music. All of it happens on your computer.</p></details>
   <details name="q"><summary>Which computers does it run on?</summary><p>Windows. The whole app is in one folder, with nothing to install, and you can move that folder to another computer.</p></details>
   <details name="q"><summary>Does DevDrop collect anything about me?</summary><p>No. There are no accounts, ads or trackers. The <a href="privacy.html">privacy policy</a> says what stays on your computer.</p></details>
   <details name="q"><summary>What if I delete something by mistake?</summary><p>Undo it right away, or take it out of the trash later.</p></details>

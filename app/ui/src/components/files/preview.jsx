@@ -13,6 +13,7 @@ const Code = lazy(() => import('@/components/files/code').then((m) => ({ default
 const Word = lazy(() => import('@/components/files/word').then((m) => ({ default: m.Word })));
 const Sheet = lazy(() => import('@/components/files/sheet').then((m) => ({ default: m.Sheet })));
 const Pdf = lazy(() => import('@/components/files/pdf').then((m) => ({ default: m.Pdf })));
+const Pages = lazy(() => import('@/components/files/pages').then((m) => ({ default: m.Pages })));
 const Markdown = lazy(() => import('@/components/files/markdown').then((m) => ({ default: m.Markdown })));
 
 function Look({ id, item }) {
@@ -20,6 +21,7 @@ function Look({ id, item }) {
   const kind = opensIn(item);
   const [file, setFile] = useState(null);
   const [error, setError] = useState(null);
+  const [because, setBecause] = useState(null); // Why the editor for it doesn't take it.
   const played = kind === 'video' || kind === 'audio';
   useEffect(() => {
     if (played) return undefined;
@@ -35,7 +37,8 @@ function Look({ id, item }) {
   if (kind === 'picture') return <Picture name={name} bytes={bytes} />;
   const page = () => {
     if (kind === 'pdf' || kind === 'preview') return <Pdf name={name} bytes={bytes} onError={setError} plain />;
-    if (kind === 'word' || kind === 'sheet') { const Kind = kind === 'word' ? Word : Sheet; return <div className="relative min-h-0 flex-1 overflow-hidden"><Kind bytes={bytes} onError={setError} readOnly /></div>; }
+    if (kind === 'pages' || because) return <Pages name={name} bytes={bytes} because={because} onError={setError} plain />;
+    if (kind === 'word' || kind === 'sheet') { const Kind = kind === 'word' ? Word : Sheet; return <div className="relative min-h-0 flex-1 overflow-hidden"><Kind bytes={bytes} onError={setBecause} readOnly /></div>; }
     const text = toText(bytes);
     if (!text) return <p className="p-6">This isn't plain text, so it can't be shown here.</p>;
     return <div className="min-h-0 flex-1 overflow-y-auto">{/\.(md|markdown)$/i.test(name) ? <Markdown text={text.text} /> : <Code name={name} text={text.text} separator={text.separator} readOnly />}</div>;

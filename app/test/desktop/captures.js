@@ -196,10 +196,12 @@ test('a part of the screen is recorded, until it\'s stopped', { timeout: 90_000 
 });
 
 test('text on the screen is copied', { timeout: 90_000 }, async () => {
+  const opened = app.waitForEvent('window'); // It may only be told after the next one is waited for.
   await app.evaluate(async ({ BrowserWindow }) => {
     const w = new BrowserWindow({ x: 40, y: 40, width: 520, height: 320, title: 'Some text', autoHideMenuBar: true });
     await w.loadURL('data:text/html,<title>Some text</title><body style="font:16px sans-serif;background:white;color:black;padding:60px 40px">The invoice 7391 is due on Friday.');
   });
+  await opened;
   const coming = app.waitForEvent('window');
   await begin('Copy text or a QR code');
   const over = await coming;

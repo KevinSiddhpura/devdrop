@@ -245,20 +245,25 @@ export async function paste(id, folder) {
 const TEXT = new Set('txt md markdown log csv tsv json jsonc json5 xml yaml yml toml ini cfg conf config env properties html htm css scss sass less js mjs cjs jsx ts mts cts tsx vue svelte astro py rb php java kt kts c h cpp cc hpp cs go rs swift dart lua r pl sh bash zsh fish ps1 bat cmd sql graphql gql proto diff patch tex srt vtt gitignore gitattributes editorconfig dockerfile makefile'.split(' '));
 const PICTURE = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', svg: 'image/svg+xml' };
 const OFFICE = { docx: 'word', docm: 'word', dotx: 'word', xlsx: 'sheet', xlsm: 'sheet', xltx: 'sheet' };
+/** Documents that LibreOffice shows as pages, for reading. */
+const PAGES = new Set('doc dot dotm odt ott fodt rtf wps wpd ppt pptx pptm pps ppsx ppsm pot potx potm odp otp fodp xls xlt xlsb xltm ods ots fods odg fodg vsd vsdx pub'.split(' '));
 const VIDEO = new Set('mp4 m4v mov webm mkv ogv'.split(' '));
 const AUDIO = new Set('mp3 wav flac m4a aac ogg oga opus'.split(' '));
-const MOST = { pdf: 50 * 1024 * 1024, text: 5 * 1024 * 1024, picture: 50 * 1024 * 1024, word: 25 * 1024 * 1024, sheet: 25 * 1024 * 1024 };
+const MOST = { pdf: 50 * 1024 * 1024, pages: 50 * 1024 * 1024, text: 5 * 1024 * 1024, picture: 50 * 1024 * 1024, word: 25 * 1024 * 1024, sheet: 25 * 1024 * 1024 };
 export const ending = (name) => { const i = name.lastIndexOf('.'); return (i < 0 ? name : name.slice(i + 1)).toLowerCase(); };
 export const pictureType = (name) => PICTURE[ending(name)];
-/** What a file opens in here: 'text', 'word' and 'sheet' for editing, 'picture', 'pdf', 'video', 'audio' and 'preview' for looking at, or null. */
+/** What a file opens in here: 'text', 'word' and 'sheet' for editing, 'picture', 'pdf', 'video', 'audio', 'preview' and 'pages' for looking at, or null. */
 export function opensIn({ name, type, bytes, online, saveAs }) {
   if (online && /\.(docx|xlsx|pptx)$/.test(saveAs)) return 'preview'; // Google's own documents can be had as a PDF.
   if (type === 'folder' || online) return null;
   const end = ending(name);
-  const kind = OFFICE[end] ?? (PICTURE[end] ? 'picture' : end === 'pdf' ? 'pdf' : VIDEO.has(end) ? 'video' : AUDIO.has(end) ? 'audio' : TEXT.has(end) ? 'text' : null);
-  return kind && !(bytes > MOST[kind]) ? kind : null;
+  const kind = OFFICE[end] ?? (PICTURE[end] ? 'picture' : end === 'pdf' ? 'pdf' : VIDEO.has(end) ? 'video' : AUDIO.has(end) ? 'audio' : TEXT.has(end) ? 'text' : PAGES.has(end) ? 'pages' : null);
+  if (bytes > MOST[kind]) return OFFICE[end] && !(bytes > MOST.pages) ? 'pages' : null; // Too large to edit, but not to read.
+  return kind;
 }
-export const isView = (kind) => ['picture', 'pdf', 'video', 'audio', 'preview'].includes(kind);
+/** What a document that's only read here can be turned into, to edit it. Slides can't. */
+export const editable = (name) => (/^(doc|dot|dotm|odt|ott|fodt|rtf|wps|wpd)$/.test(ending(name)) ? 'docx' : /^(xls|xlt|xlsb|xltm|ods|ots|fods)$/.test(ending(name)) ? 'xlsx' : null);
+export const isView = (kind) => ['picture', 'pdf', 'video', 'audio', 'preview', 'pages'].includes(kind);
 export async function read(id, path, preview) {
   const res = await fetch('/api/files/open', { method: 'POST', headers: { 'x-devdrop': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ id, path, preview }) }).catch(() => { throw { title: 'DevDrop isn\'t running any more', fix: 'Open DevDrop again.' }; });
   if (!res.ok) throw await res.json().catch(() => ({ title: 'Something went wrong' }));

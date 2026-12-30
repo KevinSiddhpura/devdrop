@@ -69,8 +69,15 @@ test("a password is asked for, and guessing is slowed down", async () => {
     const cookie = right.headers.get("set-cookie");
     assert.match(cookie, /HttpOnly; Secure; SameSite=Lax/);
     const pass = cookie.split(";")[0];
-    const res = await get(url, { cookie: pass });
-    assert.deepEqual([res.status, await res.text(), res.headers.get("content-security-policy")], [200, "<svg/>", "sandbox"]);
+    // After it, there is a page that says what the file is, and only its button downloads something
+    const page = await get(url, { cookie: pass });
+    assert.match(page.headers.get("content-type"), /^text\/html/);
+    assert.match(await page.text(), /<h1>photo\.svg<\/h1><p class="soft">Picture, 6 bytes<\/p>.*\/get\/0">Download</s);
+    const res = await get(`${url}/get/0`, { cookie: pass });
+    assert.deepEqual([res.status, await res.text(), res.headers.get("content-disposition")], [200, "<svg/>", "attachment; filename*=UTF-8''photo.svg"]);
+    assert.equal((await get(`${url}/view/0`, { cookie: pass })).headers.get("content-security-policy"), "sandbox");
+    for (const part of ["/get/0", "/view/0", "/zip", "/get/1"]) assert.equal((await get(url + part)).status, 401, part);
+    assert.equal((await get(`${url}/get/1`, { cookie: pass })).status, 404);
     // It belongs to this link only, and a new password ends it
     await send("other.txt", "x");
     assert.equal((await get((await limit("other.txt", { password: "sesame ☀" })).url, { cookie: pass })).status, 401);

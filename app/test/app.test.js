@@ -72,6 +72,16 @@ test('connections can be managed from the page', async () => {
   assert.equal((await call('constructor')).status, 404);
 });
 
+test('what shows other documents only reaches its own files', async () => {
+  const { ask } = await startService();
+  const worker = await ask('office/worker.js');
+  const rules = worker.headers.get('content-security-policy');
+  assert.match(rules, /default-src 'none'; .*connect-src http:\/\/127\.0\.0\.1:\d+\/office\/;/);
+  assert.equal(rules.split("'unsafe-eval'").length, 2);
+  assert.ok(!(await ask('api/connections')).headers.get('content-security-policy').includes("'unsafe-eval'"));
+  for (const name of ['files.js', 'letters/', 'letters/..%2f..%2fwin.ini', 'letters/secret.txt', '../src/app.js', 'constructor']) assert.equal((await ask(`office/${name}`)).status, 404, name);
+});
+
 test('closing to the tray is on until it\'s turned off, and that is remembered', async () => {
   const dataDir = tempDir();
   const { call } = await startService({ dataDir, desktop: new Desktop(dataDir) });

@@ -92,12 +92,15 @@ function countLater() {
         }
     }, 1000);
 }
+/** The link of a single file has no `key`, and nothing is counted for it. */
 export function countVisit(share) {
+    if (!share.key) return;
     share.opened++;
     share.lastOpened = new Date().toISOString();
     countLater();
 }
 export function countDownload(share) {
+    if (!share.key) return;
     share.downloads++;
     countLater();
 }
