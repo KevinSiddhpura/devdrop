@@ -25,7 +25,7 @@ export function VersionsDialog({ id, item, onClose }) {
   const [looking, setLooking] = useState(null);
   useEffect(() => { api('files/versions', { id, path: item.path }).then(setFound, setError); }, []);
   const old = (v) => ({ ...item, bytes: v.bytes, old: v.id });
-  const seen = (v) => ['video', 'audio', null].includes(opensIn(old(v))) === false;
+  const canLook = (v) => !['video', 'audio', null].includes(opensIn(old(v)));
   const back = async (v) => { await api('files/use-version', { id, path: item.path, old: v.id }); touch(); tell('The older version is back. The one before it is kept too'); onClose(); };
   const days = found?.days;
   return (
@@ -36,7 +36,7 @@ export function VersionsDialog({ id, item, onClose }) {
           <ul className="max-h-[50vh] overflow-y-auto border">{found.items.map((v) => (
             <li key={v.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t px-4 py-2 first:border-t-0">
               <div className="min-w-0 flex-1 basis-44"><p>{at(v.modified)}</p><p className="text-sm text-muted-foreground">{size(v.bytes)}</p></div>
-              {seen(v) && <Button size="icon" variant="ghost" className="size-9" aria-label={`Look at the one from ${at(v.modified)}`} title="Preview" onClick={() => setLooking(old(v))}><Eye aria-hidden="true" /></Button>}
+              {canLook(v) && <Button size="icon" variant="ghost" className="size-9" aria-label={`Look at the one from ${at(v.modified)}`} title="Preview" onClick={() => setLooking(old(v))}><Eye aria-hidden="true" /></Button>}
               <Button size="icon" variant="ghost" className="size-9" aria-label={`Download the one from ${at(v.modified)}`} title="Download" onClick={() => download(id, [{ ...old(v), saveAs: named(item.name, v.modified) }]).catch(showError)}><Download aria-hidden="true" /></Button>
               <Act size="sm" variant="outline" aria-label={`Go back to the one from ${at(v.modified)}`} onError={setError} onAct={() => back(v)}>Go back to this</Act>
             </li>))}</ul>

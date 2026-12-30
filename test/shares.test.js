@@ -243,6 +243,25 @@ test("a link that asks for files takes them, and shows nothing of what is there"
     assert.equal((await api("DELETE", `shares/${one.id}`)).status, 200);
 });
 
+test("only so many files can arrive with one link at the same time", async () => {
+    await folder("busy");
+    const { body: one } = await api("POST", "requests", { path: "busy" });
+    const to = at(one.url);
+    const cookie = (await get(to)).headers.get("set-cookie").split(";")[0];
+    const put = (name, body) => request(`${to}/put?name=${name}`, { method: "PUT", body, headers: { cookie }, duplex: "half" });
+    const ends = [];
+    const slow = Array.from({ length: 20 }, (_, i) => put(`${i}.txt`, new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("x")); ends.push(() => c.close()); } })));
+    let last;
+    for (let i = 0; i < 100 && last?.status !== 429; i++) {
+        await new Promise((done) => setTimeout(done, 50));
+        last = await put("more.txt", "x");
+    }
+    assert.deepEqual([last.status, (await last.json()).code], [429, "busy"]);
+    for (const end of ends) end();
+    assert.ok((await Promise.all(slow)).every((res) => res.status === 201));
+    assert.equal((await put("after.txt", "x")).status, 201, "there is room again");
+});
+
 test("the link of a single file counts how often it was opened", async () => {
     await send("counted.txt", "hello");
     const { url } = (await api("PUT", "link", { path: "counted.txt", expires: new Date(Date.now() + 1e7).toISOString() })).body;

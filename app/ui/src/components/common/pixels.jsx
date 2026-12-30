@@ -34,8 +34,6 @@ export function Art({ kind }) {
 
 /** Three squares taking turns, for a button that's busy. */
 export const Dots = () => <span aria-hidden="true" className="flex gap-1">{[0, 1, 2].map((i) => <i key={i} className="blink size-1.5 bg-current" style={{ '--i': i * 2 }} />)}</span>;
-/** Squares running along the bottom edge of a card while it connects. */
-export const Stream = () => <span aria-hidden="true" className="absolute inset-x-0 bottom-0 flex h-1 justify-between overflow-hidden px-1">{Array.from({ length: 24 }, (_, i) => <i key={i} className="blink size-1 bg-to" style={{ '--i': i / 3 }} />)}</span>;
 
 const FIELD = grid(17, 5, 8, 20);
 /** A page that's on its way: a wave through a field of squares. It only shows when the wait is long enough to notice. */

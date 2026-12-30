@@ -19,7 +19,7 @@ if (ask) {
     const most = Number(ask.dataset.most);
     const WHY = {
         too_large: "It’s too large", full: "This link takes no more files. Ask for a new one", bad_name: "Its name can’t be used. Rename it, then try again",
-        gone: "This link doesn’t work any more", pass: "Load this page again, then choose the file once more", failed: "It didn’t work. Try again"
+        busy: "Too many files are on their way. Try again in a moment", gone: "This link doesn’t work any more", pass: "Load this page again, then choose the file once more", failed: "It didn’t work. Try again"
     };
     const waiting = [];
     let [going, done, wrong] = [0, 0, 0];
@@ -37,7 +37,7 @@ if (ask) {
             state.parentElement.className = good ? "good" : "bad";
             meter.value = good ? 1 : 0;
             if (good) done++; else wrong++;
-            again.hidden = good || code !== "failed";
+            again.hidden = good || !["failed", "busy"].includes(code);
             over();
         };
         way.upload.addEventListener("progress", (e) => { if (e.total) { meter.value = e.loaded / e.total; state.textContent = `${Math.floor(e.loaded / e.total * 100)}%`; } });

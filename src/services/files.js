@@ -219,10 +219,12 @@ export function request(value, { name, expires, password }) {
 // Nobody who gets such a link should be able to fill the whole server
 const MOST_RECEIVED = 1000;
 const MOST_RECEIVED_BYTES = 20 * 1024 ** 3;
+const MOST_ARRIVING = 20; // At the same time. What is not complete yet takes space too
+const arriving = new Map();
 /** Stores what a visitor sends. A name that is taken gets a number, so nobody learns what is there or replaces it. */
 export async function receive(one, req, wanted) {
-    const name = cleanName(wanted);
-    if (typeof wanted !== "string" || !name) throw new FileError(400, "bad_name", "This name cannot be used");
+    const name = typeof wanted === "string" && cleanName(wanted);
+    if (!name) throw new FileError(400, "bad_name", "This name cannot be used");
     const parts = parse(one.into);
     await folder(parts);
     const full = (bytes) => {
@@ -231,14 +233,22 @@ export async function receive(one, req, wanted) {
     const length = Number(req.headers["content-length"]) || 0;
     if (length > config.MAX_FILE_SIZE) throw new FileTooLargeError();
     full(length);
-    return receivePartial(req, (partial) => locked(async () => {
-        const place = await folder(parts);
-        const { size } = await fs.lstat(partial);
-        full(size);
-        await fs.rename(partial, path.join(place, await freeName(place, randomized(name))));
-        countReceived(one, size);
-        return { bytes: size };
-    }));
+    const others = arriving.get(one.key) ?? 0;
+    if (others >= MOST_ARRIVING) throw new FileError(429, "busy", "Too many files are arriving at once");
+    arriving.set(one.key, others + 1);
+    try {
+        return await receivePartial(req, (partial) => locked(async () => {
+            const place = await folder(parts);
+            const { size } = await fs.lstat(partial);
+            full(size);
+            await fs.rename(partial, path.join(place, await freeName(place, randomized(name))));
+            countReceived(one, size);
+            return { bytes: size };
+        }));
+    } finally {
+        const left = arriving.get(one.key) - 1;
+        if (left) arriving.set(one.key, left); else arriving.delete(one.key);
+    }
 }
 
 /** Where something in a share is. `at` begins with the number of its item, so no address tells where the files are kept. */
@@ -470,7 +480,6 @@ export function restore(id) {
         return describe([...parts, name], await fs.lstat(path.join(place, name)));
     });
 }
-
 
 // ---------- older versions ----------
 // A file that was replaced is in the trash, with the path it had. So that is where its older versions are.

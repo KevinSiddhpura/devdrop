@@ -25,7 +25,8 @@ const digest = (text) => createHash('sha256').update(String(text)).digest();
 /** The largest file that can be opened in the window. */
 const OPENED = 50 * 1024 * 1024;
 const HEADERS = {
-  'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin',
+  // Nobody else learns the address of the page. With "no-referrer", Chromium blocks files that are dragged out, because it adds the address itself.
+  'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin',
   // Together these let the page use several threads, which reading documents needs.
   'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp',
   'Content-Security-Policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",

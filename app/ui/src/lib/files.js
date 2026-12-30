@@ -176,7 +176,7 @@ export function carryOut(e, id, items) {
   e.dataTransfer.setData('DownloadURL', `application/octet-stream:${one.name.replaceAll(':', '_')}:${window.location.origin}/drag?${new URLSearchParams({ id, path: one.path })}`);
 }
 /** What the page needs to know about things later, on another page or in another connection. */
-export const brief = (items) => items.map(({ path, name, type, bytes, saveAs }) => ({ path, name, type, bytes, saveAs }));
+const brief = (items) => items.map(({ path, name, type, bytes, saveAs }) => ({ path, name, type, bytes, saveAs }));
 /** Copies things to a folder of any connection. If a name is taken there, it asks first. */
 export async function copyTo(id, items, to, folder) {
   const { items: there } = await api('files/list', { id: to, path: folder });
