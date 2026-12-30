@@ -7,6 +7,7 @@ import { size } from '@/lib/format';
 import { Act, ErrorNote, Section } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
 import { PlaceDialog } from '@/components/files/dialogs';
+import { Media } from '@/components/files/view';
 import { Button } from '@/components/ui/button';
 
 export function Film({ id: key }) {
@@ -42,8 +43,8 @@ export function Film({ id: key }) {
           <Act size="sm" busy="Sending…" disabled={!url || busy} onError={showError} onAct={send}><Send aria-hidden="true" />{gif?.blob ? 'Send GIF and copy link' : 'Send and copy link'}</Act>
         </div>
       </div>
-      <div className="grid min-h-60 flex-1 place-items-center overflow-hidden bg-muted p-6">
-        {!url ? <Dots /> : gif?.url ? <img src={gif.url} alt="Your recording as a GIF" className="max-h-full max-w-full object-contain" /> : <video src={url} controls aria-label="Your recording" className="max-h-full min-h-0 max-w-full object-contain" onLoadedMetadata={(e) => setLong(e.currentTarget.duration)} onError={() => setError({ title: 'This recording can\'t be played', detail: 'It may have been cut off.', fix: 'Record it again.' })} />}
+      <div className="relative grid min-h-60 flex-1 place-items-center overflow-hidden bg-muted p-6">
+        {!url ? <Dots /> : gif?.url ? <img src={gif.url} alt="Your recording as a GIF" className="max-h-full max-w-full object-contain" /> : <Media kind="video" src={url} aria-label="Your recording" className="max-h-full min-h-0 max-w-full object-contain" onLoadedMetadata={(e) => setLong(e.currentTarget.duration)} onError={() => setError({ title: 'This recording can\'t be played', detail: 'It may have been cut off.', fix: 'Record it again.' })} />}
       </div>
       {choosing && <PlaceDialog title="Where do captures go?" yes="Send there" folder="Screenshots" onClose={() => setChoosing(false)} onChoose={async (id, folder) => { await api('captures/change', { id, folder }); await deliver(); }} />}
     </>

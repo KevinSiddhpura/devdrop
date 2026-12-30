@@ -1253,6 +1253,10 @@ inBrowser('PDFs, pictures and sounds open in the app, one after another', async 
   const song = page.locator('audio');
   await soon(() => song.evaluate((el) => el.duration === 2).catch(() => false), 'the sound');
   await picture('view-sound');
+  await page.keyboard.press('Control+ArrowLeft');
+  await page.getByRole('heading', { name: 'b book.pdf' }).waitFor();
+  await page.keyboard.press('Control+ArrowRight');
+  await song.waitFor();
   await button(page, 'Next file').click();
   await page.getByText('This PDF can\'t be opened here').waitFor();
   await page.keyboard.press('Escape');
@@ -1280,6 +1284,56 @@ async function lookInside(file) {
 }
 /** A page with one box to fill in. */
 const FORM = () => { const parts = ['<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]/DR<</Font<</F 5 0 R>>>>/DA(/F 12 Tf 0 g)>>>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 300]/Annots[4 0 R]/Resources<</Font<</F 5 0 R>>>>>>', '<</Type/Annot/Subtype/Widget/FT/Tx/T(name)/Rect[50 200 250 224]/F 4/P 3 0 R/DA(/F 12 Tf 0 g)>>', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']; let text = '%PDF-1.7\n'; const places = parts.map((x, i) => { const at = text.length; text += `${i + 1} 0 obj\n${x}\nendobj\n`; return at; }); const at = text.length; return `${text}xref\n0 6\n0000000000 65535 f \n${places.map((x) => `${String(x).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${at}\n%%EOF`; };
+
+inBrowser('the arrow keys skip in a video, and don\'t open the next file', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  fs.writeFileSync(path.join(s.files, 'Photos/a film.webm'), sample('film.webm')); // 20 seconds.
+  fs.copyFileSync(path.join(s.files, 'dot.png'), path.join(s.files, 'Photos/b dot.png'));
+  await open(`#/files/${s.id}/Photos`);
+  const video = page.locator('video');
+  const at = () => video.evaluate((v) => v.currentTime);
+  const stopped = async () => { await soon(() => video.evaluate((v) => v.readyState >= 2 && !v.paused), 'the film'); await page.keyboard.press('Space'); await soon(() => video.evaluate((v) => v.paused), 'the film to stop'); };
+  const skips = async () => {
+    await stopped();
+    await video.evaluate((v) => { v.currentTime = 8; });
+    await page.keyboard.press('ArrowRight');
+    await soon(async () => await at() === 13, 'five seconds forward');
+    await page.getByText('+5 s, 0:13').waitFor();
+    // With the player itself chosen, it's still five seconds, and only once.
+    await video.focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await soon(async () => await at() === 3, 'ten seconds back');
+    await page.keyboard.press('ArrowLeft');
+    await soon(async () => await at() === 0, 'the start');
+    await video.evaluate((v) => { v.currentTime = 18; });
+    await page.keyboard.press('ArrowRight');
+    await soon(async () => await at() >= 19.9, 'the end');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await video.evaluate((v) => v.volume), 0.9);
+    await page.keyboard.press('m');
+    assert.equal(await video.evaluate((v) => v.muted), true);
+  };
+  await openIt(page, 'a film.webm');
+  await skips();
+  await page.getByRole('heading', { name: 'a film.webm' }).waitFor();
+  await video.evaluate((v) => { v.currentTime = 8; });
+  await page.keyboard.press('ArrowRight');
+  await page.getByText('+5 s, 0:13').waitFor();
+  await picture('view-film');
+  await page.keyboard.press('Control+ArrowRight');
+  await page.getByRole('heading', { name: 'b dot.png' }).waitFor();
+  // On a picture the arrows alone still go to the file next to it.
+  await page.keyboard.press('ArrowLeft');
+  await page.getByRole('heading', { name: 'a film.webm' }).waitFor();
+  await page.keyboard.press('Escape');
+  // The same in the preview.
+  await button(page, 'Preview a film.webm').click();
+  await page.getByRole('dialog', { name: 'a film.webm' }).waitFor();
+  await skips();
+  await page.keyboard.press('Control+ArrowRight');
+  await page.getByRole('dialog', { name: 'b dot.png' }).waitFor();
+}, { skip: skipReal });
 
 inBrowser('a PDF is marked, signed, filled in and put in another order', async (page, { open, picture, links }) => {
   const s = await withFiles(links);

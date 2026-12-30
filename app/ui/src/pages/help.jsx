@@ -32,6 +32,7 @@ const KEYS = [
   ['In a list', [['Arrow keys', 'Go from one to the next'], ['A letter', 'Go to the next name that starts with it'], ['Space', 'Tick or untick'], ['Shift+Arrow keys', 'Tick several'], ['Delete', 'Delete, or stop sharing'], ['Esc', 'Untick everything']]],
   ['In Files', [['Enter', 'Open'], ['Shift+Enter', 'Preview'], ['F2', 'Rename'], ['Ctrl+X, Ctrl+C, Ctrl+V', 'Cut, copy and paste'], ['Ctrl+Shift+N', 'New folder'], ['Ctrl+U', 'Upload'], ['Backspace', 'One folder up']]],
   ['In an open file', [['Ctrl+S', 'Save'], ['Left, Right', 'File before and next file'], ['Esc', 'Close']]],
+  ['In a video or a sound', [['Left, Right', '5 seconds back or forward'], ['Up, Down', 'Volume'], ['Space', 'Pause or play'], ['M', 'Sound off or on'], ['F', 'Full screen'], ['Ctrl+Left, Ctrl+Right', 'File before and next file']]],
 ];
 
 export function Help() {
