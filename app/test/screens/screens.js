@@ -899,6 +899,7 @@ inBrowser('a folder and a file are shared with one link, and the page for them w
   // It's marked in the folder, and can be shown alone.
   await row(page, 'Photos').getByRole('img', { name: 'Shared' }).waitFor();
   await menu(page, 'Filter', 'Shared with a link');
+  await page.locator('[data-open]').nth(5).waitFor({ state: 'detached' });
   assert.equal(await page.locator('[data-open]').count(), 5);
   await picture('shared-filter');
   // Its own page lists it together with the single files whose link has a limit.
