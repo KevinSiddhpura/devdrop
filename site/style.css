@@ -27,6 +27,7 @@ nav a { display: flex; align-items: center; min-height: 3rem; padding-inline: 1.
 nav a[aria-current] { color: var(--ink); }
 
 .hero { display: grid; gap: 2.5rem clamp(2rem, 6vw, 5rem); padding-block: clamp(2.5rem, 7vw, 5rem); overflow: clip; }
+@media (max-width: 859px) { .hero .drop { clip-path: inset(-1rem); } }
 .hero h1 { font-size: clamp(2.125rem, 6vw, 4rem); max-width: 17ch; }
 .hero p { margin-top: 1.25rem; font-size: clamp(1.0625rem, 1.5vw, 1.1875rem); color: var(--soft); }
 @media (min-width: 860px) { .hero { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: center; } }
