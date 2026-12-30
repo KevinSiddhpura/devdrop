@@ -13,7 +13,7 @@ Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move 
 ### Files
 
 - A click opens something. Tick one thing, and a click ticks others too. The eye shows a preview. Right-click for everything else.
-- Drag files in from your computer, between folders, or onto another connection to copy them there. Drag a file out of the window to put a copy on the desktop or in another program.
+- Drag files in from your computer, between folders, or onto another connection to copy them there. Drag a file out of the window to put a copy on the desktop or in a folder of Windows. Some other programs take it too.
 - PowerPoint, LibreOffice, RTF and old Word and Excel files open for reading, without Office on your computer.
 - PDFs, pictures, films and music open in the app. PDFs can be marked up, signed and filled in, and their pages moved, added or deleted. Text that's already in a PDF can't be rewritten, and a change makes a digital signature in it invalid.
 - Ctrl+K searches everywhere, or in one connection. In **Files**, Ctrl+F searches the folder you're in and everything below it.

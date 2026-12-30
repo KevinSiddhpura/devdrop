@@ -276,7 +276,7 @@ test('the colour of a dot is copied', { timeout: 60_000 }, async () => {
   await waitFor(async () => (copied = await app.evaluate(({ clipboard }) => clipboard.readText())) === shown, 'the copied colour').catch((err) => { throw new Error(`${err.message}: ${shown} was shown, and "${copied}" copied`); });
 });
 
-test('a file is dragged out of the window onto another program', { timeout: 90_000, skip: skipReal || (process.platform !== 'win32' && 'It needs Windows') }, async () => {
+test('a file is dragged out of the window, as onto the desktop', { timeout: 90_000, skip: skipReal || (process.platform !== 'win32' && 'It needs Windows') }, async () => {
   const s = await realBackend();
   fs.writeFileSync(path.join(s.files, 'For you, 1.txt'), 'Dragged out');
   const { id } = await page.evaluate((body) => fetch('/api/connections/add', { method: 'POST', body: JSON.stringify(body), headers: { 'x-devdrop': '1' } }).then((r) => r.json()), { address: s.address, secret: FULL, name: 'Dragged' });
