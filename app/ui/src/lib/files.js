@@ -166,7 +166,7 @@ export async function clearFinished() {
 // ---------- across ----------
 /** What's being dragged inside the app, so it isn't taken for a file from the computer. */
 export const MINE = 'application/x-devdrop';
-/** Starts a drag of things in the app. One file can also be dropped outside of it, for example on the desktop or in an email. */
+/** Starts a drag of things in the app. One file can also be dropped outside of it, such as onto the desktop. */
 export function carryOut(e, id, items) {
   const [one] = items;
   e.dataTransfer.setData(MINE, JSON.stringify({ id, items: brief(items) }));
