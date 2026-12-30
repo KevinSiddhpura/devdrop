@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { opensIn, read, toText } from '@/lib/files';
 import { num } from '@/lib/format';
 import { ErrorNote } from '@/components/common/bits';
-import { Dots } from '@/components/common/pixels';
+import { Opening } from '@/components/common/pixels';
 import { Picture, Player, Tool } from '@/components/files/view';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -29,7 +29,7 @@ function Look({ id, item }) {
     read(id, path, kind === 'preview').then((f) => mine && setFile(f), (e) => mine && setError(e));
     return () => { mine = false; };
   }, []);
-  const opening = <p className="flex items-center gap-3 p-6"><Dots />Opening…</p>;
+  const opening = <Opening />;
   if (error) return <div className="p-6"><ErrorNote error={error} /></div>;
   if (played) return <Player id={id} path={path} name={name} kind={kind} />;
   if (!file) return opening;

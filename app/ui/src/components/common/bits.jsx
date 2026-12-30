@@ -30,7 +30,7 @@ export function useWide(rem, high = 0) {
 const useFits = () => useWide(72, 38);
 /** A page that's as high as the window. Its Panes take the room that's left, so the buttons below them are always in view.
  *  It's the same element in a small window too. With another one, resizing would start the page again and lose what's typed in it. */
-export const Screen = ({ children }) => <div className={useFits() ? 'screen' : undefined}>{children}</div>;
+export const Screen = ({ children }) => <div className={cn('page', useFits() && 'screen')}>{children}</div>;
 /** The parts of a page next to each other. Each one scrolls by itself if it has to. `cols` is how the width is shared. */
 export function Panes({ cols = '1fr', children }) {
   const fits = useFits();
@@ -60,7 +60,7 @@ const CameFrom = () => { const { from } = useApp(); return from && <Back onBack=
 export function Intro({ title, children, art, action, back = <CameFrom /> }) {
   const wide = useWide(action ? 80 : 62);
   return (
-    <header className="enter flex flex-wrap items-center justify-between gap-x-10 gap-y-4 border-b px-6 py-5">
+    <header className="flex flex-wrap items-center justify-between gap-x-10 gap-y-4 border-b px-6 py-5">
       <div className="grid min-w-0 flex-1 basis-96 gap-2">
         {back}
         <h1 className="display text-[clamp(1.875rem,2.7vw,3rem)]">{title}</h1>

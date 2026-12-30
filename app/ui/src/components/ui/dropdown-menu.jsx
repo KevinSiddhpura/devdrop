@@ -7,7 +7,7 @@ export const DropdownMenuTrigger = Menu.Trigger;
 export function DropdownMenuContent({ className, ...props }) {
   return <Menu.Portal><Menu.Content sideOffset={6} align="start" collisionPadding={12} className={cn(box, 'w-64 max-w-[calc(100vw-1.5rem)]', className)} {...props} /></Menu.Portal>;
 }
-const box = 'z-50 max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-lg border border-input bg-popover p-1.5 text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0';
+const box = 'z-50 max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-lg border border-input bg-popover p-1.5 text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-[side=right]:slide-in-from-left-2';
 const item = 'flex min-h-9 cursor-default items-center gap-3 rounded-md px-3 py-1.5 outline-hidden select-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[state=open]:bg-accent [&_svg]:size-4 [&_svg]:shrink-0';
 export const DropdownMenuItem = ({ className, ...props }) => <Menu.Item className={cn(item, className)} {...props} />;
 export const DropdownMenuSeparator = ({ className, ...props }) => <Menu.Separator className={cn('-mx-1.5 my-1.5 h-px bg-border', className)} {...props} />;

@@ -43,7 +43,7 @@ function look() {
   steps.forEach((li, i) => li.classList.toggle('now', i === Math.max(now, 0)));
 }
 let frame = 0;
-const ask = () => { frame ||= requestAnimationFrame(() => { frame = 0; look(); }); };
+const ask = () => { frame ||= requestAnimationFrame(() => { frame = 0; look(); where(); }); };
 addEventListener('scroll', ask, { passive: true });
 addEventListener('resize', ask);
 look();
@@ -87,20 +87,130 @@ const touch = ({ target }) => { if (target.parentElement === floor && !still.mat
 floor.addEventListener('pointerover', touch);
 floor.addEventListener('pointerdown', touch);
 
+// ---------- the pictures: blocks fall into a drawing, cover the place, and fall away from the picture ----------
+// b, y and w are the logo's colours. A dot is empty.
+const SHAPES = {
+  folder: ['bbbbb.......', 'bbbbbb......', 'yyyyyyyyyyyy', 'yyyyyyyyyyyy', 'yyyyywwyyyyy', 'yyyyywwyyyyy', 'yyyyyyyyyyyy', 'yyyyyyyyyyyy'],
+  pencil: ['........bb..', '.......bbbb.', '......yybbb.', '.....yyyyb..', '....yyyyy...', '...yyyyy....', '..yyyyy.....', '.wwyyy......', '.wwwy.......', '.bww........'],
+  pen: ['.....bb......', '....b..b.....', '....b..b..b..', '....b.b..b.b.', '....bb...b.b.', '..b.b...b..bb', '.b.bb..b.....', '..bb.bb......', '.............', 'yyyyyyyyyyyyy'],
+  camera: ['....www.....', '...wwwww....', 'bbbbbbbbbbbb', 'bbbbyyyybbwb', 'bbbyy..yybbb', 'bbby....ybbb', 'bbbyy..yybbb', 'bbbbyyyybbbb', 'bbbbbbbbbbbb'],
+  lock: ['...wwww...', '..ww..ww..', '..w....w..', '..w....w..', 'yyyyyyyyyy', 'yyyybbyyyy', 'yyyybbyyyy', 'yyyyybyyyy', 'yyyyyyyyyy'],
+  rack: ['wwwwwwwwwwww', 'wbbwwwwwwyww', 'wwwwwwwwwwww', '............', 'bbbbbbbbbbbb', 'bwwbbbbbbybb', 'bbbbbbbbbbbb', '............', 'wwwwwwwwwwww', 'wbbwwwwwwyww', 'wwwwwwwwwwww'],
+  shield: ['bbbbbyyyyy', 'bbbbbyyyyy', 'bbbbbyywyy', 'bbbbbywwyy', 'bwbbbwwyyy', 'bwwbwwyyyy', '.bwwwwyyy.', '.bbwwyyyy.', '..bbbyyy..', '...bbyy...', '....by....'],
+};
+const PAINT = { b: '#74aaff', y: '#ffc42e', w: '#f2f1ee' };
+const drop3 = (t) => t * t * t;
+const settle = (t) => 1 - (1 - t) ** 3;
+const part = (now, from, long) => Math.min(1, Math.max(0, (now - from) / long));
+
+/** Plays once in `show`, which holds the picture. The shape stays when there's no picture. */
+function build(show, rows, done) {
+  const stage = show.closest('section');
+  const canvas = document.createElement('canvas');
+  canvas.className = 'blocks';
+  canvas.setAttribute('aria-hidden', 'true');
+  show.append(canvas);
+  const picture = show.querySelector(':scope > :not(canvas)');
+  const box = show.getBoundingClientRect();
+  const above = Math.max(0, box.top - stage.getBoundingClientRect().top) + 40;
+  const [w, h] = [box.width, Math.min(box.height, innerHeight * 1.2)];
+  const dense = Math.min(2, devicePixelRatio);
+  canvas.width = w * dense;
+  canvas.height = (h + above) * dense;
+  canvas.style.cssText = `width:${w}px;height:${h + above}px;top:${-above}px`;
+  const pen = canvas.getContext('2d');
+  pen.scale(dense, dense);
+  pen.translate(0, above);
+
+  const wide = Math.max(...rows.map((r) => r.length));
+  const size = Math.floor(Math.min((w * 0.62) / wide, (h * 0.68) / rows.length, 30));
+  const [left, top] = [(w - size * wide) / 2, (h - size * rows.length) / 2];
+  const blocks = rows.flatMap((row, y) => [...row].flatMap((c, x) => (PAINT[c]
+    ? [{ x: left + x * size, y: top + y * size, color: PAINT[c], late: (rows.length - 1 - y) * 60 + ((x * 7 + y * 3) % 5) * 26 }] : [])));
+  // The places that cover the picture: as many as there are blocks, or a few less.
+  const across = Math.max(1, Math.floor(Math.sqrt((blocks.length * w) / h)));
+  const down = Math.floor(blocks.length / across);
+  const cell = [w / across, h / down];
+  blocks.sort((a, b) => a.y - b.y || a.x - b.x).forEach((block, i) => {
+    const n = i % (across * down);
+    Object.assign(block, { cx: (n % across) * cell[0], cy: Math.floor(n / across) * cell[1], wait: (down - Math.floor(n / across)) * 35 + (((n * 13) % 7) * 18) });
+  });
+
+  const FALL = 480;
+  const built = rows.length * 60 + 130 + FALL;
+  const cover = built + 380;
+  const covered = cover + 420;
+  const end = covered + down * 35 + 130 + 620;
+  let first;
+  let opened = false;
+  const open = () => { if (!opened) { opened = true; show.classList.replace('covered', 'opening'); done(); } };
+  if (picture) show.classList.add('covered'); else done();
+  function draw(time) {
+    first ??= time;
+    const now = time - first;
+    pen.clearRect(0, -above, w, h + above);
+    for (const b of blocks) {
+      const fall = part(now, b.late, FALL);
+      if (!fall) continue;
+      const spread = picture ? settle(part(now, cover, 420)) : 0;
+      const gone = picture ? drop3(part(now, covered + b.wait, 620)) : 0;
+      // It lands, and gives a little.
+      const land = part(now, b.late + FALL, 160);
+      const x = b.x + (b.cx - b.x) * spread;
+      let y = b.y - (1 - fall ** 2) * (b.y + above + size) - Math.sin(land * Math.PI) * size * 0.16;
+      y += (b.cy - y) * spread + gone * (h + cell[1]);
+      pen.fillStyle = b.color;
+      pen.fillRect(x, y, size + (cell[0] - size) * spread - 1, size + (cell[1] - size) * spread - 1);
+    }
+    if (picture && now >= covered) open();
+    if (now < (picture ? end : built + 200)) requestAnimationFrame(draw);
+    else if (picture) { canvas.remove(); show.classList.remove('opening'); }
+  }
+  requestAnimationFrame(draw);
+  // If the browser stops drawing, the picture is shown all the same.
+  if (picture) setTimeout(open, end + 1500);
+}
+
 // ---------- everything else plays when it comes into view, and again when someone points at it ----------
+const shows = all('.show');
+const inShow = (el) => el.closest('.show');
 const seen = new IntersectionObserver((entries) => {
   for (const { isIntersecting, target } of entries) {
     if (!isIntersecting) continue;
     seen.unobserve(target);
-    play(target);
+    if (target.matches('.show') && !still.matches) build(target, SHAPES[target.closest('section').dataset.shape], () => target.querySelectorAll('[data-play]').forEach(play));
+    else play(target);
   }
-}, { threshold: 0.35 });
-for (const el of [...all('[data-play]'), floor]) {
-  if (!still.matches) el.classList.add('wait');
-  seen.observe(el);
-  if (el === floor) continue;
+}, { threshold: 0.3 });
+for (const el of [...all('[data-play]'), floor, ...all('.words'), ...shows]) {
+  const plays = el.matches('[data-play]');
+  if (!still.matches) el.classList.add(el.matches('.show') && el.childElementCount ? 'covered' : 'wait');
+  if (!plays || !inShow(el) || still.matches) seen.observe(el);
+  if (!plays) continue;
   el.addEventListener('pointerenter', () => {
     const moving = el.getAnimations({ subtree: true }).some((a) => a.playState === 'running');
     if (!moving && !el.classList.contains('wait')) play(el);
   });
 }
+
+// ---------- the names of the parts, at the right ----------
+const rail = document.querySelector('.rail');
+const parts = all('main > [data-name]');
+for (const section of parts) {
+  const link = document.createElement('a');
+  link.href = section.id ? `#${section.id}` : '#main';
+  link.append(document.createElement('i'), section.dataset.name);
+  rail.append(link);
+}
+function where() {
+  const now = scrollY + innerHeight >= document.documentElement.scrollHeight - 4
+    ? parts.length - 1
+    : Math.max(0, parts.findLastIndex((el) => el.getBoundingClientRect().top < innerHeight * 0.45));
+  [...rail.children].forEach((link, i) => {
+    link.classList.toggle('past', i < now);
+    if (i === now) link.setAttribute('aria-current', 'true'); else link.removeAttribute('aria-current');
+  });
+}
+const head = document.querySelector('.top');
+new ResizeObserver(() => document.documentElement.style.setProperty('--head', `${head.offsetHeight}px`)).observe(head);
+where();

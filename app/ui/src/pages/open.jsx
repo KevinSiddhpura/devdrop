@@ -7,7 +7,7 @@ import { byName, listed, size } from '@/lib/format';
 import { opened } from '@/lib/kept';
 import { isCloud, kindOf } from '@/lib/kinds';
 import { Act, Back, ErrorNote, Row, Screen, Segments, useWide } from '@/components/common/bits';
-import { Dots } from '@/components/common/pixels';
+import { Opening } from '@/components/common/pixels';
 import { FormDialog } from '@/components/connections/dialogs';
 import { Field } from '@/components/common/bits';
 import { Picture, Player, Tool } from '@/components/files/view';
@@ -76,7 +76,7 @@ export function OpenPage() {
   );
   const get = <Button size="sm" variant="outline" onClick={() => download(id, [item ?? { path, name, type: 'file', bytes: file?.bytes.length }]).catch(showError)}><Download aria-hidden="true" />Download</Button>;
   const text = file && kind === 'text' ? toText(file.bytes) : null;
-  const opening = <p className="flex items-center gap-3 p-6"><Dots />Opening…</p>;
+  const opening = <Opening />;
   const about = file && <span className="text-sm text-muted-foreground">{size(file.bytes.length)}</span>;
   let page;
   if (error) page = <>{bar(null)}<div className="p-6"><ErrorNote error={error} /></div></>;
@@ -134,7 +134,7 @@ function PdfFile({ id, path, name, first, files, bar, get, onError }) {
     <>
       {bar(<>{get}<SaveButton save={save} /></>, <Saved />)}
       {note && <p className="border-b bg-raised px-6 py-2 text-sm">{note}</p>}
-      <Suspense fallback={<p className="flex items-center gap-3 p-6"><Dots />Opening…</p>}><Pdf name={name} bytes={first.bytes} onError={onError} edit={{ id, files, onReady: (make) => { bytes.current = make; }, onChange: changed, onNote: setNote }} /></Suspense>
+      <Suspense fallback={<Opening />}><Pdf name={name} bytes={first.bytes} onError={onError} edit={{ id, files, onReady: (make) => { bytes.current = make; }, onChange: changed, onNote: setNote }} /></Suspense>
       {copy}
     </>
   );
@@ -154,7 +154,7 @@ function PagesFile({ id, path, name, bytes, because, bar, get }) {
   return (
     <>
       {bar(<>{get}{to && <Act size="sm" busy="Making a copy…" onAct={copy} onError={showError}>Edit a copy</Act>}</>, <span className="text-sm text-muted-foreground">Only for reading</span>)}
-      <Suspense fallback={<p className="flex items-center gap-3 p-6"><Dots />Opening…</p>}><Pages name={name} bytes={bytes} because={because} onError={setError} /></Suspense>
+      <Suspense fallback={<Opening />}><Pages name={name} bytes={bytes} because={because} onError={setError} /></Suspense>
     </>
   );
 }
@@ -171,7 +171,7 @@ function OfficeFile({ id, path, name, kind, first, bar, get }) {
     <>
       {bar(<>{get}<SaveButton save={save} /></>, <Saved />)}
       {note && <p className="border-b bg-raised px-6 py-2 text-sm">{note}</p>}
-      <Suspense fallback={<p className="flex items-center gap-3 p-6"><Dots />Opening…</p>}>
+      <Suspense fallback={<Opening />}>
         <div className="tall relative flex-1 overflow-hidden"><Editor name={name} bytes={first.bytes} onReady={(make) => { bytes.current = make; }} onChange={changed} onNote={setNote} onError={setError} /></div>
       </Suspense>
       {copy}
@@ -195,7 +195,7 @@ function TextFile({ id, path, name, first, start, bar, get }) {
         <Saved />
         {isMarkdown && <Segments label="Show" value={views} onChange={setView} options={[['text', 'Text'], ...(both ? [['both', 'Both']] : []), ['read', 'Reading']]} />}
       </>)}
-      <Suspense fallback={<p className="flex items-center gap-3 p-6"><Dots />Opening…</p>}>
+      <Suspense fallback={<Opening />}>
         <div className="grid min-h-0 flex-1" style={{ gridTemplateColumns: isMarkdown && views === 'both' ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
           <div className={isMarkdown && views === 'read' ? 'hidden' : 'min-h-0 min-w-0'}><Code name={name} text={start.text} separator={start.separator} onReady={(f) => { text.current = f; }} onChange={typed} onSave={save} /></div>
           {isMarkdown && views !== 'text' && <div className="min-h-0 overflow-y-auto border-l"><Markdown text={seen} /></div>}

@@ -5,7 +5,7 @@ import { emptyTrash, parent, purge, restore } from '@/lib/files';
 import { day, plural, size } from '@/lib/format';
 import { isCloud } from '@/lib/kinds';
 import { Act, ErrorNote, Screen, Section } from '@/components/common/bits';
-import { Dots } from '@/components/common/pixels';
+import { Lines } from '@/components/common/pixels';
 import { PlacesBeside } from '@/components/files/places';
 import { Button } from '@/components/ui/button';
 
@@ -22,9 +22,9 @@ export function TrashPage() {
   }, [id, touched]);
   return (
     <Screen><PlacesBeside id={id} path="" trash><Section title={`Trash of ${name ?? 'this server'}`} bare meta={trash?.items.length > 0 && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => ask('Empty the trash?', `${plural(trash.items.length, 'thing')} will be gone for good. Nobody can get them back.`, 'Delete for good', () => emptyTrash(id), true)}>Empty trash</Button>}>
-        {error ? <div className="p-6"><ErrorNote error={error} /></div> : !trash ? <p className="flex items-center gap-3 p-6"><Dots />Opening…</p> : <>
+        {error ? <div className="p-6"><ErrorNote error={error} /></div> : !trash ? <Lines /> : <>
           <p className="border-b px-6 py-3 text-muted-foreground">{trash.days ? `What you delete stays here for ${plural(trash.days, 'day')}. It still takes up space ${isCloud(from) ? 'there' : 'on the server'} until then.` : 'This server deletes everything for good right away. Set TRASH_DAYS in its .env file to change that.'}</p>
-          {trash.items.length ? <ul>{trash.items.map((item) => {
+          {trash.items.length ? <ul className="rows">{trash.items.map((item) => {
             const Icon = item.type === 'folder' ? Folder : File;
             return (
               <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b py-2 pr-3 pl-6 hover:bg-raised">

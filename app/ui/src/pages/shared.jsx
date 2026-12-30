@@ -1,6 +1,6 @@
 // Everything that others can open with a link, from every server of your own, and what can be done with it.
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Copy, Ellipsis, File, Files, FolderOpen, Globe, Lock, Power, QrCode, Share2, SquarePen, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, Copy, Ellipsis, File, Files, FolderOpen, Globe, Lock, Power, QrCode, SquarePen, Trash2, X } from 'lucide-react';
 import { cn } from 'cn';
 import { api, ask, at, go, tell, useApp, visit } from '@/lib/store';
 import { base, parent, touch } from '@/lib/files';
@@ -8,7 +8,7 @@ import { num, plural, when } from '@/lib/format';
 import { aboutLink, changeLink, saidOfCopy } from '@/lib/links';
 import { endsSoon, stateOf, useShares } from '@/lib/shares';
 import { ErrorNote, Intro, Screen, Segments, useWide } from '@/components/common/bits';
-import { Dots } from '@/components/common/pixels';
+import { Empty, Lines } from '@/components/common/pixels';
 import { copyItem, MenuItems, offer } from '@/components/common/right-click';
 import { AddButton } from '@/components/connections/dialogs';
 import { AddressDialog } from '@/components/files/address-dialog';
@@ -67,8 +67,8 @@ export function SharedPage() {
   const cols = wide ? 'grid-cols-[2.75rem_minmax(0,1fr)_12rem_13rem_11rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_auto]';
   return (
     <Screen>
-      <Intro title={<>Shared <span className="text-to">with a link</span></>} action={servers.length > 0 && <Button size="sm" variant="outline" onClick={() => setOpen(['address', only ?? servers[0]])}><Globe aria-hidden="true" />Domain for links</Button>}>What others can open, how often they did, and a way to stop it.</Intro>
-      {!servers.length ? <Empty Icon={Share2} title="Sharing needs a server of your own" text="Files on it can be sent with a link, with a password and an end date."><AddButton>Connect a server</AddButton></Empty> : (
+      <Intro title={<>Shared <span className="text-to">with a link</span></>} art="share" action={servers.length > 0 && <Button size="sm" variant="outline" onClick={() => setOpen(['address', only ?? servers[0]])}><Globe aria-hidden="true" />Domain for links</Button>}>What others can open, how often they did, and a way to stop it.</Intro>
+      {!servers.length ? <Empty title="Sharing needs a server of your own" text="Files on it can be sent with a link, with a password and an end date."><AddButton>Connect a server</AddButton></Empty> : (
         <section aria-label="Shared" className="flex min-h-0 flex-1 flex-col">
           <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
             <Segments label="Show" value={show} onChange={setShow} options={[['all', `All ${count('all')}`], ['open', `Open ${count('open')}`], ['soon', `Ends soon ${count('soon')}`], ['closed', `Closed ${count('closed')}`]]} />
@@ -77,15 +77,15 @@ export function SharedPage() {
           </div>
           {failed.filter((f) => !only || f.connection.id === only.id).map(({ connection, error }) => <div key={connection.id} className="border-b p-6"><ErrorNote error={{ ...error, title: `${connection.name}: ${error.title}` }} /></div>)}
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {!list ? <p className="flex items-center gap-3 p-6"><Dots />Opening…</p> : !here.length ? (!failed.length && <Empty Icon={Share2} title="Nothing is shared yet" text="In Files, tick something and choose Share."><Button onClick={() => go('files')}>Go to Files</Button></Empty>) : !rows.length ? (
-              <Empty Icon={Share2} title="Nothing here fits"><Button variant="outline" onClick={() => { setText(''); setShow('all'); }}>Show everything</Button></Empty>
+            {!list ? <Lines /> : !here.length ? (!failed.length && <Empty title="Nothing is shared yet" text="In Files, tick something and choose Share."><Button onClick={() => go('files')}>Go to Files</Button></Empty>) : !rows.length ? (
+              <Empty title="Nothing here fits"><Button variant="outline" onClick={() => { setText(''); setShow('all'); }}>Show everything</Button></Empty>
             ) : <>
               <div className={cn('sticky top-0 z-10 grid min-h-11 items-center gap-x-4 border-b bg-background pr-3 pl-3', cols)}>
                 <label className="grid size-11 place-items-center"><input type="checkbox" className="size-4 accent-(--to)" aria-label="Choose everything" checked={chosen.length === rows.length} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < rows.length; }} onChange={(e) => setPicked(new Set(e.target.checked ? rows.map((s) => s.key) : []))} /></label>
                 {chosen.length > 0 ? <div className="col-span-full col-start-2 flex items-center gap-3"><span className="text-sm">{num(chosen.length)} chosen</span><Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => stop(chosen)}><Trash2 aria-hidden="true" />Stop sharing</Button><Button size="icon" variant="ghost" className="size-9" aria-label="Choose nothing" title="Choose nothing" onClick={() => setPicked(new Set())}><X aria-hidden="true" /></Button></div>
                   : <><span className="label text-muted-foreground">Name</span>{wide && <><span className="label text-muted-foreground">Link</span><span className="label text-muted-foreground">Opened</span></>}</>}
               </div>
-              <ul>{rows.slice(0, shown).map((s) => {
+              <ul className="rows">{rows.slice(0, shown).map((s) => {
                 const Kind = s.kind === 'page' ? Files : File;
                 const closed = stateOf(s) === 'closed';
                 const link = <span className={cn('flex items-center gap-1.5', closed ? 'text-warn' : endsSoon(s) && 'text-foreground')}>{s.password && <Lock className="size-3.5 shrink-0" role="img" aria-label="Needs a password" />}{access(s)}</span>;
@@ -111,4 +111,3 @@ export function SharedPage() {
     </Screen>
   );
 }
-const Empty = ({ Icon, title, text, children }) => <div className="grid min-h-72 place-content-center justify-items-center gap-3 p-6 text-center"><Icon className="size-8 text-muted-foreground" aria-hidden="true" /><p className="text-lg">{title}</p>{text && <p className="text-muted-foreground">{text}</p>}{children}</div>;

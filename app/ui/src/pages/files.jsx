@@ -11,7 +11,7 @@ import { aboutLink, saidOfCopy } from '@/lib/links';
 import { sharedIn, useShares } from '@/lib/shares';
 import { isCloud, kindOf, webOf } from '@/lib/kinds';
 import { ErrorNote, Screen, Section, VIEWS, ViewSwitch } from '@/components/common/bits';
-import { Dots } from '@/components/common/pixels';
+import { Empty, Lines } from '@/components/common/pixels';
 import { Edge } from '@/components/common/split';
 import { copyItem, MenuItems, offer } from '@/components/common/right-click';
 import { AddButton } from '@/components/connections/dialogs';
@@ -78,6 +78,10 @@ function Browser({ connection, path }) {
   const widest = Math.max(ASIDE, Math.min(40, room - 30)); // The files next to it need the rest.
   const side = Math.min(widest, dragged ?? aside);
   const wide = room - (beside ? side : 0) >= 36;
+  // Deeper folders come in from the right, and the ones above from the left.
+  const [was, setWas] = useState({ path, way: 0 });
+  if (was.path !== path) setWas({ path, way: path.length > was.path.length ? 24 : -24 });
+  const { way } = was;
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [text, setText] = useState('');
@@ -311,11 +315,11 @@ function Browser({ connection, path }) {
         {room >= 54 && <Button size="icon" variant="ghost" className={cn('size-9', details && 'text-to')} aria-label="Details" aria-pressed={details} title={details ? 'Hide the details' : 'Show the details'} onClick={() => change({ details: !details })}><PanelRight aria-hidden="true" /></Button>}
       </div>
       <div className="browser-body" style={{ gridTemplateColumns: beside ? `minmax(0, 1fr) ${side}rem` : 'minmax(0, 1fr)' }}>
-        <div {...(found ? {} : target(path))} onContextMenu={offer(emptyMenu)} onClick={(e) => { if (e.currentTarget.contains(e.target) && !e.target.closest('li, button, label')) clear(); }} className={cn(over === path && !found && 'outline-2 -outline-offset-2 outline-to')}>
-          {error ? <div className="grid gap-4 p-6"><ErrorNote error={error} />{error.code === 'token' && <div><Button variant="outline" onClick={() => go('connections')}>Go to Connections</Button></div>}</div> : !items ? <p className="flex items-center gap-3 p-6"><Dots />Opening…</p> : !rows.length && filtered ? (
+        <div key={path} style={{ '--way': `${way}px`, '--down': way ? '0px' : undefined }} {...(found ? {} : target(path))} onContextMenu={offer(emptyMenu)} onClick={(e) => { if (e.currentTarget.contains(e.target) && !e.target.closest('li, button, label')) clear(); }} className={cn(over === path && !found && 'outline-2 -outline-offset-2 outline-to')}>
+          {error ? <div className="grid gap-4 p-6"><ErrorNote error={error} />{error.code === 'token' && <div><Button variant="outline" onClick={() => go('connections')}>Go to Connections</Button></div>}</div> : !items ? <Lines /> : !rows.length && filtered ? (
             <div className="grid min-h-72 place-content-center justify-items-center gap-3 p-6 text-center"><ListFilter className="size-8 text-muted-foreground" aria-hidden="true" /><p className="text-lg">Nothing here fits the filter</p><Button variant="outline" onClick={() => setFilter({})}>Show everything</Button></div>
           ) : !rows.length ? (
-            <div className="grid min-h-72 place-content-center justify-items-center gap-3 p-6 text-center"><Upload className="size-8 text-muted-foreground" aria-hidden="true" /><p className="text-lg">{found ? 'Nothing has that in its name' : 'This folder is empty'}</p>{!found && <p className="text-muted-foreground">Drop files or folders here, or choose Upload.</p>}</div>
+            <Empty title={found ? 'Nothing has that in its name' : 'This folder is empty'} text={!found && 'Drop files or folders here, or choose Upload.'} />
           ) : <>
             <div className={cn('stick items-center border-b pl-3', view === 'list' ? cn('grid', colsOf(wide)) : 'flex gap-x-5')}>
               <label className="grid size-11 place-items-center"><input type="checkbox" className="size-4 accent-(--to)" aria-label="Choose everything" checked={chosen.length === rows.length} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < rows.length; }} onChange={(e) => (e.target.checked ? all() : clear())} /></label>

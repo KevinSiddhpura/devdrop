@@ -68,6 +68,9 @@ inBrowser('a server is connected, changed and removed', async (page, { open, pic
   await form.getByLabel('Name', { exact: true }).fill('Home server');
   await button(form, 'Connect').click();
   await form.waitFor({ state: 'hidden' });
+  // The home page has it as a block, and the list has everything about it.
+  await page.getByRole('link', { name: 'Open Home server' }).waitFor();
+  await page.getByRole('link', { name: 'Connections', exact: true }).click();
   await page.getByText('1,284 files, 5.2 MB').waitFor();
   assert.ok(!(await page.content()).includes(TOKEN));
   // Everything else is one right-click away.
@@ -274,6 +277,33 @@ inBrowser('large and empty files go up', async (page, { open, links }) => {
   await page.locator('input[type=file]').setInputFiles([{ name: 'too big.bin', mimeType: '', buffer: Buffer.alloc(49_000_000) }, { name: 'ok.txt', mimeType: '', buffer: Buffer.from('') }]);
   await row(page, 'ok.txt').waitFor();
   assert.equal(s.has('ok.txt'), true);
+}, { skip: skipReal });
+
+inBrowser('the home page leads to every place, and to what was opened and starred', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const other = await backend({ files: 3 });
+  await links.add({ address: other.address, secret: TOKEN, name: 'Office server' });
+  await open('#/files');
+  await page.locator('[data-open]', { hasText: 'Notes.md' }).click();
+  await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
+  await page.getByRole('link', { name: 'DevDrop, home' }).click();
+  await page.getByText('Choose a block to open').waitFor();
+  const lately = page.getByRole('region', { name: 'Opened lately' });
+  await page.getByRole('link', { name: 'Open Office server' }).hover();
+  await page.getByText(/Your own server, 3 files/).waitFor();
+  await picture('home');
+  await lately.getByRole('button', { name: /Notes\.md/ }).click();
+  await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
+  await page.goBack();
+  await page.getByRole('link', { name: 'Open Home server' }).click();
+  await page.locator('[data-open]', { hasText: 'Photos' }).waitFor();
+  assert.ok(s.has('Notes.md'));
+  // Larger text and a small window use the same page, one part below the other.
+  await page.setViewportSize({ width: 420, height: 800 });
+  await open('#/home');
+  await page.getByRole('link', { name: 'Open Home server' }).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sticks out');
+  await picture('home-small');
 }, { skip: skipReal });
 
 inBrowser('a click opens, or ticks once something is ticked, and folders remember how they are shown', async (page, { open, picture, links }) => {

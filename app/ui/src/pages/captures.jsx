@@ -31,7 +31,7 @@ export function CapturesPage() {
   const target = saved.find((c) => c.id === all?.id);
   return (
     <Screen>
-      <Intro title={<>Capture and <span className="text-to">share</span></>} action={all?.can && <div className="flex flex-wrap gap-2">{[['area', 'Area'], ['window', 'Window'], ['screen', 'Whole screen'], ['record', 'Record']].map(([way, label]) => { const Icon = ICONS[way]; return <Button key={way} size="sm" variant={way === 'area' ? 'default' : 'outline'} onClick={() => takeOne(way)}><Icon aria-hidden="true" />{label}</Button>; })}
+      <Intro title={<>Capture and <span className="text-to">share</span></>} art="capture" action={all?.can && <div className="flex flex-wrap gap-2">{[['area', 'Area'], ['window', 'Window'], ['screen', 'Whole screen'], ['record', 'Record']].map(([way, label]) => { const Icon = ICONS[way]; return <Button key={way} size="sm" variant={way === 'area' ? 'default' : 'outline'} onClick={() => takeOne(way)}><Icon aria-hidden="true" />{label}</Button>; })}
         <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline">More<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={['text', 'pin', 'color'].map((way) => ({ label: WAYS[way], Icon: ICONS[way], run: () => takeOne(way) }))} /></DropdownMenuContent></DropdownMenu></div>}>Take a picture or a video of your screen and share it with a link.</Intro>
       {all && <Panes cols="1fr 1.2fr">
         <Section title="How it works" className="gap-0 py-2">
@@ -44,10 +44,10 @@ export function CapturesPage() {
           {!all.can && <div className="py-4"><Note title="Captures are taken by the DevDrop app" detail="This page is open without it." /></div>}
         </Section>
         <div>
-          {all.drafts.length > 0 && <Section title="Not sent yet" bare><ul>{all.drafts.map((d) => <Draft key={d.key} one={d} onGone={setAll} />)}</ul></Section>}
+          {all.drafts.length > 0 && <Section title="Not sent yet" bare><ul className="rows">{all.drafts.map((d) => <Draft key={d.key} one={d} onGone={setAll} />)}</ul></Section>}
           <Section title="Sent" bare meta={all.sent.length > 0 && <Button size="sm" variant="ghost" onClick={() => ask('Clear this list?', 'The files and their links stay as they are.', 'Clear', async () => setAll(await api('captures/forget', {})))}>Clear</Button>}>
             {!all.sent.length && <p className="p-6 text-muted-foreground">What you send is listed here, with its link.</p>}
-            <ul>{all.sent.map((one) => <Sent key={`${one.id}/${one.path}`} one={one} from={saved.find((c) => c.id === one.id)} onGone={setAll} />)}</ul>
+            <ul className="rows">{all.sent.map((one) => <Sent key={`${one.id}/${one.path}`} one={one} from={saved.find((c) => c.id === one.id)} onGone={setAll} />)}</ul>
           </Section>
         </div>
       </Panes>}

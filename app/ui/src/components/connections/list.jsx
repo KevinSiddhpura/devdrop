@@ -23,7 +23,7 @@ const Mark = ({ c, className }) => <span aria-hidden="true" className={cn('size-
 const said = (c) => (c.status === 'locked' && isCloud(c) ? 'Needs a sign-in' : STATUS[c.status][0]);
 const Status = ({ c, className }) => <span className={cn('text-sm', STATUS[c.status][1], className)}>{said(c)}</span>;
 const short = (c) => (isCloud(c) ? `${kindOf(c).name}${c.account === c.name ? '' : `, ${c.account}`}` : c.address.replace(/^https?:\/\//, ''));
-const held = (c) => c.about && (isCloud(c) ? `${size(c.about.size)}${c.about.limit ? ` of ${size(c.about.limit)}` : ''}` : `${plural(c.about.files, 'file')}, ${size(c.about.size)}`);
+export const held = (c) => c.about && (isCloud(c) ? `${size(c.about.size)}${c.about.limit ? ` of ${size(c.about.limit)}` : ''}` : `${plural(c.about.files, 'file')}, ${size(c.about.size)}`);
 
 /** What can be done with a connection. */
 const itemsFor = (c, on) => [
@@ -55,7 +55,7 @@ const Main = ({ c, on, variant = 'outline' }) => (c.status === 'locked'
 
 function Rows({ list, on }) {
   return (
-    <ul className="border">{list.map((c) => (
+    <ul className="rows border">{list.map((c) => (
       <li key={c.id} {...carry(c)} onContextMenu={rightClick(c, on)} className="@container relative border-t bg-background first:border-t-0 hover:bg-raised">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 pr-2 pl-4">
           <Mark c={c} />
@@ -73,7 +73,7 @@ function Rows({ list, on }) {
 
 function Tiles({ list, on }) {
   return (
-    <ul className="cells" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 17rem), 1fr))' }}>{list.map((c) => {
+    <ul className="rows cells" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 17rem), 1fr))' }}>{list.map((c) => {
       const Kind = iconOf(c);
       return (
         <li key={c.id} {...carry(c)} onContextMenu={rightClick(c, on)} className="relative grid grid-rows-[auto_1fr_auto] gap-5 bg-background p-4 hover:bg-raised" style={c.status === 'ok' ? { '--mark': 'inset 0 2px 0 var(--good)' } : undefined}>

@@ -49,7 +49,7 @@ const face = (item, picked) => ({ type: 'button', 'data-open': item.path, 'aria-
 export function List({ rows, wide, found, id, ...all }) {
   const { picked, on } = all;
   return (
-    <ul>{rows.map((item) => {
+    <ul className="rows">{rows.map((item) => {
       const Icon = iconFor(item);
       const { className, ...does } = behave(item, all);
       return (
@@ -74,11 +74,11 @@ export function Grid({ rows, found, id, cloud, ...all }) {
   const part = (some, label) => some.length > 0 && (
     <section aria-label={label} className="grid gap-2">
       <h3 className="label text-muted-foreground">{label}</h3>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3">{some.map((item) => {
+      <ul className="rows grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3">{some.map((item) => {
         const { className, ...does } = behave(item, all);
         const folder = item.type === 'folder';
         return (
-          <li key={item.path} {...does} className={cn('group/tile relative grid min-w-0 content-start overflow-hidden rounded-md border', picked.has(item.path) && 'border-to', className)}>
+          <li key={item.path} {...does} className={cn('group/tile relative grid min-w-0 content-start overflow-hidden rounded-md border transition-[translate,border-color] duration-200 hover:-translate-y-0.5 hover:border-input', picked.has(item.path) && 'border-to', className)}>
             {!folder && <Tick item={item} picked={picked} on={on} className={cn('absolute top-1 left-1 z-10 size-8 rounded-md bg-background/80', !picked.size && 'opacity-0 group-hover/tile:opacity-100 has-focus-visible:opacity-100')} />}
             {!folder && <Glance item={item} on={on} className="absolute top-1 right-1 z-10 size-8 rounded-md bg-background/80" />}
             {!folder && <Thumb id={id} item={item} cloud={cloud} className="aspect-4/3 w-full border-b" />}

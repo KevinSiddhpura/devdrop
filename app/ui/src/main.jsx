@@ -15,6 +15,7 @@ import { Dock } from '@/components/files/dock';
 import { ConnectionsPage } from '@/pages/connections';
 import { FilesPage } from '@/pages/files';
 import { Help } from '@/pages/help';
+import { HomePage } from '@/pages/home';
 import { OpenPage } from '@/pages/open';
 import { SettingsPage } from '@/pages/settings';
 import { CapturePage } from '@/pages/capture';
@@ -22,7 +23,7 @@ import { CapturesPage } from '@/pages/captures';
 import { SharedPage } from '@/pages/shared';
 import { TrashPage } from '@/pages/trash';
 
-const PAGES = { connections: [ConnectionsPage, 'Connections'], files: [FilesPage, 'Files'], shared: [SharedPage, 'Shared'], trash: [TrashPage, 'Trash'], open: [OpenPage, 'Files'], captures: [CapturesPage, 'Captures'], capture: [CapturePage, 'Capture'], help: [Help, 'Help'], settings: [SettingsPage, 'Settings'] };
+const PAGES = { home: [HomePage, 'Home'], connections: [ConnectionsPage, 'Connections'], files: [FilesPage, 'Files'], shared: [SharedPage, 'Shared'], trash: [TrashPage, 'Trash'], open: [OpenPage, 'Files'], captures: [CapturesPage, 'Captures'], capture: [CapturePage, 'Capture'], help: [Help, 'Help'], settings: [SettingsPage, 'Settings'] };
 
 function App() {
   const { route, place, loaded, closed, message } = useApp();

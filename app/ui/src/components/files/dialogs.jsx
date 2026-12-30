@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, FileSpreadsheet, FileText, FileType, NotebookPen, Folder, FolderPlus, Laptop, Trash2 } from 'lucide-react';
 import { api, ask, showError, tell, useApp } from '@/lib/store';
 import { iconOf, isCloud } from '@/lib/kinds';
@@ -24,8 +24,9 @@ export function NameDialog({ id, folder, kind, sort, item, onMade, onClose }) {
   const { saved } = useApp();
   const cloud = isCloud(saved.find((c) => c.id === id));
   const title = { folder: 'New folder', file: sort ? `New ${sort.label}` : 'New file', rename: `Rename ${item?.name}` }[kind];
-  // Only the part before the ending is selected, because that's what people want to change.
-  const select = (e) => { const dot = name.lastIndexOf('.'); e.target.setSelectionRange(0, dot > 0 && item?.type !== 'folder' ? dot : name.length); };
+  // Only the part before the ending is selected, because that's what people want to change. Once, so that it never happens while somebody types.
+  const selected = useRef(false);
+  const select = (e) => { if (selected.current) return; selected.current = true; const dot = name.lastIndexOf('.'); e.target.setSelectionRange(0, dot > 0 && item?.type !== 'folder' ? dot : name.length); };
   return (
     <FormDialog title={title} about={kind === 'rename' ? (cloud ? 'Links to it keep working.' : 'Links to it change along with the name.') : sort ? 'It opens right away, so you can begin.' : kind === 'file' ? 'The ending says what it is: .docx for a Word document, .xlsx for a spreadsheet, .md or .txt for text.' : folder ? `In ${base(folder)}.` : 'In the top folder.'} yes={kind === 'rename' ? 'Rename' : 'Make'} ready={Boolean(name.trim()) && name !== item?.name} onClose={onClose}
       onSave={async () => { if (kind === 'rename') await rename(id, item, name); else onMade?.(await (kind === 'file' ? makeFile : makeFolder)(id, folder, whole)); }}>
