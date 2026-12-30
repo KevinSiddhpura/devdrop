@@ -14,6 +14,7 @@ import { offer } from '@/components/common/right-click';
 import { FormDialog } from '@/components/connections/dialogs';
 import { AddPagesDialog, CommentDialog, EditBar, MARK_LIST, SignDialog } from '@/components/files/pdf-edit';
 import { Tool } from '@/components/files/view';
+import { selectText, useAll } from '@/lib/keys';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -222,6 +223,15 @@ export function Pdf({ name, bytes, onError, edit, plain }) {
     window.addEventListener('keydown', press);
     return () => window.removeEventListener('keydown', press);
   }, []);
+  useAll(container, () => selectText(container.current));
+  /** Only a few pages are drawn at a time. When everything is selected, the text of all of them is copied. */
+  const copyAll = (e) => {
+    const { anchorNode, focusNode } = window.getSelection();
+    if (!viewer || anchorNode !== container.current || focusNode !== container.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    viewer.getAllText().then((all) => navigator.clipboard.writeText(all)).catch(showError);
+  };
   const go = (n) => { if (n >= 1 && n <= doc.numPages) parts.current.viewer.currentPageNumber = n; };
   const { viewer } = parts.current ?? {};
   const [open, about] = dialog ?? [];
@@ -246,7 +256,7 @@ export function Pdf({ name, bytes, onError, edit, plain }) {
       <div className="flex min-h-[70vh] flex-1 in-[.screen]:min-h-0">
         {pages && doc && <nav aria-label="Pages" className="w-44 shrink-0 overflow-y-auto border-r"><ol>{Array.from({ length: doc.numPages }, (_, i) => <Small key={i} doc={doc} n={i + 1} shape={shape} here={page === i + 1} onGo={() => go(i + 1)} edit={small} />)}</ol>{edit && <div className="p-3"><Button size="sm" variant="outline" className="w-full px-2" disabled={busy} onClick={() => setDialog(['pages', doc.numPages - 1])}><FilePlus aria-hidden="true" />Add pages</Button></div>}</nav>}
         <div className="relative min-w-0 flex-1 bg-sunken">
-          <div ref={container} tabIndex={0} aria-label={name} role="document" className="pdf-pages absolute inset-0 overflow-auto outline-none"><div className="pdfViewer" /></div>
+          <div ref={container} tabIndex={0} aria-label={name} role="document" onCopyCapture={copyAll} className="pdf-pages absolute inset-0 overflow-auto outline-none"><div className="pdfViewer" /></div>
           {!doc && !locked && <p className="absolute inset-0 flex items-start gap-3 p-6"><Dots />Opening…</p>}
         </div>
       </div>

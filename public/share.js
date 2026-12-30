@@ -110,11 +110,19 @@ if (files.length) {
     on.addEventListener("click", () => show(now + 1));
     close.addEventListener("click", () => viewer.close());
     viewer.addEventListener("close", () => { going.abort(); box.replaceChildren(); });
-    viewer.addEventListener("keydown", (e) => {
-        if (e.target.closest("video, audio, .cells")) return;
-        if (e.key === "ArrowLeft" && now > 0) show(now - 1);
-        if (e.key === "ArrowRight" && now < files.length - 1) show(now + 1);
-    });
+    // On the whole page: what had the focus may be gone with the file before
+    document.addEventListener("keydown", (e) => {
+        if (!viewer.open || e.target.closest(".cells") || e.altKey || e.shiftKey || document.fullscreenElement) return;
+        const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+        if (!by) return;
+        // The arrows alone skip in a film or a sound, before its own controls take them
+        const played = !e.ctrlKey && !e.metaKey && box.querySelector("video, audio");
+        if (played) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (Number.isFinite(played.duration)) played.currentTime = Math.min(played.duration, Math.max(0, played.currentTime + by * 5));
+        } else if (files[now + by]) show(now + by);
+    }, true);
     // A picture can be wiped away on a phone
     let from = null;
     box.addEventListener("touchstart", (e) => { from = e.touches.length === 1 && box.classList.contains("picture") ? e.touches[0].clientX : null; }, { passive: true });

@@ -22,10 +22,10 @@ async function startApp(root, base, env = {}) {
   const child = spawn(process.execPath, [path.join(import.meta.dirname, 'helpers/window.js'), root], { cwd: root, env: { ...process.env, ...env, PORT: port, DEVDROP_TEST_SESSION: SESSION, DEVDROP_TEST_RELEASES: base }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   for (const s of [child.stdout, child.stderr]) s.setEncoding('utf8').on('data', (d) => { out += d; });
-  const ended = new Promise((r) => child.on('exit', r));
+  const ended = new Promise((r) => child.on('close', r)); // After its last words.
   running.add(() => child.kill());
   const call = (name, body) => fetch(`http://127.0.0.1:${port}/api/${name}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'x-devdrop': '1', Authorization: `Bearer ${SESSION}` } }).then((r) => r.json()).catch(() => null);
-  const up = (f = () => true) => waitFor(async () => { if (child.exitCode !== null) throw new Error('It closed'); const v = await call('update'); return v && f(v); }, 'the app', 20000).catch((err) => { throw new Error(`${err.message}\n${out}`); });
+  const up = (f = () => true) => waitFor(async () => { if (child.exitCode !== null) throw new Error('It closed'); const v = await call('update'); return v && f(v); }, 'the app', 20000).catch(async (err) => { if (child.exitCode !== null) await ended; throw new Error(`${err.message}, code ${child.exitCode}, port ${port}\n${out}`); });
   await up();
   return { call, up, ended, out: () => out };
 }

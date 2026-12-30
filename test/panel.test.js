@@ -20,12 +20,17 @@ after(async () => {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-const freePort = () => new Promise((resolve) => {
-    const server = net.createServer().listen(0, "127.0.0.1", () => {
-        const { port } = server.address();
-        server.close(() => resolve(port));
-    });
-});
+/** Below the ports that systems hand out by themselves, or one of the tests next to this could be given it before DevDrop starts. */
+const freePort = async () => {
+    for (;;) {
+        const port = 10_000 + Math.floor(Math.random() * 20_000);
+        const server = net.createServer();
+        const free = await new Promise((resolve) => server.once("error", () => resolve(false)).listen(port, "0.0.0.0", () => resolve(true)));
+        if (!free) continue;
+        await new Promise((resolve) => server.close(resolve));
+        return port;
+    }
+};
 
 /** Starts DevDrop the way a panel does: with its variables, a console, and nobody to run the setup. */
 async function start(settings) {

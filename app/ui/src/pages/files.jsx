@@ -9,7 +9,9 @@ import { byName, num, plural } from '@/lib/format';
 import { isStarred, star, useKept } from '@/lib/kept';
 import { aboutLink, saidOfCopy } from '@/lib/links';
 import { sharedIn, useShares } from '@/lib/shares';
+import { above, inField, isCtrl, toPage, useAll, useKeys } from '@/lib/keys';
 import { isCloud, kindOf, webOf } from '@/lib/kinds';
+import { findKeys } from '@/lib/page-keys';
 import { ErrorNote, Screen, Section, VIEWS, ViewSwitch } from '@/components/common/bits';
 import { Empty, Lines } from '@/components/common/pixels';
 import { Edge } from '@/components/common/split';
@@ -184,8 +186,8 @@ function Browser({ connection, path }) {
     const there = (list) => list.filter((x) => x !== false && x !== undefined && x !== '');
     const more = there([
       { label: all.every((i) => isStarred(kept, id, i.path)) ? 'Take the star away' : 'Star', Icon: Star, run: () => star(id, all) },
-      { label: 'Cut', Icon: Scissors, run: () => cut(id, all) },
-      { label: 'Copy', Icon: Copy, run: () => cut(id, all, true) },
+      { label: 'Cut', keys: 'Ctrl+X', Icon: Scissors, run: () => cut(id, all) },
+      { label: 'Copy', keys: 'Ctrl+C', Icon: Copy, run: () => cut(id, all, true) },
       one && item.type === 'folder' && canPaste(id, item.path) && { label: 'Paste into it', Icon: ClipboardPaste, run: () => paste(id, item.path) },
       one && item.url && { label: 'Show as a QR code', Icon: QrCode, run: () => setCoding(item) },
       one && item.url && { label: 'Open link in browser', Icon: ArrowUpRight, run: () => window.open(item.url) },
@@ -193,8 +195,8 @@ function Browser({ connection, path }) {
       one && found && { label: 'Show its folder', Icon: Folder, run: () => { setText(''); visit(at('files', id, parent(item.path))); } },
     ]);
     return there([
-      one && (item.type === 'folder' || opensIn(item)) && { label: 'Open', Icon: item.type === 'folder' ? Folder : isView(opensIn(item)) ? File : SquarePen, run: () => open(item) },
-      one && opensIn(item) && { label: 'Preview', Icon: Eye, run: () => look(item) },
+      one && (item.type === 'folder' || opensIn(item)) && { label: 'Open', keys: 'Enter', Icon: item.type === 'folder' ? Folder : isView(opensIn(item)) ? File : SquarePen, run: () => open(item) },
+      one && opensIn(item) && { label: 'Preview', keys: 'Shift+Enter', Icon: Eye, run: () => look(item) },
       one && item.online && { label: `Open in ${its.name}`, Icon: ArrowUpRight, run: () => onWeb(item) },
       (!one || !item.online || (item.saveAs && item.saveAs !== item.name)) && { label: one ? (item.online ? `Download as ${item.saveAs.split('.').at(-1).toUpperCase()}` : 'Download') : `Download ${all.length} things`, Icon: Download, run: () => download(id, all) },
       null,
@@ -202,12 +204,12 @@ function Browser({ connection, path }) {
       one && item.url && copyItem('Copy link', item.url, saidOfCopy(item.limit)),
       one && item.type === 'file' && connection.does.links && { label: 'Who can open the link…', Icon: Link2, run: () => setLinking(item) },
       null,
-      one && { label: 'Rename', Icon: Pencil, run: () => setNaming({ kind: 'rename', item }) },
+      one && { label: 'Rename', keys: 'F2', Icon: Pencil, run: () => setNaming({ kind: 'rename', item }) },
       { label: 'Move to…', Icon: FolderInput, run: () => setMoving({ items: all }) },
       { label: 'Copy to…', Icon: Files, run: () => setMoving({ items: all, copy: true }) },
       { label: 'More', Icon: Ellipsis, items: more },
       null,
-      { label: one ? 'Delete' : `Delete ${all.length} things`, Icon: Trash2, danger: true, run: () => askRemove(id, all, clear) },
+      { label: one ? 'Delete' : `Delete ${all.length} things`, keys: 'Del', Icon: Trash2, danger: true, run: () => askRemove(id, all, clear) },
     ]);
   };
 
@@ -216,15 +218,16 @@ function Browser({ connection, path }) {
   /** For a folder itself: one in the path above the list, or the empty space in the open one. */
   const folderMenu = (folder) => [
     folder !== path && { label: 'Open', Icon: Folder, run: () => visit(at('files', id, folder)) },
-    canPaste(id, folder) && { label: `Paste ${clip.items.length === 1 ? clip.items[0].name : `${num(clip.items.length)} things`}`, Icon: ClipboardPaste, run: () => paste(id, folder) },
-    { label: 'New folder', Icon: FolderPlus, run: () => setNaming({ kind: 'folder', folder }) },
-    { label: 'Upload files', Icon: Upload, run: () => choose(folder) },
+    canPaste(id, folder) && { label: `Paste ${clip.items.length === 1 ? clip.items[0].name : `${num(clip.items.length)} things`}`, keys: folder === path ? 'Ctrl+V' : undefined, Icon: ClipboardPaste, run: () => paste(id, folder) },
+    { label: 'New folder', keys: folder === path ? 'Ctrl+Shift+N' : undefined, Icon: FolderPlus, run: () => setNaming({ kind: 'folder', folder }) },
+    { label: 'Upload files', keys: folder === path ? 'Ctrl+U' : undefined, Icon: Upload, run: () => choose(folder) },
   ];
-  const emptyMenu = () => (found ? [] : [...folderMenu(path), { label: 'New file', Icon: File, items: files() }, null, rows.length > 0 && { label: 'Choose everything', Icon: ListChecks, run: all }, null, ...VIEWS.filter(([v]) => v !== view).map(([v, label, Icon]) => ({ label: `Show as ${label.toLowerCase()}`, Icon, run: () => setView(id, path, v) }))]).filter((x) => x !== false);
-  const all = () => setPicked(new Set(rows.map((r) => r.path)));
+  const emptyMenu = () => (found ? [] : [...folderMenu(path), { label: 'New file', Icon: File, items: files() }, null, rows.length > 0 && { label: 'Choose everything', keys: 'Ctrl+A', Icon: ListChecks, run: all }, null, ...VIEWS.filter(([v]) => v !== view).map(([v, label, Icon]) => ({ label: `Show as ${label.toLowerCase()}`, Icon, run: () => setView(id, path, v) }))]).filter((x) => x !== false);
+  const all = () => { setPicked(new Set(rows.map((r) => r.path))); toPage(); };
+  useAll(whole, all);
 
   // ---------- the keyboard ----------
-  const keys = useRef(null);
+  const typed = useRef({ text: '', at: 0 });
   const faces = () => [...whole.current.querySelectorAll('[data-open]')];
   /** The thing next to `from` in the direction of an arrow, as it's drawn. */
   const beyond = (from, key) => {
@@ -236,41 +239,64 @@ function Browser({ connection, path }) {
     const far = (el) => { const b = el.getBoundingClientRect(); return [way * (b.top - me.top), Math.abs(b.left - me.left)]; };
     return list.map((el) => [el, ...far(el)]).filter(([, down]) => down > 4).sort((a, b) => a[1] - b[1] || a[2] - b[2])[0]?.[0];
   };
-  keys.current = (e) => {
+  const goTo = (el) => { el.focus(); el.scrollIntoView({ block: 'nearest' }); };
+  /** Goes to the next thing whose name starts with what's typed quickly, one letter after another. Says whether it was that. */
+  const byLetter = (letter, from) => {
+    const now = Date.now();
+    const soon = now - typed.current.at < 800 ? typed.current.text : '';
+    if (letter === ' ' && !soon) return false;
+    const before = soon === letter.toLowerCase() ? '' : soon; // The same letter again goes on to the next one.
+    const text = before + letter.toLowerCase();
+    const list = faces();
+    const start = Math.max(0, list.indexOf(from) + (before ? 0 : 1));
+    const to = [...list.slice(start), ...list.slice(0, start)].find((el) => base(el.dataset.open).toLowerCase().startsWith(text));
+    if (letter === ' ' && !to) return false;
+    typed.current = { text, at: now };
+    if (to) { goTo(to); setMarked(to.dataset.open); }
+    return true;
+  };
+  useKeys((e) => {
     const el = e.target;
-    if (el.closest('input:not([type=checkbox]), textarea, select, [contenteditable=true], [role=menu]') || document.querySelector('[role=dialog], [role=alertdialog]')) return;
+    const done = (run) => { e.preventDefault(); if (!e.repeat) run(); };
+    const key = e.key.toLowerCase();
+    if (isCtrl(e) && !found && key === 'u' && !e.shiftKey) { done(() => choose(path)); return; }
+    if (isCtrl(e) && !found && key === 'n' && e.shiftKey) { done(() => setNaming({ kind: 'folder' })); return; }
+    const free = el === document.body || el.id === 'main';
+    if (!free && !whole.current.contains(el)) return;
     const face = el.closest('[data-open]');
     const item = face && rows.find((r) => r.path === face.dataset.open);
     const about = item && !picked.has(item.path) ? [item] : chosen;
-    const inside = el === document.body || el.id === 'main' || whole.current.contains(el);
-    if (!inside) return;
-    const ctrl = e.ctrlKey || e.metaKey;
-    const done = () => e.preventDefault();
-    if (ctrl && !e.shiftKey && !e.altKey) {
-      if (e.key === 'a' && rows.length) { done(); all(); }
-      if (e.key === 'x' && about.length && !window.getSelection().toString()) { done(); cut(id, about); }
-      if (e.key === 'c' && about.length && !window.getSelection().toString()) { done(); cut(id, about, true); }
-    } else if (e.key === ' ' && item) { done(); if (!e.repeat) tick(item, { nativeEvent: e }); } else if (e.key === 'Enter' && item) { done(); if (!e.repeat) open(item); } else if (e.key === 'Escape' && (chosen.length || marked)) clear();
-    else if (e.key === 'Delete' && about.length) { done(); askRemove(id, about, clear); } else if (e.key === 'F2' && about.length === 1) { done(); setNaming({ kind: 'rename', item: about[0] }); } else if (e.altKey && e.key === 'ArrowUp' && path) { done(); visit(at('files', id, parent(path))); } else if (e.key.startsWith('Arrow') && !e.altKey && (face || el === document.body || el.id === 'main')) {
-      const next = beyond(face, e.key);
+    if (isCtrl(e)) {
+      if (e.shiftKey || !about.length || window.getSelection().toString()) return;
+      if (key === 'x') done(() => cut(id, about));
+      if (key === 'c') done(() => cut(id, about, true));
+      return;
+    }
+    if ((face || free) && e.key.length === 1 && !e.altKey && byLetter(e.key, face)) e.preventDefault();
+    else if (e.key === ' ' && item) done(() => tick(item, { nativeEvent: e }));
+    else if (e.key === 'Enter' && item) done(() => { if (!e.shiftKey) open(item); else if (opensIn(item)) look(item); });
+    else if (e.key === 'Escape' && (chosen.length || marked)) clear();
+    else if (e.key === 'Delete' && about.length) done(() => askRemove(id, about, clear));
+    else if (e.key === 'F2' && about.length === 1) done(() => setNaming({ kind: 'rename', item: about[0] }));
+    else if (((e.altKey && e.key === 'ArrowUp') || e.key === 'Backspace') && path && !found) done(() => visit(at('files', id, parent(path))));
+    else if ((e.key.startsWith('Arrow') || ['Home', 'End'].includes(e.key)) && !e.altKey && (face || free)) {
+      const next = e.key === 'Home' ? faces()[0] : e.key === 'End' ? faces().at(-1) : beyond(face, e.key);
       if (!next) return;
-      done();
-      next.focus();
-      next.scrollIntoView({ block: 'nearest' });
+      e.preventDefault();
+      goTo(next);
       const to = rows.find((r) => r.path === next.dataset.open);
       if (e.shiftKey) { last.current ??= item?.path; pick(to, e); } else setMarked(to.path);
     }
-  };
+  });
   const pasted = useRef(null);
   pasted.current = (e) => {
-    if (e.target.closest?.('input, textarea, select, [contenteditable=true]') || document.querySelector('[role=dialog], [role=alertdialog]') || found) return;
+    if (inField(e.target) || above() || found) return;
     if (e.clipboardData.files.length) { e.preventDefault(); add(path, unpackDrop(e.clipboardData)); } else if (clip) { e.preventDefault(); paste(id, path).catch(showError); }
   };
   useEffect(() => {
-    const [press, put] = [(e) => keys.current(e), (e) => pasted.current(e)];
-    document.addEventListener('keydown', press);
+    const put = (e) => pasted.current(e);
     document.addEventListener('paste', put);
-    return () => { document.removeEventListener('keydown', press); document.removeEventListener('paste', put); };
+    return () => document.removeEventListener('paste', put);
   }, []);
 
   const parts = path ? path.split('/') : [];
@@ -285,14 +311,14 @@ function Browser({ connection, path }) {
     <section ref={whole} aria-label={name} className="browser">
       <div className="part-bar flex min-h-11 shrink-0 items-center justify-between gap-4 px-6 py-1"><h2 className="label wrap-anywhere">{name}</h2>{items && !found && <div className="label text-right text-muted-foreground">{plural(items.length, 'thing')}</div>}<span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-px bg-border" /></div>
       <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
-        <Button size="sm" onClick={() => choose(path)}><Upload aria-hidden="true" />Upload</Button>
+        <Button size="sm" title="Upload (Ctrl+U)" onClick={() => choose(path)}><Upload aria-hidden="true" />Upload</Button>
         <input ref={picker} type="file" multiple hidden onChange={(e) => { const list = fromPicker(e.target.files); e.target.value = ''; add(into.current, list); }} />
-        <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline"><Plus aria-hidden="true" />New<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={[{ label: 'Folder', Icon: FolderPlus, run: () => setNaming({ kind: 'folder' }) }, null, ...files()]} /></DropdownMenuContent></DropdownMenu>
+        <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline"><Plus aria-hidden="true" />New<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={[{ label: 'Folder', keys: 'Ctrl+Shift+N', Icon: FolderPlus, run: () => setNaming({ kind: 'folder' }) }, null, ...files()]} /></DropdownMenuContent></DropdownMenu>
         <div className="ml-auto flex items-center">
           <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant={filtered ? 'outline' : 'ghost'} className={cn(filtered && 'border-to')}><ListFilter aria-hidden="true" />{filtered ? saidOf(filter) : 'Filter'}</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={[...(connection.does.shares ? filters('shared', { yes: 'Shared with a link' }) : []), null, ...filters('kind', KINDS), null, ...filters('since', SINCE)]} /></DropdownMenuContent></DropdownMenu>
           {filtered && act('Show everything again', X, () => setFilter({}))}
         </div>
-        <Input type="search" aria-label="Search every folder" placeholder="Search every folder" className="h-9 w-full max-w-60" value={text} onChange={(e) => setText(e.target.value)} />
+        <Input type="search" aria-label="Search every folder" placeholder="Search every folder" className="h-9 w-full max-w-60" title="Search every folder (Ctrl+F)" {...findKeys(() => faces()[0], () => setText(''))} value={text} onChange={(e) => setText(e.target.value)} />
       </div>
       <div className="flex min-h-11 items-center gap-x-3 border-b py-1 pr-3 pl-6">
         {found ? <p className="min-w-0 flex-1">{num(found.items.length)}{found.more ? ' or more' : ''} found for “{text.trim()}”</p>

@@ -21,7 +21,16 @@ export async function waitFor(check, what, limit = 10_000) {
   }
 }
 export const listen = async (server) => { await new Promise((r) => server.listen(0, '127.0.0.1', r)); return server.address().port; };
-export const freePort = async () => { const s = http.createServer(); const port = await listen(s); await new Promise((r) => s.close(r)); return port; };
+/** Below the ports that systems hand out by themselves, or another test could be given it before it's used. */
+export const freePort = async () => {
+  for (;;) {
+    const port = 10_000 + Math.floor(Math.random() * 20_000);
+    const s = http.createServer();
+    if (!await new Promise((r) => s.once('error', () => r(false)).listen(port, '127.0.0.1', () => r(true)))) continue;
+    await new Promise((r) => s.close(r));
+    return port;
+  }
+};
 
 /** Stands in for Windows, the Keychain or the keyring, so testing never leaves anything in the real one. */
 export const keeper = () => ({ put: async (_, key) => `kept:${key}`, get: async (_, note) => note.slice(5) });

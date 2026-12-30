@@ -2,6 +2,7 @@ import './index.css';
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/lib/settings';
+import '@/lib/page-keys';
 import { begin, useApp } from '@/lib/store';
 import { loadTransfers } from '@/lib/files';
 import { Flakes, Footer, MessageDialog, Toast, TopNav } from '@/components/common/frame';

@@ -37,7 +37,7 @@ async function works() {
 server.on('error', (err) => { log(err.message, { bad: true }); process.exit(1); });
 server.listen(port, '127.0.0.1', () => {
   log('DevDrop is running');
-  works().then((ok) => { if (ok) { process.send('ready'); captures.tell(); } else { log('The page or the service doesn\'t answer', { bad: true }); process.exit(1); } }, () => process.exit(1));
+  works().then((ok) => { if (ok) { process.send('ready'); captures.tell(); } else { log('The page or the service doesn\'t answer', { bad: true }); process.exit(1); } }, (err) => { log(`The page or the service can't be reached: ${err.cause?.message ?? err.message}`, { bad: true }); process.exit(1); });
 });
 
 process.on('message', (m) => { if (m && 'refused' in m) captures.refused(m.refused); });

@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Save } from 'lucide-
 import { api, at, set, showError, setUnsaved, tell, useApp, visit } from '@/lib/store';
 import { base, download, editable, ending, isView, opensIn, parent, read, send, toText } from '@/lib/files';
 import { convert } from '@/lib/to-pdf';
+import { isCtrl } from '@/lib/keys';
 import { byName, listed, size } from '@/lib/format';
 import { opened } from '@/lib/kept';
 import { isCloud, kindOf } from '@/lib/kinds';
@@ -58,9 +59,11 @@ export function OpenPage() {
   const here = views.findIndex((i) => i.path === path);
   const step = (by) => { const to = here >= 0 && views[here + by]; if (to) visit(at('open', id, to.path)); };
   const back = () => visit(at('files', id, parent(path)));
+  /** In a film the arrows alone skip in it. */
+  const arrow = played ? 'Ctrl+' : '';
   const press = useRef(null);
   press.current = (e) => {
-    if (!isView(kind) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || document.querySelector('[data-editing]') || e.target.closest?.('input, textarea, select, video, audio, [contenteditable=true], [role=menu], [role=dialog], [role=alertdialog], [role=radiogroup]')) return;
+    if (!isView(kind) || e.altKey || e.shiftKey || (isCtrl(e) && !e.key.startsWith('Arrow')) || document.fullscreenElement || document.querySelector('[data-editing]') || e.target.closest?.('input, textarea, select, [contenteditable=true], [role=menu], [role=dialog], [role=alertdialog], [role=radiogroup]')) return;
     if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else if (e.key === 'Escape') back(); else return;
     e.preventDefault();
   };
@@ -70,7 +73,7 @@ export function OpenPage() {
       <Back onBack={back}>{parent(path) ? base(parent(path)) : connection?.name ?? 'Files'}</Back>
       <div className="min-w-0 flex-1 basis-60"><h1 className="truncate text-lg font-semibold" title={path}>{name}</h1></div>
       {about}
-      {views.length > 1 && <div className="flex items-center"><Tool label="File before" title="File before (left arrow)" Icon={ChevronLeft} disabled={here <= 0} onClick={() => step(-1)} /><span className="text-sm whitespace-nowrap text-muted-foreground tabular-nums">{here + 1} of {views.length}</span><Tool label="Next file" title="Next file (right arrow)" Icon={ChevronRight} disabled={here === views.length - 1} onClick={() => step(1)} /></div>}
+      {views.length > 1 && <div className="flex items-center"><Tool label="File before" title={`File before (${arrow}left arrow)`} Icon={ChevronLeft} disabled={here <= 0} onClick={() => step(-1)} /><span className="text-sm whitespace-nowrap text-muted-foreground tabular-nums">{here + 1} of {views.length}</span><Tool label="Next file" title={`Next file (${arrow}right arrow)`} Icon={ChevronRight} disabled={here === views.length - 1} onClick={() => step(1)} /></div>}
       <Row className="gap-2">{children}</Row>
     </header>
   );

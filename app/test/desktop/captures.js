@@ -264,15 +264,16 @@ test('the colour of a dot is copied', { timeout: 60_000 }, async () => {
   await begin('Pick a colour');
   const over = await coming;
   await over.locator('#area.color').waitFor();
-  await over.mouse.move(200, 220);
-  await over.locator('#code').waitFor();
-  const shown = await over.locator('#code').textContent();
+  const isBlue = (text) => [46, 111, 233].every((n, i) => Math.abs(parseInt(text.slice(1 + 2 * i, 3 + 2 * i), 16) - n) < 6); // A screen can have colours of its own.
+  // Windows also tells a new window where the real pointer is, and that can come after ours.
+  let shown = '';
+  let x = 200;
+  await waitFor(async () => { await over.mouse.move(x = 401 - x, 220); return isBlue(shown = await over.locator('#code').textContent()); }, 'the blue under the pointer').catch((err) => { throw new Error(`${err.message}, it showed ${shown}`); });
   if (process.env.SCREENS) await over.screenshot({ path: path.join(process.env.SCREENS, 'desktop-color.png') });
   await over.mouse.down();
   await over.mouse.up().catch(() => {}); // It closes at that moment.
-  await waitFor(async () => await app.evaluate(({ clipboard }) => clipboard.readText()) === shown, 'the copied colour');
-  const [r, g, b] = [1, 3, 5].map((n) => parseInt(shown.slice(n, n + 2), 16));
-  assert.ok(Math.abs(r - 46) < 6 && Math.abs(g - 111) < 6 && Math.abs(b - 233) < 6, shown); // A screen can have colours of its own.
+  let copied;
+  await waitFor(async () => (copied = await app.evaluate(({ clipboard }) => clipboard.readText())) === shown, 'the copied colour').catch((err) => { throw new Error(`${err.message}: ${shown} was shown, and "${copied}" copied`); });
 });
 
 test('shortcuts are only taken once they are turned on', { timeout: 60_000 }, async () => {
