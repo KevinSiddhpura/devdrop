@@ -7,6 +7,7 @@ import { FileError, remove } from "../services/files.js";
 import { hasLimits, isLimited, linkOf } from "../services/links.js";
 import { listFiles } from "../services/storage.js";
 import { isPlainName } from "../utils/helpers.js";
+import { PIECE } from "../utils/send.js";
 import { typeHeaders } from "../utils/type-headers.js";
 
 const router = express.Router();
@@ -50,7 +51,7 @@ router.use("/files", async (req, res, next) => {
 
 router.use(
     "/files",
-    express.static(config.UPLOAD_DIR, { index: false, redirect: false, setHeaders: typeHeaders })
+    express.static(config.UPLOAD_DIR, { index: false, redirect: false, setHeaders: typeHeaders, highWaterMark: PIECE })
 );
 
 export default router;

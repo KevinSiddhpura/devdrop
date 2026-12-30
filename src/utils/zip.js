@@ -67,11 +67,12 @@ async function* content(one, sum) {
             }
             sum.crc = crc32(piece, sum.crc);
             left -= piece.length;
+            const blocks = [];
             for (let at = 0; at < piece.length; at += BLOCK) {
                 const block = piece.subarray(at, at + BLOCK);
-                yield numbers([1, left === 0 && at + BLOCK >= piece.length ? 1 : 0], [2, block.length], [2, block.length ^ 0xffff]);
-                yield block;
+                blocks.push(numbers([1, left === 0 && at + BLOCK >= piece.length ? 1 : 0], [2, block.length], [2, block.length ^ 0xffff]), block);
             }
+            yield Buffer.concat(blocks); // Sent one by one, the few bytes in front of each block would cost as much work as the block
         }
     } finally {
         await file.close();

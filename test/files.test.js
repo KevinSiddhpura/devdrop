@@ -143,6 +143,18 @@ test("a download is never shown as a page, and can go on where it stopped", asyn
     assert.equal((await api("GET", "content?path=photos")).status, 404);
 });
 
+test("files are read in large pieces, so that a slow disk doesn't hold up a fast line", async (t) => {
+    const size = 3 * 1024 * 1024;
+    fs.writeFileSync(path.join(uploads, "large.bin"), Buffer.alloc(size, 1));
+    const reads = t.mock.method(fs, "read");
+    for (const address of ["/api/content?path=large.bin", "/files/large.bin"]) {
+        reads.mock.resetCalls();
+        const res = await request(address, { token: ADMIN });
+        assert.equal((await res.arrayBuffer()).byteLength, size);
+        assert.ok(reads.mock.callCount() > 0 && reads.mock.callCount() <= 4, `${address}: ${reads.mock.callCount()} reads`);
+    }
+});
+
 test("files over the limit are refused and replace nothing", async () => {
     await send("small.txt", "x");
     assert.deepEqual((await send("small.txt", Buffer.alloc(200_000), "replace")).body.code, "too_large");
