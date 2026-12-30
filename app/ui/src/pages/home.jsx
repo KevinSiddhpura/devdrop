@@ -51,9 +51,9 @@ function Newest({ saved }) {
   const names = listed(waiting.map((c) => c.name));
   return (
     <Section title="Newest files" bare meta={files.length > 0 && waiting.length > 0 && <span className="flex items-center gap-2">Looking in {names}<Dots /></span>}>
-      {files.length ? <ul className="rows grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3 p-5">{files.map(({ item, from }) => (
+      {files.length ? <ul className="rows grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3 p-6">{files.map(({ item, from }) => (
         <li key={`${from.id}/${item.path}`} className="min-w-0">
-          <button type="button" title={item.path} onClick={() => openKept({ id: from.id, ...item })} className="grid w-full overflow-hidden rounded-md border text-left transition-[translate,border-color] duration-200 hover:-translate-y-0.5 hover:border-input hover:bg-raised">
+          <button type="button" title={item.path} onClick={() => openKept({ id: from.id, ...item })} className="grid w-full grid-cols-[minmax(0,1fr)] overflow-hidden rounded-md border text-left transition-[translate,border-color] duration-200 hover:-translate-y-0.5 hover:border-input hover:bg-raised">
             <Thumb id={from.id} item={item} cloud={isCloud(from)} className="aspect-4/3 w-full border-b" />
             <span className="px-3 py-2 text-sm"><Two first={item.name} second={saved.length > 1 ? from.name : when(item.modified)} /></span>
           </button>
@@ -125,7 +125,8 @@ export function HomePage() {
   const now = pointed && saved.find((c) => c.id === pointed.id);
   return (
     <Screen>
-      <header className={cn('grid shrink-0 items-center gap-8 overflow-clip border-b px-6 py-6', wide && 'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]')}>
+      {/* The blocks are centred above the right part of the page. */}
+      <header className={cn('grid shrink-0 items-center gap-8 overflow-clip border-b px-6 py-6', wide && 'grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)] gap-x-[7.2rem]')}>
         <div className="grid justify-items-start gap-4">
           <h1 className="display text-[clamp(2rem,min(3.4vw,6vh),3.75rem)]">All your files,<br /><span className="text-to">in one window</span></h1>
           <p className="max-w-[62ch] text-muted-foreground">{now ? <><span className="font-medium text-foreground">{now.name}</span>, {[kindOf(now).name, about(now)].filter(Boolean).join(', ')}</> : saved.length ? 'Choose a block to open what\'s in it, or go on where you left off.' : 'Where do you keep your files? Choose one to begin. You can add more later.'}</p>

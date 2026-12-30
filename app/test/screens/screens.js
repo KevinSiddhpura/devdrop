@@ -137,7 +137,7 @@ inBrowser('quitting says so', async (page, { open }) => {
 });
 
 /** A connection to the real backend with a few things in it. */
-async function withFiles(links) {
+async function withFiles(links, name = 'Home server') {
   const real = await realBackend();
   const put = (name, body = 'x') => { const file = path.join(real.files, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body); };
   put('Photos/Summer/beach.jpg'); put('Invoices/2026-11.pdf', Buffer.alloc(184_000)); put('Designs/logo.fig', Buffer.alloc(2_400_000));
@@ -145,7 +145,7 @@ async function withFiles(links) {
   put('server.js', 'const port = 3000; // The usual one\r\nconsole.log(`Hello ${port}`);\r\n');
   put('budget.xlsx', Buffer.alloc(18_000)); put('backup.zip', Buffer.alloc(9_100_000));
   put('dot.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
-  const id = await links.add({ address: real.address, secret: FULL, name: 'Home server' });
+  const id = await links.add({ address: real.address, secret: FULL, name });
   return { ...real, id, has: (name) => fs.existsSync(path.join(real.files, name)), text: (name) => fs.readFileSync(path.join(real.files, name), 'utf8') };
 }
 /** Chooses something in the menu behind a button. */
@@ -154,7 +154,9 @@ const menu = async (page, name, label) => { await button(page, name).click(); aw
 const moreOf = (page) => page.getByRole('menuitem', { name: 'More', exact: true }).click();
 const openIt = (page, name) => page.locator('[data-open]', { hasText: name }).click();
 const row = (page, name) => page.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: `Choose ${name}`, exact: true }) });
-const soon = async (check, what) => { for (let i = 0; i < 100; i++) { if (await check()) return; await new Promise((r) => { setTimeout(r, 50); }); } throw new Error(`Waited too long for ${what}`); };
+/** A file is gone for a moment while the server puts a new one in its place. */
+const notYet = (err) => { if (err.code !== 'ENOENT') throw err; return false; };
+const soon = async (check, what) => { for (let i = 0; i < 100; i++) { if (await (async () => check())().catch(notYet)) return; await new Promise((r) => { setTimeout(r, 50); }); } throw new Error(`Waited too long for ${what}`); };
 /** Lets go of files from the computer above something. */
 const dropOn = (place, files) => place.evaluate((el, all) => {
   const data = new DataTransfer();
@@ -325,6 +327,32 @@ inBrowser('the home page leads to every place, and to what was opened and starre
   await page.getByRole('link', { name: 'Open Home server' }).waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sticks out');
   await picture('home-small');
+}, { skip: skipReal });
+
+inBrowser('cards are all the same size, whatever shape a picture has and however long a name is', async (page, { open, picture, links }) => {
+  const s = await withFiles(links, 'a-very-long-account-name-without-any-gaps@some-organisation.example.com');
+  const names = [[1600, 200], [200, 1600], [900, 900]].map(([w, h]) => [`a name that goes on and on, ${'much_longer_than_a_card_'.repeat(3)}${w}x${h}.png`, w, h]);
+  await open('#/files');
+  for (const [name, w, h] of names) fs.writeFileSync(path.join(s.files, name), Buffer.from(await page.evaluate(async ([x, y]) => { const c = new OffscreenCanvas(x, y); const p = c.getContext('2d'); p.fillStyle = '#74aaff'; p.fillRect(0, 0, x, y); p.fillStyle = '#ffc42e'; p.fillRect(x / 4, y / 4, x / 2, y / 2); return [...new Uint8Array(await (await c.convertToBlob()).arrayBuffer())]; }, [w, h])));
+  /** The sizes of all cards, and whatever sticks out of one. */
+  const look = (cards) => cards.evaluateAll((all) => ({
+    sizes: [...new Set(all.map((c) => { const { width, height } = c.getBoundingClientRect(); return `${Math.round(width)}x${Math.round(height)}`; }))],
+    out: all.flatMap((c) => { const box = c.getBoundingClientRect(); return [...c.querySelectorAll('img, span, button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > box.right + 1 || r.left < box.left - 1 || r.bottom > box.bottom + 1); }).map((e) => e.outerHTML.slice(0, 80)); }),
+  }));
+  const seen = (place) => soon(async () => await place.locator('img[data-thumb]').count() >= 3, 'the pictures');
+  await open('#/home');
+  const newest = page.getByRole('region', { name: 'Newest files' });
+  await seen(newest);
+  await picture('home-shapes');
+  const home = await look(newest.getByRole('listitem'));
+  assert.deepEqual([home.sizes.length, home.out], [1, []], JSON.stringify(home));
+  await open(`#/files/${s.id}`);
+  await page.getByRole('radio', { name: 'Grid', exact: true }).click();
+  const files = page.getByRole('region', { name: 'Files', exact: true });
+  await seen(files);
+  await picture('files-shapes');
+  const grid = await look(files.getByRole('listitem'));
+  assert.deepEqual([grid.sizes.length, grid.out], [1, []], JSON.stringify(grid));
 }, { skip: skipReal });
 
 inBrowser('a click opens, or ticks once something is ticked, and folders remember how they are shown', async (page, { open, picture, links }) => {
@@ -1102,7 +1130,9 @@ inBrowser('a PDF is marked, signed, filled in and put in another order', async (
   await page.getByText('Not saved yet').waitFor();
   await button(page, 'Text').click();
   await page.mouse.click(x + 20, y + 120);
-  await page.keyboard.type('Checked');
+  // The box puts the cursor in itself once it's drawn. Nobody types faster than that.
+  await page.locator('.freeTextEditor .internal:focus').waitFor();
+  await page.keyboard.type('Checked', { delay: 30 });
   await button(page, 'Draw').click();
   await drag([x + 20, y + 200], [x + 90, y + 240], [x + 160, y + 200]);
   await page.locator('input[type=file][accept*="image/png"]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo });
