@@ -125,6 +125,7 @@ const REFUSED = {
   bad_share: () => ['This can\'t be shared', '', 'Choose up to 200 files and folders.'],
   bad_address: () => ['This domain can\'t be used', '', 'Type a domain or subdomain, such as files.example.com'],
   cloudflare_token: () => ['Cloudflare doesn\'t accept this token', '', 'Make a new one there with the template "Edit zone DNS", choose your domain in it, and copy all of it.'],
+  duckdns_token: () => ['DuckDNS doesn\'t accept this name or token', '', 'At DuckDNS, check that the name is in your list of domains. Then copy the token from the top of that page.'],
   certificate_busy: () => ['The server is getting a certificate already', '', 'Wait a minute, then try again.'],
   too_large: ({ limit }) => ['This file is too large for the server', limit ? `Its limit is ${Math.floor(limit / 1024 / 1024) || '<1'} MB.` : '', 'Raise MAX_FILE_SIZE in the .env file on the server, then restart DevDrop there.'],
   disk_full: () => ['The server is full', '', 'Delete something there and empty its trash, or give the server more space.'],
@@ -247,18 +248,29 @@ function domainOf(text) {
   try { const url = new URL(`https://${typed}`); if (typed && url.pathname === '/' && !url.search && !url.hash && !url.username && url.hostname.includes('.') && !isIP(url.hostname) && !url.hostname.startsWith('[')) return url; } catch { /* Not an address. */ }
   throw new Problem('This domain can\'t be used', '', 'Type a domain or subdomain, such as files.example.com');
 }
+/** A name at DuckDNS, typed with or without the rest of its address. */
+function duckOf(text) {
+  const name = String(text).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '').replace(/\.duckdns\.org$/, '');
+  if (/^[a-z\d-]{1,63}$/.test(name)) return name;
+  throw new Problem('This isn\'t a name at DuckDNS', '', 'Type the name you added there, such as my-files');
+}
 const NO_CERTIFICATE = {
   cloudflare_token: REFUSED.cloudflare_token,
   cloudflare_zone: ({ host }) => [`Cloudflare doesn't know ${host}`, 'The domain isn\'t in that account, or the token isn\'t for it.', 'In Cloudflare, add the domain first. Then make a token with the template "Edit zone DNS" and choose the domain in it.'],
   cloudflare_pending: () => ['This domain isn\'t active at Cloudflare yet', '', 'Where you bought it, set the name servers that Cloudflare shows. It can take some hours until that works.'],
   cloudflare_taken: ({ host, detail }) => [`${host} is used for something else`, `Its record at Cloudflare leads to ${detail}.`, 'Choose another subdomain, or delete that record in Cloudflare if you don\'t need it.'],
   cloudflare_failed: ({ detail }) => ['Cloudflare refused the change', detail, 'Check that the token was made with the template "Edit zone DNS".'],
+  duckdns_token: REFUSED.duckdns_token,
+  duckdns_record: ({ host, duck, detail }) => ['The second record isn\'t there yet', detail ? `_acme-challenge.${host} leads to ${detail}.` : `There is no CNAME record for _acme-challenge.${host}.`, `At your domain provider, let it lead to ${duck}.duckdns.org. If you just added it, wait a few minutes and try again.`],
+  duckdns_failed: ({ detail }) => ['DuckDNS didn\'t answer', detail, 'Try again in a few minutes.'],
   certificate_failed: ({ detail }) => ['The server couldn\'t get a certificate', detail, 'Check that the server can reach the internet, then try again in an hour. Too many tries are blocked for a while.'],
 };
-/** A server that does HTTPS itself gets a certificate that browsers know. It makes the records for that at Cloudflare. */
-async function getCertificate(to, url, token, { pause, ...more }) {
-  const { target } = await address(to, more);
-  let { certificate } = await manage(to, 'POST', 'address/certificate', { ...more, body: { url, token, target } });
+/** A server that does HTTPS itself gets a certificate that browsers know. It makes the records for that at Cloudflare, or uses a name at DuckDNS that the domain already leads to. */
+async function getCertificate(to, url, token, duck, { pause, ...more }) {
+  const { target, certificate: can } = await address(to, more);
+  // An older server would take the token for one of Cloudflare, and send it there.
+  if (duck && !can?.ways?.includes('duckdns')) await oldServer(Promise.reject(coded('old', new Error())), 'domains could stay at any provider');
+  let { certificate } = await manage(to, 'POST', 'address/certificate', { ...more, body: { url, token, target, ...(duck && { duck }) } });
   for (const ends = Date.now() + 5 * 60_000; certificate.busy; ({ certificate } = await manage(to, 'GET', 'address', more))) {
     if (Date.now() > ends) throw new Problem('The server is still waiting for its certificate', '', 'Try again in a few minutes.');
     await new Promise((r) => { setTimeout(r, pause); });
@@ -266,9 +278,9 @@ async function getCertificate(to, url, token, { pause, ...more }) {
   if (certificate.problem) throw new Problem(...(NO_CERTIFICATE[certificate.problem.code] ?? NO_CERTIFICATE.certificate_failed)(certificate.problem));
 }
 /** Makes links begin with a domain, once it's sure that it leads to this server. The first time, the server gets a certificate for it meanwhile. */
-export async function useDomain(to, text, { lookup, token, patience = 60_000, pause = 3000, ...more } = {}) {
+export async function useDomain(to, text, { lookup, token, duck, patience = 60_000, pause = 3000, ...more } = {}) {
   const { hostname, port, origin } = domainOf(text);
-  if (token) await getCertificate(to, origin, token.trim(), { pause, ...more });
+  if (token) await getCertificate(to, origin, token.trim(), duck && duckOf(duck), { pause, ...more });
   const { proof } = await oldServer(manage(to, 'POST', 'address/try', { ...more, body: { url: origin } }));
   const { port: usual } = new URL(to.address);
   // A server that does HTTPS itself has the same port with every domain.
@@ -286,7 +298,7 @@ export async function useDomain(to, text, { lookup, token, patience = 60_000, pa
         if (more.signal?.aborted || err instanceof Problem) throw err;
         const code = err.code ?? '';
         // A record that was made just now may not be known everywhere yet.
-        if (!token && (code === 'ENOTFOUND' || code === 'ENODATA')) throw new Problem('This domain doesn\'t lead anywhere yet', `There is no record for ${hostname}.`, 'Add the record at your domain provider, wait a few minutes, then try again.');
+        if ((!token || duck) && (code === 'ENOTFOUND' || code === 'ENODATA')) throw new Problem('This domain doesn\'t lead anywhere yet', `There is no record for ${hostname}.`, 'Add the record at your domain provider, wait a few minutes, then try again.');
         waiting = true;
         problem = new Problem('This domain doesn\'t answer yet', isCertificate(code) || code === 'EPROTO' ? 'The server has no certificate for it yet.' : `${url} said ${code || err.message}.`, `Check that the record points to this server and that ${usual ? `port ${usual} is` : 'ports 80 and 443 are'} open there. If you just added it, wait a few minutes and try again.`);
       }

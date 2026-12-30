@@ -1,5 +1,5 @@
 // A domain for the links of a server that does HTTPS itself. It gets its certificate from Pebble, the test server that Let's Encrypt
-// makes for this, and the desktop app's own code sets it up. Only Cloudflare is played here. Started by domain.sh.
+// makes for this, and the desktop app's own code sets it up. Only Cloudflare and DuckDNS are played here. Started by domain.sh.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createPrivateKey, createPublicKey, X509Certificate } from "node:crypto";
@@ -18,6 +18,8 @@ import { der, ECDSA_SHA256, publicPart, sequence, signed } from "../../src/utils
 
 const PORT = 8443;
 const TOKEN = "cloudflare-token-for-tests-0123456789";
+const DUCK = "a7c4d0ad-114e-40ef-ba1d-d217904a50f2";
+const ducks = [];
 const root = path.join(import.meta.dirname, "../..");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "devdrop-domain-"));
 
@@ -26,6 +28,13 @@ const records = new Map();
 const names = (what, body) => fetch(`http://localhost:8055/${what}`, { method: "POST", body: JSON.stringify(body) });
 const cloudflare = http.createServer(async (req, res) => {
     const say = (status, result) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify({ success: status < 300, result, errors: [] }));
+    if (req.url.startsWith("/duckdns/")) {
+        const { domains, token, txt, clear } = Object.fromEntries(new URL(req.url, "http://x").searchParams);
+        const good = domains === "my-files" && token === DUCK && txt !== undefined;
+        if (good) await (clear ? names("clear-txt", { host: "my-files.duckdns.org." }) : names("set-txt", { host: "my-files.duckdns.org.", value: txt }));
+        ducks.push(txt);
+        return res.end(good ? "OK" : "KO");
+    }
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return say(403);
     const url = new URL(req.url, "http://x");
     if (url.pathname === "/zones") return say(200, url.searchParams.get("name") === "example.com" ? [{ id: "z", status: "active", name_servers: ["127.0.0.1"] }] : []);
@@ -73,6 +82,8 @@ const visit = (servername) => new Promise((resolve, reject) => {
     const line = tls.connect({ host: "127.0.0.1", port: PORT, servername }, () => { resolve(line.getPeerCertificate()); line.destroy(); }).on("error", reject);
 });
 
+const NONE = { ways: ["cloudflare", "duckdns"], way: null, host: null, until: null, busy: false, problem: null };
+
 /** What a browser gets, which knows nothing but the link. */
 const open = (url, { method = "GET", headers, body } = {}) => new Promise((resolve, reject) => {
     https.request(url, { method, headers, lookup, agent: false }, async (res) => {
@@ -98,7 +109,7 @@ test("a server with its own certificate gets one that browsers know for a domain
     const { secret } = await connect({ address: at, secret: link.secret }, { name: "Test" });
     const to = { address: at, secret };
     const use = (domain, token = TOKEN) => useDomain(to, domain, { lookup, token, pause: 200, patience: 5000 });
-    assert.deepEqual((await address(to)).certificate, { host: null, until: null, busy: false, problem: null });
+    assert.deepEqual((await address(to)).certificate, NONE);
 
     await assert.rejects(use("files.example.com", "short"), { title: /doesn't accept this token/ });
     await assert.rejects(use("files.example.com", "x".repeat(40)), { title: /doesn't accept this token/ });
@@ -153,7 +164,28 @@ test("a server with its own certificate gets one that browsers know for a domain
     assert.ok(got.body.equals(word));
 
     // And the usual address again
-    assert.deepEqual((await usualAddress(to)).certificate, { host: null, until: null, busy: false, problem: null });
+    assert.deepEqual((await usualAddress(to)).certificate, NONE);
     await assert.rejects(visit("files.example.com"));
     assert.ok(!fs.existsSync(file));
+
+    // A domain that stays at another provider. Its owner makes two records, and one of them leads to a name at DuckDNS.
+    const elsewhere = (duck, token = DUCK) => useDomain(to, "files.example.net", { lookup, token, duck, pause: 200, patience: 5000 });
+    await assert.rejects(elsewhere("my files"), { title: /isn't a name at DuckDNS/ });
+    await assert.rejects(elsewhere("my-files"), { title: /second record isn't there/ });
+    await names("set-cname", { host: "_acme-challenge.files.example.net", target: "other.duckdns.org" });
+    await assert.rejects(elsewhere("my-files"), (err) => /second record isn't there/.test(err.title) && /other\.duckdns\.org/.test(err.detail));
+    assert.deepEqual(ducks, [], "nothing is sent there before the record is right");
+    await names("set-cname", { host: "_acme-challenge.files.example.net", target: "my-files.duckdns.org" });
+    await assert.rejects(elsewhere("my-files", "b".repeat(36)), { title: /DuckDNS doesn't accept/ });
+    const other = await elsewhere("https://My-Files.duckdns.org/");
+    assert.deepEqual([other.url, other.trusted, other.certificate.host, other.certificate.way], [`https://files.example.net:${PORT}`, true, "files.example.net", "duckdns"]);
+    assert.equal(ducks.at(-1), "", "the proof is gone");
+
+    // It is renewed the same way
+    const held = JSON.parse(fs.readFileSync(file, "utf8"));
+    await stop();
+    fs.writeFileSync(file, JSON.stringify({ ...held, cert: endingToday(held.key) }));
+    await start();
+    for (let tries = 0; !shown.includes("Got a certificate") && tries < 300; tries++) await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal((await visit("files.example.net")).subjectaltname, "DNS:files.example.net");
 });

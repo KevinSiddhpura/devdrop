@@ -18,10 +18,12 @@ function GroupField({ value, onChange }) {
 }
 
 /** A form in a window that stays open, with what went wrong, until it worked. With `onStop`, it can be closed while it's busy. With `go`, it starts by itself. */
-export function FormDialog({ title, about, yes, busyText = 'One moment…', ready = true, go, onSave, onStop, onClose, children }) {
+/** With another `way`, an error of before says nothing any more. */
+export function FormDialog({ way, title, about, yes, busyText = 'One moment…', ready = true, go, onSave, onStop, onClose, children }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const save = async () => { setBusy(true); setError(null); try { await onSave(); onClose(); } catch (e) { setError(e); setBusy(false); } };
+  useEffect(() => setError(null), [way]);
   const gone = useRef(false);
   useEffect(() => { if (go && !gone.current) { gone.current = true; save(); } }, []);
   const leave = () => { if (busy && !onStop) return; onStop?.(); onClose(); };
