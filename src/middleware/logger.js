@@ -32,8 +32,11 @@ function describe(req, status) {
         case "PUT /api/link": return done(`${req.body?.off ? "Turned off" : "Limited"} the link of ${req.body?.path}`);
         case "DELETE /api/link": return done(`Opened the usual link of ${name} again`);
         case "POST /api/shares": return done(`Shared ${req.body?.paths?.length === 1 ? req.body.paths[0] : `${req.body?.paths?.length} things`}`);
+        case "POST /api/requests": return done(`Made a link that asks for files for ${req.body?.path || "the top folder"}`);
         case "DELETE /api/trash": return done("Emptied the trash");
     }
+    if (req.method === "PUT" && /^\/s\/[\w-]+\/put$/.test(address)) return done(`Received a file from a visitor${size ? ` (${formatBytes(size).replace(".00 ", " ")})` : ""}`);
+    if (req.method === "POST" && /^\/api\/versions\/[^/]+\/use$/.test(address)) return done("Put an older version of a file back");
     if (req.method === "DELETE" && address.startsWith("/api/devices/")) return done("Disconnected a computer");
     if (req.method === "DELETE" && address.startsWith("/api/shares/")) return done("Removed a share");
     if (req.method === "DELETE" && address.startsWith("/files/")) return done(`Moved ${name} to the trash`);

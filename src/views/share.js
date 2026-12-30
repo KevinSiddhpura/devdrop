@@ -56,14 +56,23 @@ const plain = (title, text) => page(title, `<section class="hero"><div class="pa
 export const gone = () => plain("This link doesn’t work any more", "It has ended, or the files were removed. Ask the person who sent it to you for a new one.");
 export const busy = () => plain("Too many downloads at once", "Wait a minute, then go back and try again. You can also download the files one by one.");
 
-export function passwordPage({ id = "", key }, wrong) {
-    const title = key ? "These files need a password" : "This file needs a password";
+export function passwordPage({ id = "", key, into }, wrong) {
+    const title = into !== undefined ? "Sending files here needs a password" : key ? "These files need a password" : "This file needs a password";
     return page(title, `<section class="hero"><div class="pad"><h1>${title}</h1>
 <form method="post" action="/s/${escape(id)}">
 <label for="password">Password</label>
 <div class="field"><input id="password" name="password" type="password" autocomplete="off" maxlength="200" required autofocus${wrong ? ' aria-invalid="true" aria-describedby="wrong"' : ""}><button class="button">Open</button></div>
 ${wrong ? `<p class="wrong" id="wrong" role="alert">${wrong}</p>` : '<p class="soft">You get it from the person who sent you the link.</p>'}
 </form></div>${logo(wrong ? "hanging shake" : "hanging")}</section>`, { kind: "alone" });
+}
+
+/** For somebody who was asked for files. It says nothing about what is in the folder. */
+export function askPage(share, most) {
+    const title = escape(share.name);
+    return page(share.name, `<section class="hero ask" data-to="/s/${share.id}/put" data-most="${most}"><div class="pad"><h1${share.name.length > 24 ? ' class="long"' : ""}>${title}</h1><p class="soft">Only the person who sent you this link sees your files. Each can have up to ${size(most)}.</p>
+<p class="actions"><label class="button" hidden><input type="file" multiple>Choose files</label></p><noscript><p class="wrong">Sending files needs JavaScript. Turn it on in your browser, then load this page again.</p></noscript>
+<p class="said" role="status"></p></div>${logo("hanging")}</section>
+<ul class="sent" aria-label="Your files" hidden></ul>`, { ends: share.expires, kind: "alone" });
 }
 
 /** What a link needs for looking at the file behind it. Without scripts, it opens what the browser knows and downloads the rest. */

@@ -12,6 +12,87 @@ function make(tag, className, text = "") {
     return one;
 }
 
+// ---------- sending files to somebody who asked for them ----------
+const ask = document.querySelector(".ask");
+if (ask) {
+    const [button, picker, said, sent] = [ask.querySelector("label.button"), ask.querySelector("input[type=file]"), ask.querySelector(".said"), document.querySelector(".sent")];
+    const most = Number(ask.dataset.most);
+    const WHY = {
+        too_large: "It’s too large", full: "This link takes no more files. Ask for a new one", bad_name: "Its name can’t be used. Rename it, then try again",
+        gone: "This link doesn’t work any more", pass: "Load this page again, then choose the file once more", failed: "It didn’t work. Try again"
+    };
+    const waiting = [];
+    let [going, done, wrong] = [0, 0, 0];
+    const count = (n) => `${n.toLocaleString()} file${n === 1 ? "" : "s"}`;
+    const tell = () => {
+        const left = going + waiting.length;
+        ask.classList.toggle("landing", !left && done > 0 && !wrong);
+        said.textContent = left ? `Sending ${count(left)}. Leave this page open.` : [done && `${count(done)} sent. Thank you!`, wrong && `${count(wrong)} not sent.`].filter(Boolean).join(" ");
+    };
+    const send = ({ file, state, meter, again }) => new Promise((over) => {
+        const way = new XMLHttpRequest(); // It says how much is sent already
+        const end = (code) => {
+            const good = code === null;
+            state.textContent = good ? "Sent" : WHY[code] ?? WHY.failed;
+            state.parentElement.className = good ? "good" : "bad";
+            meter.value = good ? 1 : 0;
+            if (good) done++; else wrong++;
+            again.hidden = good || code !== "failed";
+            over();
+        };
+        way.upload.addEventListener("progress", (e) => { if (e.total) { meter.value = e.loaded / e.total; state.textContent = `${Math.floor(e.loaded / e.total * 100)}%`; } });
+        way.addEventListener("load", () => {
+            if (way.status === 201) return end(null);
+            let code = "failed";
+            try { code = JSON.parse(way.responseText).code ?? code; } catch { /* Something in front of DevDrop answered */ }
+            end(way.status === 413 ? "too_large" : code);
+        });
+        for (const name of ["error", "abort", "timeout"]) way.addEventListener(name, () => end("failed"));
+        way.open("PUT", `${ask.dataset.to}?name=${encodeURIComponent(file.name)}`);
+        way.send(file);
+    });
+    const next = async () => {
+        if (going >= 2 || !waiting.length) return tell();
+        going++;
+        const one = waiting.shift();
+        next();
+        await send(one);
+        going--;
+        next();
+    };
+    const add = (files) => {
+        for (const file of files) {
+            const [row, state, meter, again] = [make("li"), make("span", "state", "Waiting"), make("progress"), make("button", "again", "Try again")];
+            meter.max = 1;
+            meter.value = 0;
+            meter.setAttribute("aria-label", file.name);
+            again.type = "button";
+            again.hidden = true;
+            row.append(make("span", "name", file.name), state, again, meter);
+            sent.append(row);
+            const one = { file, state, meter, again };
+            again.addEventListener("click", () => { wrong--; again.hidden = true; row.className = ""; waiting.push(one); next(); });
+            if (file.size > most) { wrong++; row.className = "bad"; state.textContent = WHY.too_large; } else waiting.push(one);
+        }
+        sent.hidden = !sent.children.length;
+        next();
+    };
+    button.hidden = false;
+    picker.addEventListener("change", () => { add([...picker.files]); picker.value = ""; });
+    addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); ask.classList.add("over"); } });
+    addEventListener("dragleave", (e) => { if (!e.relatedTarget) ask.classList.remove("over"); });
+    addEventListener("drop", (e) => {
+        e.preventDefault();
+        ask.classList.remove("over");
+        // A folder looks like a file, but can't be read as one
+        const items = [...e.dataTransfer.items].filter((one) => one.kind === "file");
+        const files = items.filter((one) => !one.webkitGetAsEntry?.()?.isDirectory).map((one) => one.getAsFile());
+        if (files.length) add(files);
+        if (files.length < items.length) said.textContent = "Folders can’t be sent. Open the folder and choose the files in it.";
+    });
+    addEventListener("beforeunload", (e) => { if (going || waiting.length) e.preventDefault(); });
+}
+
 // ---------- list or grid ----------
 const list = document.querySelector(".files");
 const tools = document.querySelector(".tools");

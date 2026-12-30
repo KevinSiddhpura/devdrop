@@ -37,9 +37,12 @@ The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected 
 | `PUT /api/link` | Limits who can open the file in `{"path"}`: `expires` is a time or `null`, `password` a text or `null`, and `"off": true` turns the link off. Returns the file with its `url`. What you leave out stays as it is |
 | `DELETE /api/link?path=` | Takes the limits away, so that the usual link works again |
 | `POST /api/shares` | Puts the files and folders in `{"paths"}` behind one link, with a `name`, `expires` and `password`. Returns the share with its `id` and `url` |
-| `GET /api/shares` | Everything that is shared, with how often it was `opened` and its `downloads` |
+| `GET /api/shares` | Everything that is shared, with how often it was `opened` and its `downloads`: `items`, the `links` of single files, and `requests` with how many files were `received` |
 | `PUT /api/shares/:id` | Changes `name`, `expires`, `password` or `off`. Turned on again, it has a new `url` |
 | `DELETE /api/shares/:id` | Stops sharing. The files stay |
+| `POST /api/requests` | Makes a link that asks for files: whoever has it can put files into the folder `{"path"}`, and sees nothing of what is there. Takes a `name`, `expires` and `password` too, and is changed and removed like a share. Each link takes up to 1,000 files and 20 GB |
+| `GET /api/versions?path=` | The older versions of a file, newest first. They are what was replaced and is still in the trash |
+| `GET /api/versions/:id/content`, `POST /api/versions/:id/use` | Downloads an older version, or puts it in the place of the file, which becomes an older version itself |
 | `GET /api/address`, `PUT /api/address`, `DELETE /api/address` | What links begin with, using the domain in `{"url"}`, and using `DOMAIN` again |
 | `POST /api/address/try` | Has to come before that, with the same `{"url"}`. `/.well-known/devdrop` at the domain then has to answer with the `proof` it returns |
 | `POST /api/address/certificate` | On a server that does HTTPS itself, starts getting a certificate for `{"url", "token", "target"}`, with a Cloudflare token and what the domain has to lead to, such as `{"type": "A", "value": "192.0.2.1"}`. With `"duck"`, a name at DuckDNS, the token is for that, and the owner makes the records. `GET /api/address` then says how it goes, under `certificate` |

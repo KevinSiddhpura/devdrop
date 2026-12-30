@@ -231,3 +231,25 @@ test("request logs older than 30 days are deleted, and nothing else in their fol
     assert.equal(fs.existsSync(path.join(logs, day(31))), false);
     for (const name of [day(29), "2020-01-01.txt", "mine.log"]) assert.ok(fs.existsSync(path.join(logs, name)), name);
 });
+
+test("older versions of a file can be read and put back, and go along when it's renamed", async () => {
+    const of = async (name) => (await api("GET", `versions?path=${encodeURIComponent(name)}`)).body.items;
+    const save = (text) => request("/api/content?path=letter.txt&conflict=replace", { method: "PUT", body: text, token: ADMIN });
+    await save("one");
+    assert.deepEqual(await of("letter.txt"), []);
+    await save("two two");
+    await save("three");
+    const [second, first] = await of("letter.txt");
+    assert.deepEqual([second.bytes, first.bytes], [7, 3]);
+    assert.equal(await (await request(`/api/versions/${first.id}/content`, { token: ADMIN })).text(), "one");
+    assert.ok([401, 403].includes((await request(`/api/versions/${first.id}/content`)).status));
+    for (const id of ["x", "..%2F..", "00000000-0000-0000-0000-000000000000"]) assert.equal((await request(`/api/versions/${id}/content`, { token: ADMIN })).status, 404);
+
+    await api("POST", "move", { json: { from: "letter.txt", to: "post.txt" } });
+    assert.deepEqual([(await of("letter.txt")).length, (await of("post.txt")).length], [0, 2]);
+    assert.equal((await api("POST", `versions/${first.id}/use`)).body.path, "post.txt");
+    assert.equal(fs.readFileSync(path.join(uploads, "post.txt"), "utf8"), "one");
+    assert.deepEqual((await of("post.txt")).map((v) => v.bytes).sort(), [5, 7], "the one before is kept");
+    await api("DELETE", "items?path=post.txt");
+    assert.equal((await api("POST", `versions/${second.id}/use`)).status, 404, "there is nothing to replace");
+});

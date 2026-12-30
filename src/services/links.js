@@ -34,7 +34,7 @@ export function linkOf(value) {
 }
 
 /** Every file with a link that ends or needs a password. */
-export const listLinks = () => links.filter((one) => one.id).map(({ path }) => ({ path, ...linkOf(path) }));
+export const listLinks = () => links.filter((one) => one.id).map(({ path, opened = 0, lastOpened = null, downloads = 0 }) => ({ path, ...linkOf(path), opened, lastOpened, downloads }));
 
 /** Whether the usual address of a file must not work. */
 export const isLimited = (value) => of(value) !== undefined || isShared(value);
@@ -56,7 +56,10 @@ export async function limit(value, { off = false, expires, password }) {
             path: value,
             id: kept?.id ?? newCode(),
             expires: expires === undefined ? kept?.expires ?? null : toTime(expires),
-            password: secret === undefined ? kept?.password ?? null : secret
+            password: secret === undefined ? kept?.password ?? null : secret,
+            opened: kept?.opened ?? 0,
+            lastOpened: kept?.lastOpened ?? null,
+            downloads: kept?.downloads ?? 0
         };
     save([...links.filter((one) => one !== of(value)), link]);
 }
@@ -81,3 +84,21 @@ export function remember(value, limits) {
 
 /** The link behind an address, or null once it has ended. */
 export const findLink = (id) => links.find((one) => one.id !== null && one.id === id && !ended(one)) ?? null;
+
+// Written down a moment later, so many visitors at once do not keep the disk busy
+let later = null;
+/** Somebody opened a link, or downloaded its file. */
+export function countLink(id, what = "opened") {
+    const link = links.find((one) => one.id === id);
+    if (!link) return;
+    link[what] = (link[what] ?? 0) + 1;
+    if (what === "opened") link.lastOpened = new Date().toISOString();
+    later ??= setTimeout(() => {
+        later = null;
+        try {
+            saveList(FILE, links);
+        } catch (err) {
+            console.error("Failed to save how often links were opened:", err.message);
+        }
+    }, 1000);
+}

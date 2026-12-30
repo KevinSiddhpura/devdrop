@@ -112,6 +112,25 @@ input:focus-visible { outline-offset: -2px; }
 .grid .get { min-height: 2.75rem; padding: 0 1rem 0.5rem; }
 @media (max-width: 619px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid .mark b { width: 5rem; height: 5rem; } }
 
+/* Files that somebody was asked for */
+.ask label { position: relative; cursor: pointer; }
+.ask input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.ask label:focus-within { outline: 2px solid var(--blue); outline-offset: 3px; }
+.said { margin-top: 1rem; font-weight: 500; }
+.over .stage { box-shadow: inset 0 0 0 3px var(--blue); }
+.landing .block { translate: none; }
+.sent { list-style: none; margin: 0 0 3rem; padding: 0; border-top: 1px solid var(--line); }
+.sent li { position: relative; display: flex; align-items: center; gap: 0 1.25rem; min-height: 3.5rem; padding: 0.75rem clamp(1.25rem, 4vw, 3rem); border-bottom: 1px solid var(--line); }
+.sent .name { flex: 1; }
+.state { color: var(--soft); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.good .state { color: #8fd694; } .bad .state { color: #ffb0a8; }
+.again { min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--ink); font: 500 0.9375rem Inter, sans-serif; text-decoration: underline; text-decoration-color: var(--blue); text-underline-offset: 0.25em; cursor: pointer; }
+.sent progress { position: absolute; inset: auto 0 -1px; width: 100%; height: 2px; border: 0; appearance: none; background: none; }
+.sent progress::-webkit-progress-bar { background: none; }
+.sent progress::-webkit-progress-value { background: var(--blue); }
+.sent progress::-moz-progress-bar { background: var(--blue); }
+.good progress { visibility: hidden; }
+
 .viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--stage); color: var(--ink); }
 .viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .bar { display: flex; align-items: stretch; min-height: 3.5rem; border-bottom: 1px solid var(--line); background: var(--bg); }
@@ -166,6 +185,8 @@ thead th:first-child { left: 0; z-index: 2; min-width: 3rem; }
     .landed .left { animation-delay: 0.15s; } .landed .middle { animation-delay: 0.32s; } .landed .right { animation-delay: 0.49s; } .landed .file { animation-delay: 0.85s; }
     .hanging .block { animation: hang 4s ease-in-out infinite alternate; }
     .hanging .left { animation-delay: -1.1s; } .hanging .middle { animation-delay: -2.3s; } .hanging .right { animation-delay: -3.2s; }
+    .ask .block { transition: translate 0.6s cubic-bezier(0.5, 0, 0.9, 0.6); }
+    .ask.landing .block { animation: none; }
     .shake { animation: shake 0.45s; }
     .button { transition: background-color 0.15s, transform 0.15s; }
     .button:active { transform: translateY(2px); }
