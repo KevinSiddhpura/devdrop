@@ -251,7 +251,7 @@ export function Pdf({ name, bytes, onError, edit, plain }) {
         </form>
       </div>
       {edit && doc && <EditBar key={past.current.length} mode={mode} can={{ undo: can.undo || past.current.length > 0, redo: can.redo }} on={tools} />}
-      <div className="flex min-h-[70vh] flex-1 in-[.screen]:min-h-0">
+      <div className="flex min-h-[max(20rem,calc(100dvh-11.8rem))] flex-1 in-[.screen]:min-h-0">
         {pages && doc && <nav aria-label="Pages" className="w-44 shrink-0 overflow-y-auto border-r"><ol>{Array.from({ length: doc.numPages }, (_, i) => <Small key={i} doc={doc} n={i + 1} shape={shape} here={page === i + 1} onGo={() => go(i + 1)} edit={small} />)}</ol>{edit && <div className="p-3"><Button size="sm" variant="outline" className="w-full px-2" disabled={busy} onClick={() => setDialog(['pages', doc.numPages - 1])}><FilePlus aria-hidden="true" />Add pages</Button></div>}</nav>}
         <div className="relative min-w-0 flex-1 bg-sunken">
           <div ref={container} tabIndex={0} aria-label={name} role="document" onCopyCapture={copyAll} className="pdf-pages absolute inset-0 overflow-auto outline-none"><div className="pdfViewer" /></div>

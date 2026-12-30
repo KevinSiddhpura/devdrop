@@ -86,7 +86,7 @@ function Shared({ servers }) {
 
 /** How much is in each connection, and how much still fits where that's known. */
 const Space = ({ saved }) => (
-  <Section title="Space used" bare meta={<More to="files">See all</More>}>
+  <Section title="Space used" bare meta={saved.length > 6 && <More to="files">See all</More>}>
     <ul className="rows">{saved.slice(0, 6).map((c) => {
       const Icon = iconOf(c);
       const part = c.about?.limit ? Math.min(1, c.about.size / c.about.limit) : null;

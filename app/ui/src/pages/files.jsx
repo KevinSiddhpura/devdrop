@@ -108,14 +108,15 @@ function Browser({ connection, path, text }) {
   const into = useRef(path); // Where what's picked goes.
   const last = useRef(null); // What was chosen last. With Shift, everything from there on is chosen.
 
-  useEffect(() => { setItems(null); setFilter({}); setPicked(new Set()); setMarked(null); setShown(SHOWN); }, [path, text]);
+  useEffect(() => setItems(null), [path]);
+  useEffect(() => { setFound(null); setFilter({}); setPicked(new Set()); setMarked(null); setShown(SHOWN); }, [path, text]);
   useEffect(() => {
     let mine = true;
     api('files/list', { id, path }).then((r) => { if (mine) { setItems(r.items); setError(null); } }, (e) => { if (mine) setError(e); });
     return () => { mine = false; };
   }, [id, path, touched, connection.status]);
   useEffect(() => {
-    if (!text.trim()) { setFound(null); return undefined; }
+    if (!text) return undefined;
     let mine = true;
     api('files/search', { id, text }).then((r) => mine && setFound(r), (e) => mine && setError(e));
     return () => { mine = false; };
@@ -322,7 +323,7 @@ function Browser({ connection, path, text }) {
       <div className="part-bar flex min-h-11 shrink-0 items-center justify-between gap-4 px-6 py-1"><h2 className="label wrap-anywhere">{name}</h2>{items && !found && <div className="label text-right text-muted-foreground">{plural(items.length, 'thing')}</div>}<span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-px bg-border" /></div>
       <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
         <input ref={picker} type="file" multiple hidden onChange={(e) => { const list = fromPicker(e.target.files); e.target.value = ''; add(into.current, list); }} />
-        <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm"><Plus aria-hidden="true" />New<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={[{ label: 'Folder', keys: 'Ctrl+Shift+N', Icon: FolderPlus, run: () => setNaming({ kind: 'folder' }) }, { label: 'Upload files', keys: 'Ctrl+U', Icon: Upload, run: () => choose(path) }, connection.does.shares && { label: 'Ask for files…', Icon: Inbox, run: () => setAsking(path) }, null, ...files()]} /></DropdownMenuContent></DropdownMenu>
+        <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline"><Plus aria-hidden="true" />New<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={[{ label: 'Folder', keys: 'Ctrl+Shift+N', Icon: FolderPlus, run: () => setNaming({ kind: 'folder' }) }, { label: 'Upload files', keys: 'Ctrl+U', Icon: Upload, run: () => choose(path) }, connection.does.shares && { label: 'Ask for files…', Icon: Inbox, run: () => setAsking(path) }, null, ...files()]} /></DropdownMenuContent></DropdownMenu>
         <div className="ml-auto flex items-center">
           <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant={filtered ? 'outline' : 'ghost'} className={cn(filtered && 'border-to')}><ListFilter aria-hidden="true" />{filtered ? saidOf(filter) : 'Filter'}</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={[...(connection.does.shares ? filters('shared', { yes: 'Shared with a link' }) : []), null, ...filters('kind', KINDS), null, ...filters('since', SINCE)]} /></DropdownMenuContent></DropdownMenu>
           {filtered && act('Show everything again', X, () => setFilter({}))}

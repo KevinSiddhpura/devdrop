@@ -14,7 +14,7 @@ const HOME = { trash: 'files', open: 'files', capture: 'captures' };
 export function TopNav() {
   const { route, update } = useApp();
   // The links fold into a menu in a narrow window, or when the text is made much larger.
-  const wide = useWide(inBar ? 80 : 72);
+  const wide = useWide(inBar ? 72 : 62);
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [route, wide]);
   const cell = 'grid min-w-12 place-items-center border-l text-muted-foreground transition-colors hover:bg-muted hover:text-foreground';

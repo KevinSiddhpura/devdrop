@@ -17,7 +17,7 @@
 <main>
 <article class="text pad">
 <h1>Privacy policy</h1>
-<p class="note">For the DevDrop app for Windows and this website. Last changed on 28 December 2026.</p>
+<p class="note">For the DevDrop app for Windows and this website. Last changed on 30 December 2026.</p>
 <p class="short">DevDrop works on your own computer. Your files and sign-ins go only between your computer and the services you connect. We don't receive them, we don't track you, and we don't sell or share anything about you.</p>
 
 <h2>Who is responsible</h2>
@@ -35,7 +35,7 @@
 <h3>Microsoft OneDrive</h3>
 <p>DevDrop asks for the same kind of access to your OneDrive files and basic account details, and uses it in the same way.</p>
 <h3>Your own servers</h3>
-<p>DevDrop reaches a DevDrop server only when you add its address and connection link. When you connect, it tells that server the name of your computer, so that you can recognise it in the server's list of computers. The server is yours, and we can't see it. It counts how often something you share is opened, and keeps a log of requests with their IP addresses for 30 days.</p>
+<p>DevDrop reaches a DevDrop server only when you add its address and connection link. When you connect, it tells that server the name of your computer, so that you can recognise it in the server's list of computers. The server is yours, and we can't see it. It counts how often something you share is opened, and keeps a log of requests with their IP addresses for 30 days. When you replace a file, it keeps the version before for 30 days. If you make a link that asks for files, what people send through it is saved in the folder you chose, and the server counts those files too. While DevDrop runs, it asks your servers for these counts every few minutes, so that it can tell you when a link was used.</p>
 <p>If you use a domain of yours with a Cloudflare token, your server keeps that token. It uses it to change the domain's records at Cloudflare, and gets a certificate from Let's Encrypt, which lists the domain publicly. If your domain is at another provider, the server can keep a DuckDNS name and token instead, and only shows a proof there each time it gets a certificate. We never see these tokens.</p>
 
 <h2>What is kept on your computer</h2>
@@ -43,11 +43,12 @@
 <ul>
 <li><strong>Your connections:</strong> their names and groups, your account's email address and number, and server addresses.</li>
 <li><strong>Your sign-ins:</strong> the tokens that Google, Microsoft or your server gives DevDrop. They are encrypted with AES-256-GCM, with a key that your Windows account protects. DevDrop never sees your Google or Microsoft password.</li>
-<li><strong>Your settings,</strong> such as the look of the app, how each folder is shown and your download folder. The names of the files and folders you starred, and of the last 20 you opened, are kept with them.</li>
+<li><strong>Your settings,</strong> such as the look of the app, how each folder is shown and your download folder. The names of the files and folders you starred, and of the last 20 you opened, are kept with them. So are the last counts of your links, without the names of the files.</li>
 <li><strong>Captures and recordings of your screen</strong> that you haven't sent yet, up to 10, and a list of the last 100 you sent. DevDrop only captures or records the screen, or reads what you copied, when you press a button or shortcut for it, and sends it only to the connection you chose. While it records, a bar with a Stop button is on the screen. It doesn't record sound. A part of the screen that you pin is only held in memory. Text and QR codes in pictures are read on your computer, and the pictures aren't sent anywhere for that.</li>
 <li><strong>A log</strong> of what the app did and what went wrong. It can contain the names of connections and files, but never sign-ins or what's in your files.</li>
 <li><strong>Files you download,</strong> in the folder you chose.</li>
 <li><strong>Files on their way between two of your connections,</strong> only while DevDrop copies them. Each one is deleted as soon as its copy is done or cancelled, or at the latest when DevDrop starts again.</li>
+<li><strong>Small pictures of the first page</strong> of documents on your own servers, up to 500, so that they show faster. They are deleted when you remove the connection.</li>
 </ul>
 <p>Lists of your files, and files you open to look at or edit, are held in the app's memory while you use them.</p>
 

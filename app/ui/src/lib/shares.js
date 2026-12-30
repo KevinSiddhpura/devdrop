@@ -17,7 +17,7 @@ export const endsSoon = (one) => stateOf(one) === 'open' && Boolean(one.expires)
 export function usedOf(one) {
   if (one.kind === 'request') return one.received ? `${plural(one.received, 'file')}, ${size(one.receivedBytes)}` : 'Nothing sent yet';
   if (one.opened === undefined) return null;
-  return one.opened ? `${plural(one.opened, 'time')}${one.downloads ? `, ${plural(one.downloads, 'download')}` : ''}` : 'Not opened yet';
+  return one.opened ? `Opened ${plural(one.opened, 'time')}${one.downloads ? `, ${plural(one.downloads, 'download')}` : ''}` : 'Not opened yet';
 }
 
 /** Asks first, and then nobody can open them any more. `then` runs right after the yes. */
