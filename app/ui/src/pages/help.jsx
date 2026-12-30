@@ -21,7 +21,7 @@ const QUESTIONS = [
   ['The server doesn\'t accept my token', 'Paste a new connection link instead. If you use a token, take AUTH_TOKEN, not UPLOAD_TOKEN.'],
   ['My browser warns about my server', 'Without a domain, the server makes its own certificate. This app knows it, but browsers don\'t. A domain solves that, and the guide shows how.'],
   ['I deleted something by mistake', 'Open the connection under Files, then Trash. Things stay there for 30 days.'],
-  ['I lost a computer', 'Open the server under Files, then Computers, and remove it. It\'s shut out right away. For Google Drive and OneDrive, remove DevDrop in your account there.'],
+  ['I lost a computer', 'Open the server under Files, then Computers, and remove it. It\'s shut out right away. You can also run sudo devdrop connections and sudo devdrop unlink on the server, or type connections and unlink in the console of its panel. For Google Drive and OneDrive, remove DevDrop in your account there.'],
   ['Where is everything kept?', 'In the data folder next to DevDrop.exe. To move DevDrop, quit it and move the whole folder.'],
   ['How do I quit?', 'Use the power button at the top. Closing the window leaves DevDrop running next to the clock.'],
 ];

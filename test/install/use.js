@@ -27,4 +27,10 @@ else {
     const plain = await fetch("http://127.0.0.1/", { redirect: "manual" });
     assert.ok([301, 308].includes(plain.status) && plain.headers.get("location").startsWith("https://"), "plain HTTP leads to HTTPS");
 }
+
+// Anybody with the server at hand can shut a computer out
+const devdrop = (...args) => execFileSync("/usr/local/bin/devdrop", args, { encoding: "utf8" });
+const [, number] = /^ +(\d+) {3}Test .* In the last hour$/m.exec(devdrop("connections"));
+assert.match(devdrop("unlink", number), /Unlinked Test\./);
+await assert.rejects(list(to, ""));
 console.log("It works");

@@ -1,24 +1,42 @@
 import readline from "node:readline";
 import { styleText } from "node:util";
-import { invite, listDevices } from "./services/devices.js";
+import { invite, listDevices, removeDevice } from "./services/devices.js";
 import { lookForUpdate, upgrade, version } from "./services/upgrade.js";
+import { computers, pickComputer } from "./utils/computers.js";
 import { howToConnect } from "./utils/helpers.js";
 
 const connect = () => console.log(howToConnect(invite().link));
 const help = () => console.log(`  ${styleText("bold", "Commands you can type here")}
-  ${styleText("cyan", "connect")}    Shows a link that connects one more computer
-  ${styleText("cyan", "update")}     Looks for a newer version
-  ${styleText("cyan", "upgrade")}    Installs the newest version and restarts
-  ${styleText("cyan", "stop")}       Stops DevDrop
+  ${styleText("cyan", "connect")}       Shows a link that connects one more computer
+  ${styleText("cyan", "connections")}   Shows all connected computers
+  ${styleText("cyan", "unlink 1")}      Disconnects a computer, by its number or name
+  ${styleText("cyan", "update")}        Looks for a newer version
+  ${styleText("cyan", "upgrade")}       Installs the newest version and restarts
+  ${styleText("cyan", "stop")}          Stops DevDrop
 `);
 
 const good = (text) => console.log(`\n  ${styleText("green", "✓")} ${text}\n`);
 const bad = (text) => console.error(`\n  ${styleText("yellow", "!")} ${text}\n`);
 
+const show = () => console.log(computers(listDevices()));
+function unlink(which) {
+    const { device, problem } = pickComputer(listDevices(), which);
+    if (!problem) {
+        try {
+            removeDevice(device.id);
+        } catch (err) {
+            return bad(`Couldn't unlink ${device.name}: ${err.message}`);
+        }
+        good(`Unlinked ${device.name}. It can't open your files any more.`);
+    }
+    show();
+    if (problem) bad(problem);
+}
+
 async function look() {
     const { newer, date } = await lookForUpdate();
     if (newer === false) good(`This is the newest version${version ? `, from ${version.date}` : ""}.`);
-    else console.log(`\n  ${newer ? `There is a newer version, from ${date}.` : "This copy doesn't know its version."} Type ${styleText("cyan", "upgrade")} to install the newest one.\n`);
+    else console.log(`\n  ${newer ? `There is a newer version, from ${date}.` : "This copy doesn't know its version."} Type ${styleText("cyan", "upgrade")}       to install the newest one.\n`);
 }
 async function renew(restart) {
     // If GitHub can't compare them now, the download still can work
@@ -49,8 +67,11 @@ export function takeCommands(stop, restart) {
     help();
 
     readline.createInterface({ input: process.stdin }).on("line", (line) => {
-        const command = line.trim().toLowerCase();
+        const [, word, rest] = /^(\S*)\s*(.*)$/.exec(line.trim());
+        const command = word.toLowerCase();
         if (command === "connect") connect();
+        else if (command === "connections") show();
+        else if (command === "unlink") unlink(rest);
         else if (command === "update") void only(look, "Couldn't look for a newer version.");
         else if (command === "upgrade") void only(() => renew(restart), "Nothing was changed.");
         else if (command === "stop") stop();

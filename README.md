@@ -39,6 +39,8 @@ These work after either of the two lines above.
 | Command on the server | What it does |
 |---|---|
 | `sudo devdrop connect` | Prints a link for one more computer |
+| `sudo devdrop connections` | Shows all connected computers, and when each was last used |
+| `sudo devdrop unlink 1` | Disconnects a computer, by its number in that list or its name. Your files stay |
 | `sudo devdrop update` | Installs the newest version. Your files and settings stay |
 | `sudo devdrop log` | Shows what went wrong |
 
@@ -61,6 +63,8 @@ Then start the server. The console shows a connection link to paste into the [de
 | In the console | What it does |
 |---|---|
 | `connect` | Shows a link for one more computer |
+| `connections` | Shows all connected computers, and when each was last used |
+| `unlink 1` | Disconnects a computer, by its number in that list or its name. Your files stay |
 | `update` | Looks for a newer version |
 | `upgrade` | Installs the newest version and restarts. Your files and settings stay |
 | `stop` | Stops DevDrop |
@@ -81,7 +85,7 @@ npm run setup
 npm start
 ```
 
-`npm run setup` asks for your public address, then creates a `.env` file with random tokens and prints the one you sign in with. Open the address in your browser and paste the token. For the desktop app, run `npm run connect` and paste the link it prints.
+`npm run setup` asks for your public address, then creates a `.env` file with random tokens and prints the one you sign in with. Open the address in your browser and paste the token. For the desktop app, run `npm run connect` and paste the link it prints. `npm run connections` shows the connected computers, and `npm run unlink 1` disconnects one.
 
 To reach it from other computers in your network, give setup this computer's address with a port, such as `npm run setup -- https://192.168.1.20:3000`. DevDrop then [makes its own certificate](docs/server.md#its-own-certificate).
 
