@@ -18,4 +18,4 @@ export function fits(item, { kind, since }) {
   if (!since) return true;
   return Boolean(item.modified) && new Date(item.modified).getTime() >= new Date().setHours(0, 0, 0, 0) - (Number(since) - 1) * DAY;
 }
-export const saidOf = ({ kind, since }) => [kind && KINDS[kind], since && SINCE[since]].filter(Boolean).join(', ');
+export const saidOf = ({ shared, kind, since }) => [shared && 'Shared', kind && KINDS[kind], since && SINCE[since]].filter(Boolean).join(', ');

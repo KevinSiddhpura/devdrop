@@ -1,5 +1,5 @@
 import { Children, useEffect, useId, useState } from 'react';
-import { ArrowLeft, CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, CircleAlert, CircleCheck, Info, LayoutGrid, List, TriangleAlert } from 'lucide-react';
 import { cn } from 'cn';
 import { backTo } from '@/lib/pages';
 import { useSettings } from '@/lib/settings';
@@ -30,7 +30,7 @@ export function useWide(rem, high = 0) {
 const useFits = () => useWide(72, 38);
 /** A page that's as high as the window. Its Panes take the room that's left, so the buttons below them are always in view.
  *  It's the same element in a small window too. With another one, resizing would start the page again and lose what's typed in it. */
-export const Screen = ({ children }) => <div className={useFits() ? 'screen' : undefined}>{children}</div>;
+export const Screen = ({ children }) => <div className={cn('page', useFits() && 'screen')}>{children}</div>;
 /** The parts of a page next to each other. Each one scrolls by itself if it has to. `cols` is how the width is shared. */
 export function Panes({ cols = '1fr', children }) {
   const fits = useFits();
@@ -42,8 +42,8 @@ export function Section({ n, title, meta, children, className, bare }) {
   return (
     <section aria-label={title}>
       <div className="part-bar flex min-h-11 items-center justify-between gap-4 py-1 px-6">
-        <h2 className="caps">{n && <span className="text-muted-foreground">{n} / </span>}{title}</h2>
-        {meta && <div className="caps text-right text-muted-foreground">{meta}</div>}
+        <h2 className="label">{n && <span className="text-muted-foreground">{n} / </span>}{title}</h2>
+        {meta && <div className="label text-right text-muted-foreground">{meta}</div>}
         <span aria-hidden="true" className="draw absolute inset-x-0 bottom-0 h-px bg-border" />
       </div>
       {bare ? children : <div className={cn('grid gap-5 py-5 px-6', className)}>{children}</div>}
@@ -60,7 +60,7 @@ const CameFrom = () => { const { from } = useApp(); return from && <Back onBack=
 export function Intro({ title, children, art, action, back = <CameFrom /> }) {
   const wide = useWide(action ? 80 : 62);
   return (
-    <header className="enter flex flex-wrap items-center justify-between gap-x-10 gap-y-4 border-b px-6 py-5">
+    <header className="flex flex-wrap items-center justify-between gap-x-10 gap-y-4 border-b px-6 py-5">
       <div className="grid min-w-0 flex-1 basis-96 gap-2">
         {back}
         <h1 className="display text-[clamp(1.875rem,2.7vw,3rem)]">{title}</h1>
@@ -125,9 +125,13 @@ export function Segments({ label, value, onChange, options }) {
   );
 }
 
+export const VIEWS = [['list', 'List', List], ['grid', 'Grid', LayoutGrid]];
+/** List or grid, the same everywhere. */
+export const ViewSwitch = ({ value, onChange }) => <ToggleGroup type="single" className="shrink-0 flex-nowrap" value={value} onValueChange={(v) => v && onChange(v)} aria-label="Show as">{VIEWS.map(([v, name, Icon]) => <ToggleGroupItem key={v} value={v} aria-label={name} title={name} className="min-h-9 px-2.5"><Icon className="size-4" aria-hidden="true" /></ToggleGroupItem>)}</ToggleGroup>;
+
 export const Bar = ({ children }) => <div className="flex flex-wrap items-center gap-3 border-t py-3 px-6">{Children.toArray(children)}</div>;
 export const Row = ({ children, className }) => <div className={cn('flex flex-wrap items-center gap-3', className)}>{children}</div>;
-export const Todo = ({ items }) => <ol className="grid gap-3">{items.map((t, i) => <li key={i} className="flex gap-4"><span aria-hidden="true" className="caps grid size-7 shrink-0 place-items-center rounded-sm border border-input">{i + 1}</span><span>{t}</span></li>)}</ol>;
+export const Todo = ({ items }) => <ol className="grid gap-3">{items.map((t, i) => <li key={i} className="flex gap-4"><span aria-hidden="true" className="label grid size-7 shrink-0 place-items-center rounded-sm border border-input">{i + 1}</span><span>{t}</span></li>)}</ol>;
 
 /** Something that can be opened. */
 export const Fold = ({ title, children, open }) => <Accordion type="single" collapsible defaultValue={open ? 'x' : undefined} className="border-y"><AccordionItem value="x"><AccordionTrigger>{title}</AccordionTrigger><AccordionContent className="grid gap-5 px-1 pt-1">{children}</AccordionContent></AccordionItem></Accordion>;

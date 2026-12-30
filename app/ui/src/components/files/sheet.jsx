@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { darkThemeVariables, init, IronCalc } from '@ironcalc/workbook';
 import '@ironcalc/workbook/style.css';
-import { Dots } from '@/components/common/pixels';
+import { Opening } from '@/components/common/pixels';
 import { listed } from '@/lib/format';
 import { isDark, useSettings } from '@/lib/settings';
 import { openWorkbook, wasm } from '@/lib/workbook';
@@ -39,6 +39,6 @@ export function Sheet({ bytes, onReady, onChange, onNote, onError, readOnly }) {
   const dark = isDark();
   // It forgets the clipboard and what's being typed when it's drawn anew, so that only happens for another theme.
   const screen = useMemo(() => book && <IronCalc model={book.model} themeVariables={dark ? DARK : undefined} canEdit={!readOnly} />, [book, dark]);
-  if (!book) return <p className="flex items-center gap-3 p-6"><Dots />Opening…</p>;
+  if (!book) return <Opening />;
   return <div data-keys="" className="absolute inset-0">{screen}</div>;
 }

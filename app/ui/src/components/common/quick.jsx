@@ -1,6 +1,6 @@
 // Finds anything from anywhere: files in every connection, what was starred or opened lately, connections and pages. Ctrl+K opens it.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, CircleHelp, Search, Server, Settings, Star } from 'lucide-react';
+import { Camera, CircleHelp, House, Search, Server, Settings, Share2, Star } from 'lucide-react';
 import { cn } from 'cn';
 import { api, at, get, set, useApp, visit } from '@/lib/store';
 import { parent } from '@/lib/files';
@@ -10,7 +10,7 @@ import { Dots } from '@/components/common/pixels';
 import { iconFor } from '@/components/files/items';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
-const PAGES = [['connections', 'Connections', Server], ['captures', 'Captures', Camera], ['settings', 'Settings', Settings], ['help', 'Help', CircleHelp]];
+const PAGES = [['home', 'Home', House], ['connections', 'Connections', Server], ['shared', 'Shared', Share2], ['captures', 'Captures', Camera], ['settings', 'Settings', Settings], ['help', 'Help', CircleHelp]];
 const EACH = 12; // How many files of one connection are shown.
 
 export function QuickSearch() {
@@ -82,7 +82,7 @@ function Finder({ onClose }) {
         </div>
         <div ref={list} id="quick" role="listbox" aria-label="Found" className="min-h-0 overflow-y-auto py-2">
           {parts.map(([label, items]) => (
-            <div key={label} role="group" aria-label={label}><p aria-hidden="true" className="caps px-5 pt-3 pb-1 text-muted-foreground">{label}</p>{items.map((one) => {
+            <div key={label} role="group" aria-label={label}><p aria-hidden="true" className="label px-5 pt-3 pb-1 text-muted-foreground">{label}</p>{items.map((one) => {
               const i = ++n;
               return (
                 <div key={one.key} id={`quick-${i}`} role="option" aria-selected={i === now} className={cn('flex min-h-10 cursor-pointer items-center gap-3 px-5', i === now && 'bg-accent')} onPointerMove={() => setHere(i)} onClick={() => choose(one)}>

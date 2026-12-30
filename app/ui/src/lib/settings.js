@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from 'react';
 
-/** `connections` is how the Connections page shows its servers, and `closed` are the groups that are folded up.
+/** `connections` is how the Connections page shows its servers, 'list' or 'grid', and `closed` are the groups that are folded up.
  *  `sidebar` is the width of the list on the Files page, `aside` that of the details there, and `views` is how each folder there is shown. */
-export const DEFAULTS = { theme: 'dark', text: 100, contrast: 'system', motion: 'system', font: 'standard', caps: 'on', spacing: 'normal', targets: 'normal', links: 'plain', sound: 'off', announce: '25', connections: 'rows', closed: [], sidebar: 18, details: true, aside: 18, views: {}, sort: { by: 'name', down: false } };
+export const DEFAULTS = { theme: 'dark', text: 100, contrast: 'system', motion: 'system', font: 'standard', spacing: 'normal', targets: 'normal', links: 'plain', sound: 'off', announce: '25', connections: 'list', closed: [], sidebar: 18, details: true, aside: 18, views: {}, sort: { by: 'name', down: false } };
 export const PRESETS = {
   'Easier to see': { text: 130, contrast: 'high', targets: 'large', links: 'underline' },
-  'Easier to read': { font: 'readable', caps: 'off', spacing: 'wide', text: 115 },
+  'Easier to read': { font: 'readable', spacing: 'wide', text: 115 },
   'Less movement': { motion: 'reduced' },
-  'Screen reader': { announce: '10', sound: 'on', caps: 'off', motion: 'reduced' },
+  'Screen reader': { announce: '10', sound: 'on', motion: 'reduced' },
 };
 const KEY = 'devdrop-settings';
 const media = (q) => window.matchMedia(q);
@@ -29,7 +29,7 @@ function apply() {
   el.style.setProperty('--scale', settings.text / 100);
   Object.assign(el.dataset, {
     contrast: settings.contrast === 'high' || (settings.contrast === 'system' && system.contrast.matches) ? 'high' : 'normal',
-    motion: isStill() ? 'reduced' : 'full', font: settings.font, caps: settings.caps, spacing: settings.spacing, targets: settings.targets, links: settings.links,
+    motion: isStill() ? 'reduced' : 'full', font: settings.font, spacing: settings.spacing, targets: settings.targets, links: settings.links,
   });
   // The Windows app gives the corner with its buttons this colour.
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(el).getPropertyValue('--background').trim());
@@ -42,8 +42,8 @@ export function change(patch) {
 }
 export const current = () => settings;
 const VIEWS = 300; // How many folders are remembered.
-/** How a folder is shown: 'list', 'compact' or 'grid'. */
-export const viewOf = ({ views }, id, path) => views[`${id}/${path}`] ?? 'list';
+/** How a folder is shown: 'list' or 'grid'. */
+export const viewOf = ({ views }, id, path) => (views[`${id}/${path}`] === 'grid' ? 'grid' : 'list');
 export const forgetViews = (id) => change({ views: Object.fromEntries(Object.entries(settings.views).filter(([k]) => !k.startsWith(`${id}/`))) });
 export function setView(id, path, view) {
   const { [`${id}/${path}`]: _, ...rest } = settings.views;

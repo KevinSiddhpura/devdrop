@@ -120,7 +120,7 @@ const REFUSED = {
   bad_path: () => ['This name can\'t be used', '', 'Choose another name.'],
   into_itself: () => ['A folder can\'t be moved into itself', '', 'Choose another folder.'],
   bad_limit: () => ['This link can\'t be made', '', 'Choose another end or password.'],
-  shared: () => ['This file is shared', 'Its usual link doesn\'t work meanwhile, or it would be a way around the password.', 'Remove it under Shared first, or give it a link with a limit.'],
+  shared: () => ['This file is shared', 'Its usual link doesn\'t work meanwhile, or it would be a way around the password.', 'Stop sharing it under Shared first, or give it a link with a limit.'],
   too_many_shares: () => ['Too many things are shared on this server', '', 'Remove some that you don\'t need any more.'],
   bad_share: () => ['This can\'t be shared', '', 'Choose up to 200 files and folders.'],
   bad_address: () => ['This domain can\'t be used', '', 'Type a domain or subdomain, such as files.example.com'],
@@ -216,7 +216,8 @@ const oldServer = (work, before = 'links could have their own domain') => work.c
 
 // ---------- several files and folders behind one link ----------
 const sharing = (work) => oldServer(work, 'files could be shared together');
-export const shares = async (to, more) => (await sharing(manage(to, 'GET', 'shares', more))).items;
+/** `links` are the single files whose link ends or needs a password. A server from before that list doesn't mention them. */
+export const shares = async (to, more) => { const { items, links = [] } = await sharing(manage(to, 'GET', 'shares', more)); return { items, links }; };
 export const addShare = (to, { paths, name, expires, password }, more) => sharing(manage(to, 'POST', 'shares', { ...more, body: { paths, name, expires, password } }));
 /** What isn't mentioned stays: `name`, `expires`, `password` and `off`. */
 export const changeShare = (to, id, wish, more) => sharing(manage(to, 'PUT', `shares/${q(id)}`, { ...more, body: wish }));

@@ -33,6 +33,9 @@ export function linkOf(value) {
     return { url: fileUrl(value), limit: null };
 }
 
+/** Every file with a link that ends or needs a password. */
+export const listLinks = () => links.filter((one) => one.id).map(({ path }) => ({ path, ...linkOf(path) }));
+
 /** Whether the usual address of a file must not work. */
 export const isLimited = (value) => of(value) !== undefined || isShared(value);
 export const hasLimits = () => links.length > 0 || hasShares();

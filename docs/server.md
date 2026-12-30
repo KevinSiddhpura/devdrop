@@ -30,7 +30,7 @@ Settings come from `.env` or from real environment variables, which win. Restart
 
 You can also add a domain later, or a subdomain such as `files.example.com`, only for the links you share:
 
-1. In the desktop app, open **Files**, choose the server, then **Domain for links**.
+1. In the desktop app, open **Shared** and choose **Domain for links**.
 2. Where you bought the domain, add the DNS record that's shown there.
 3. Choose **Check and use it**.
 

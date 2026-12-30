@@ -22,7 +22,7 @@ function ToggleGroupItem({
     <ToggleGroupPrimitive.Item
       data-slot="toggle-group-item"
       className={cn(
-        "-ml-px inline-flex min-h-[calc(var(--control)-.5rem)] shrink-0 items-center justify-center gap-2 border border-input bg-transparent px-4 py-1 caps whitespace-nowrap transition-colors first:ml-0 first:rounded-l-md last:rounded-r-md hover:bg-accent hover:text-accent-foreground focus:z-10 focus-visible:z-10 disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground",
+        "-ml-px inline-flex min-h-[calc(var(--control)-.5rem)] shrink-0 items-center justify-center gap-2 border border-input bg-transparent px-4 py-1 label whitespace-nowrap transition-colors first:ml-0 first:rounded-l-md last:rounded-r-md hover:bg-accent hover:text-accent-foreground focus:z-10 focus-visible:z-10 disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground",
         className
       )}
       {...props}

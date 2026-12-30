@@ -9,16 +9,16 @@
 <link rel="stylesheet" href="style.css">
 <script src="motion.js" defer></script>
 </head>
-<body>
-<div class="frame">
-<header>
-  <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">DevDrop</a>
-  <nav aria-label="Pages"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/KevinSiddhpura/devdrop">GitHub</a></nav>
+<body class="frame home">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+  <a class="brand" href="#main"><img src="icon.svg" alt="" width="32" height="32">DevDrop</a>
+  <nav aria-label="Pages"><a class="part" href="#files">What it does</a><a class="part" href="#google">Your data</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/KevinSiddhpura/devdrop">GitHub</a></nav>
 </header>
-<main>
-<section class="hero pad">
+<main id="main" tabindex="-1">
+<section class="hero pad" data-name="DevDrop">
   <div>
-  <h1>All your files, in one window</h1>
+  <h1>All your files, <em>in one window</em></h1>
   <p>DevDrop is a free Windows app for managing the files you keep in Google Drive, in OneDrive and on your own servers. Connect as many accounts as you like.</p>
   <div class="actions"><a class="button" href="https://github.com/KevinSiddhpura/devdrop">See DevDrop on GitHub</a><span class="note">DevDrop is still being tested. Its first release will appear there.</span></div>
   </div>
@@ -31,8 +31,13 @@
   </button>
   <button class="pause" type="button" hidden>Pause</button>
 </section>
-<div class="shot"><div class="app files" data-play><img src="files.webp" width="1600" height="1025" alt="The Files page of DevDrop, with folders and documents and a menu for making a new Word, Excel, text or Markdown file"><img class="menu" src="menu.webp" width="402" height="295" alt=""></div></div>
-<section class="journey" aria-labelledby="journey">
+<section id="files" class="job" data-name="Files" data-shape="folder">
+  <p class="bar"><b>Files</b></p>
+  <div class="words"><h2>Every account, <em>side by side.</em></h2><p>Browse, search, upload, download, rename, move and delete. Drag files in from your computer, or from one account to another.</p><p>Deleted files go to the trash of the place they were in.</p></div>
+  <div class="show"><div class="app files" data-play><img src="files.webp" width="1600" height="1025" alt="The Files page of DevDrop, with folders and documents and a menu for making a new folder, Word, Excel, text or Markdown file"><img class="menu" src="menu.webp" width="512" height="506" alt=""></div></div>
+</section>
+<section id="journey" class="journey" data-name="One letter">
+  <p class="bar"><b>One letter</b></p>
   <div class="stage" data-step="3" aria-hidden="true"><div class="scene">
     <div class="sheet original"><b>letter.docx</b><i></i><i></i><i></i><i></i></div>
     <div class="sheet copy"><b>letter.docx</b></div>
@@ -41,65 +46,64 @@
     <div class="ground"></div>
   </div></div>
   <div class="steps pad">
-    <h2 id="journey">Follow one letter</h2>
+    <h2>Follow <em>one letter.</em></h2>
     <ol>
       <li><h3>Drop it in</h3><p>Drag it from your computer into any of your drives. All of them are in the same window.</p></li>
       <li><h3>Open it and write</h3><p>It opens inside DevDrop. Saving puts it back where it came from.</p></li>
       <li><h3>Copy it somewhere else</h3><p>Drag it onto another account or your own server. The first one stays where it is.</p></li>
       <li><h3>Send a link</h3><p>One link from your own server can hold a file or a whole folder. It can end after a day, a week or a month, and can ask for a password.</p></li>
-    </ol>
-  </div>
+    </ol>  </div>
 </section>
-<section class="cells">
-  <div data-play><svg viewBox="0 0 120 40" width="120" height="40" aria-hidden="true"><path class="w" d="M0 28h44v12H0z"/><path class="y first" d="M0 12h12v12H0z"/><path class="b second" d="M16 12h12v12H16z"/><path class="y third" d="M32 12h12v12H32z"/></svg><h3>Every account together</h3><p>Connect several Google Drive and OneDrive accounts and your own DevDrop servers, and switch between them without signing out.</p></div>
-  <div data-play><svg viewBox="0 0 120 40" width="120" height="40" aria-hidden="true"><path class="line" d="M1 18v21h30V18M89 18v21h30V18"/><path class="b hop" d="M98 24h12v12H98z"/><path class="y" d="M10 24h12v12H10z"/></svg><h3>Everything you do with files</h3><p>Browse, search, upload, download, rename, move and delete. Drag files in from your computer, or from one folder to another.</p></div>
-  <div data-play><svg viewBox="0 0 120 40" width="120" height="40" aria-hidden="true"><path class="line" d="M1 18v21h30V18"/><path class="b back" d="M10 2h12v12H10z"/></svg><h3>Room for mistakes</h3><p>Deleted files go to the trash of the place they were in. Saving a file in Google Drive or OneDrive keeps its earlier version there for a while.</p></div>
+<section id="write" class="job" data-name="Write" data-shape="pencil">
+  <p class="bar"><b>Write</b></p>
+  <div class="words"><h2>Open a document <em>and just edit it.</em></h2><p>Word and Excel files, Markdown, text and code open inside DevDrop. Change them and save, and they go straight back to where they came from.</p><p>PowerPoint, LibreOffice and old Word and Excel files open for reading, without Office on your computer.</p></div>
+  <div class="show"><div class="app word" data-play><img src="word.webp" width="1640" height="1230" alt="A Word document open for editing in DevDrop"><i class="type one"></i><i class="type two"></i><i class="type three"></i></div></div>
 </section>
-<section class="split">
-  <div class="pad"><h2>Open a document and just edit it</h2><p>Word and Excel files, Markdown, text and code open inside DevDrop. Change them and save, and they go straight back to where they came from.</p><p>PowerPoint, LibreOffice and old Word and Excel files open for reading, without Office on your computer.</p></div>
-  <figure><div class="app word" data-play><img src="word.webp" width="1600" height="1000" alt="A Word document open for editing in DevDrop"><i class="type one"></i><i class="type two"></i><i class="type three"></i></div></figure>
+<section id="sign" class="job" data-name="Sign" data-shape="pen">
+  <p class="bar"><b>Sign</b></p>
+  <div class="words"><h2>Sign a PDF <em>without printing it.</em></h2><p>Highlight, comment, fill in forms and add your signature. Pages can be moved, added and deleted too.</p></div>
+  <div class="show"><div class="app pdf" data-play><img src="pdf.webp" width="1640" height="1230" alt="An agreement open as a PDF in DevDrop, with the tools for highlighting, writing, drawing and signing"><svg class="ink" viewBox="0 0 1640 1230" aria-hidden="true"><path class="marker" d="M921 704h262"/><path class="pen" transform="translate(-180 -110) scale(1.5)" pathLength="100" d="M446 742c10-42 34-78 42-66s-26 62-20 72 30-44 40-42-10 34 2 36 20-34 30-32-6 32 6 32 18-28 26-26-2 26 10 26 14-60 24-64-14 66 0 66 26-30 42-32 24 18 50 6"/></svg></div></div>
 </section>
-<section class="split turned">
-  <div class="pad"><h2>Sign a PDF without printing it</h2><p>Highlight, comment, fill in forms and add your signature. Pages can be moved, added and deleted too.</p></div>
-  <figure><div class="app pdf" data-play><img src="pdf.webp" width="1600" height="1000" alt="An agreement open as a PDF in DevDrop, with the tools for highlighting, writing, drawing and signing"><svg class="ink" viewBox="0 0 1600 1000" aria-hidden="true"><path class="marker" d="M697 547h134"/><path class="pen" pathLength="100" d="M446 742c10-42 34-78 42-66s-26 62-20 72 30-44 40-42-10 34 2 36 20-34 30-32-6 32 6 32 18-28 26-26-2 26 10 26 14-60 24-64-14 66 0 66 26-30 42-32 24 18 50 6"/></svg></div></figure>
-</section>
-<section class="section capture">
-  <div class="pad">
-    <h2>Show what's on your screen</h2>
-    <div class="modes" role="group" aria-label="What to do with the screen"><button type="button" aria-pressed="true" data-mode="picture">Take a picture</button><button type="button" aria-pressed="false" data-mode="film">Record it</button><button type="button" aria-pressed="false" data-mode="text">Copy its text</button></div>
-    <p class="said" aria-live="polite">Choose an area, a window or the whole screen. Draw on it, hide what's private, and paste the link.</p>
-  </div>
-  <div class="screen" data-mode="picture" data-play aria-hidden="true">
+<section id="capture" class="job capture" data-name="Capture" data-shape="camera">
+  <p class="bar"><b>Capture</b></p>
+  <div class="words"><h2>Show what's <em>on your screen.</em></h2><div class="modes" role="group" aria-label="What to do with the screen"><button type="button" aria-pressed="true" data-mode="picture">Take a picture</button><button type="button" aria-pressed="false" data-mode="film">Record it</button><button type="button" aria-pressed="false" data-mode="text">Copy its text</button></div><p class="said" aria-live="polite">Choose an area, a window or the whole screen. Draw on it, hide what's private, and paste the link.</p></div>
+  <div class="show"><div class="screen" data-mode="picture" data-play aria-hidden="true">
     <div class="window"><b>Visitors this week</b><span class="secret">anna@example.com</span><div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
     <div class="marquee"></div>
     <svg class="arrow" viewBox="0 0 100 60"><path pathLength="100" d="M96 6C70 2 40 14 14 44M12 24l1 21 21-3"/></svg>
     <div class="timer"><i></i><span>0:07</span><b>Stop</b></div>
     <div class="toast"></div>
-  </div>
+  </div></div>
 </section>
-<section class="split turned">
-  <div class="pad"><h2>Send files behind a password</h2><p>Share a file, several or a whole folder with one link from your own server. Nobody sees even a name before the password is right.</p><p>After that, people see what they get, and download it when they want to. They need no app and no account.</p></div>
-  <figure><div class="app guest" data-play><picture><source media="(max-width: 620px)" srcset="unlocked-phone.webp" width="780" height="1200"><img src="unlocked.webp" width="1600" height="1000" alt="The page behind a shared link, with a picture, its name and size, and a button to download it"></picture><picture class="locked"><source media="(max-width: 620px)" srcset="locked-phone.webp" width="780" height="1200"><img src="locked.webp" width="1600" height="1000" alt=""></picture><i class="dots" aria-hidden="true">••••••••</i></div></figure>
+<section id="share" class="job" data-name="Share" data-shape="lock">
+  <p class="bar"><b>Share</b></p>
+  <div class="words"><h2>Send files <em>behind a password.</em></h2><p>Share a file, several or a whole folder with one link from your own server. Nobody sees even a name before the password is right.</p><p>After that, people can look at pictures, films, PDFs, Word files and workbooks, and download what they want. They need no app and no account.</p></div>
+  <div class="show"><div class="app guest" data-play><picture><source media="(max-width: 620px)" srcset="unlocked-phone.webp" width="780" height="1200"><img src="unlocked.webp" width="1600" height="1000" alt="The page behind a shared link, with a picture, its name and size, and a button to download it"></picture><picture class="locked"><source media="(max-width: 620px)" srcset="locked-phone.webp" width="780" height="1200"><img src="locked.webp" width="1600" height="1000" alt=""></picture><i class="dots" aria-hidden="true">••••••••</i></div></div>
 </section>
-<section class="split own">
-  <div class="pad"><h2>Run a server of your own</h2><p>One line sets it up, with HTTPS. It works on an empty Linux server, next to a website, or on a Pterodactyl panel.</p><p>Use your own domain for the links you share, with a certificate that every browser trusts. Every computer gets its own key, and you can take it back.</p><p><a href="https://github.com/KevinSiddhpura/devdrop#on-a-server">Read how to set it up</a></p></div>
-  <figure><pre class="terminal" data-play tabindex="0" aria-label="What setting up a server looks like"><span class="typed">curl -fsSL …/install.sh | sudo bash</span>
+<section id="server" class="job" data-name="Your server" data-shape="rack">
+  <p class="bar"><b>Your server</b></p>
+  <div class="words"><h2>Run a server <em>of your own.</em></h2><p>One line sets it up, with HTTPS. It works on an empty Linux server, next to a website, or on a Pterodactyl panel.</p><p>Use your own domain for the links you share, with a certificate that every browser trusts. Every computer gets its own key, and you can take it back.</p><p><a href="https://github.com/KevinSiddhpura/devdrop#on-a-server">Read how to set it up</a></p></div>
+  <div class="show"><pre class="terminal" data-play tabindex="0" aria-label="What setting up a server looks like"><span class="typed">curl -fsSL …/install.sh | sudo bash</span>
 <span>Downloading DevDrop</span>
 <span>Getting a certificate for HTTPS</span>
 <span>DevDrop is ready</span>
-<span class="connect">https://files.example.com/#connect=…</span></pre></figure>
+<span class="connect">https://files.example.com/#connect=…</span></pre></div>
 </section>
-<section class="section pad">
-  <h2>Why DevDrop asks for access to your Google Drive</h2>
+<section id="google" class="data" data-name="Your data" data-shape="shield">
+  <p class="bar"><b>Your data</b></p>
+  <div class="lead"><div>
+  <h2>Why DevDrop asks for access to <em>your Google Drive</em></h2>
   <p>DevDrop is a file manager, so it needs to see, change, create and delete the files in the Drive you connect. Google shows you this request when you sign in, and DevDrop only uses the access for what you do in the app.</p>
-</section>
-<section class="cells">
+  </div><div class="show" aria-hidden="true"></div></div>
+  <div class="cells">
   <div data-play><svg viewBox="0 0 120 40" width="120" height="40" aria-hidden="true"><path class="line" d="M20 30h80"/><path class="w" d="M0 20h20v20H0z"/><path class="b" d="M100 20h20v20h-20z"/><path class="y travel" d="M84 24h12v12H84z"/></svg><h3>Straight to Google</h3><p>The app on your computer talks to Google directly. Your files never pass through a server of ours, because there isn't one.</p></div>
   <div data-play><svg viewBox="0 0 120 40" width="120" height="40" aria-hidden="true"><path class="line" d="M1 11h42v28H1zM89 11h30v28H89z"/><path class="y" d="M8 19h12v12H8z"/><path class="w token" d="M101 22h6v6h-6z"/></svg><h3>Your password stays with Google</h3><p>You sign in in your own browser. DevDrop saves only the sign-in that Google gives it, encrypted on your computer.</p></div>
   <div data-play><svg viewBox="0 0 120 40" width="120" height="40" aria-hidden="true"><path class="line cut" d="M20 30h32"/><path class="w" d="M0 20h20v20H0z"/><path class="b leave" d="M100 20h20v20h-20z"/></svg><h3>Leave when you like</h3><p>Removing a connection deletes the saved sign-in and asks Google to end DevDrop's access. Read the <a href="privacy.html">privacy policy</a>.</p></div>
+  </div>
 </section>
-<section class="section questions pad">
-  <h2>Good to know</h2>
+<section id="questions" class="questions" data-name="Good to know">
+  <p class="bar"><b>Good to know</b></p>
+  <div class="answers pad"><h2>Good <em>to know.</em></h2>
   <div>
   <details name="q"><summary>What does it cost?</summary><p>Nothing. DevDrop is free, and its code is on GitHub for everyone to read.</p></details>
   <details name="q"><summary>Do I need a server?</summary><p>No. Google Drive and OneDrive work as soon as you sign in. A server of your own is optional.</p></details>
@@ -107,14 +111,14 @@
   <details name="q"><summary>Which computers does it run on?</summary><p>Windows. The whole app is in one folder, with nothing to install, and you can move that folder to another computer.</p></details>
   <details name="q"><summary>Does DevDrop collect anything about me?</summary><p>No. There are no accounts, ads or trackers. The <a href="privacy.html">privacy policy</a> says what stays on your computer.</p></details>
   <details name="q"><summary>What if I delete something by mistake?</summary><p>Undo it right away, or take it out of the trash later.</p></details>
-  </div>
+  </div></div>
 </section>
-<section class="end">
-  <div class="pad"><h2>Put it all in one place</h2><a class="button" href="https://github.com/KevinSiddhpura/devdrop">See DevDrop on GitHub</a></div>
+<section id="get" class="end" data-name="Get DevDrop">
+  <div class="pad"><h2>Put it all <em>in one place.</em></h2><a class="button" href="https://github.com/KevinSiddhpura/devdrop">See DevDrop on GitHub</a></div>
   <div class="floor" aria-hidden="true"></div>
 </section>
 </main>
+<nav class="rail" aria-label="Parts of this page"></nav>
 <footer class="pad"><span>Made by <a href="https://github.com/KevinSiddhpura/">Kevin Siddhpura</a></span><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms</a><a href="mailto:siddhpurakevin@gmail.com">siddhpurakevin@gmail.com</a></footer>
-</div>
 </body>
 </html>

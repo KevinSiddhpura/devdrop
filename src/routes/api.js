@@ -6,6 +6,7 @@ import { addDevice, invite, listDevices, removeDevice, useUpInvite } from "../se
 import { changeLink, createFolder, editShare, FileError, list, listTrash, move, openFile, purge, remove, restore, search, share, unshare, upload } from "../services/files.js";
 import { certificateState, forgetCertificate, startCertificate } from "../services/domain-certificate.js";
 import { domainOf, linkAddress, ownAddress, tryAddress, useAddress } from "../services/link-address.js";
+import { listLinks } from "../services/links.js";
 import { listShares } from "../services/shares.js";
 import { FileTooLargeError } from "../services/storage.js";
 import { formatBytes } from "../utils/helpers.js";
@@ -51,8 +52,8 @@ router.post("/move", json, async (req, res) => res.json(await move(req.body?.fro
 router.put("/link", json, async (req, res) => res.json(await changeLink(req.body?.path, { off: req.body?.off, expires: req.body?.expires, password: req.body?.password })));
 router.delete("/link", async (req, res) => res.json(await changeLink(req.query.path)));
 
-// Several files and folders behind one link
-router.get("/shares", (_, res) => res.json({ items: listShares() }));
+// Several files and folders behind one link, and the single files whose link has a limit
+router.get("/shares", (_, res) => res.json({ items: listShares(), links: listLinks() }));
 router.post("/shares", express.json({ limit: "256kb" }), async (req, res) => {
     const { paths, name, expires, password } = req.body ?? {};
     res.status(201).json(await share(paths, { name, expires, password }));

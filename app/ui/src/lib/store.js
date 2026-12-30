@@ -11,7 +11,7 @@ export async function api(path, body) {
   return data;
 }
 
-let state = { loaded: false, closed: false, desktop: null, update: null, updateOpen: false, newsOpen: false, adding: false, kinds: null, route: 'connections', place: { id: null, path: '' }, from: null, saved: [], unsaved: null, message: '', dialog: null, toast: null };
+let state = { loaded: false, closed: false, desktop: null, update: null, updateOpen: false, newsOpen: false, adding: false, kinds: null, route: 'home', place: { id: null, path: '' }, from: null, saved: [], unsaved: null, message: '', dialog: null, toast: null };
 const listeners = new Set();
 export const get = () => state;
 export function set(patch) { state = { ...state, ...patch }; listeners.forEach((f) => f()); }
@@ -20,8 +20,8 @@ export const useApp = () => useSyncExternalStore((f) => { listeners.add(f); retu
 export const opens = () => 'opens in your browser';
 
 // ---------- moving around ----------
-const ROUTES = ['connections', 'files', 'trash', 'open', 'captures', 'capture', 'help', 'settings'];
-/** Where a folder, a file or a trash is: `files`, `open` or `trash`, the connection, and the path in it. */
+const ROUTES = ['home', 'connections', 'files', 'shared', 'trash', 'open', 'captures', 'capture', 'help', 'settings'];
+/** Where a folder, a file, a trash or what's shared is: `files`, `open`, `trash` or `shared`, the connection, and the path in it. */
 export const at = (route, id, path = '') => `#/${[route, id, ...path.split('/').filter(Boolean)].map(encodeURIComponent).join('/')}`;
 let here = ''; // The address of what's open now.
 let leaving = null; // The page a button was pressed on, until the next one is open.
@@ -44,7 +44,7 @@ function readRoute(first) {
   let parts;
   try { parts = here.replace(/^#\/?/, '').split('/').map(decodeURIComponent); } catch { parts = []; }
   const [route, id = null, ...rest] = parts;
-  set({ route: ROUTES.includes(route) ? route : 'connections', place: { id, path: rest.join('/') }, from: leaving });
+  set({ route: ROUTES.includes(route) ? route : 'home', place: { id, path: rest.join('/') }, from: leaving });
   leaving = null;
   if (first === true) return;
   // The next frame can be late. Whoever went to something on the new page by then stays there.

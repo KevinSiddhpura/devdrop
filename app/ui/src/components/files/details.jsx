@@ -8,7 +8,7 @@ import { Thumb } from '@/components/files/items';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
-const Facts = ({ facts }) => <dl className="grid gap-3">{facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt className="caps text-muted-foreground">{label}</dt><dd className="wrap-anywhere">{value}</dd></div>)}</dl>;
+const Facts = ({ facts }) => <dl className="grid gap-3">{facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt className="label text-muted-foreground">{label}</dt><dd className="wrap-anywhere">{value}</dd></div>)}</dl>;
 const what = (item) => { if (item.type === 'folder') return 'Folder'; const end = item.name.includes('.') ? ending(item.name) : ''; return end && end.length < 8 ? `${end.toUpperCase()} file` : 'File'; };
 
 /** The panel on the right: about what's chosen, or about the folder when nothing is. */

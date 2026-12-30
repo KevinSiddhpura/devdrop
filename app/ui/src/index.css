@@ -15,7 +15,7 @@
   --destructive: #b3261e; --good: #0f6b39; --warn: #7d4e00; --from: #8f4700; --to: #1659c4; --on-badge: #ffffff;
   --violet: #6636cf; --rose: #b01c5c; --teal: #0a6172;
   --body-font: 'Inter Variable', system-ui, sans-serif; --label-font: 'Geist Mono Variable', ui-monospace, monospace; --display-font: 'Archivo Variable', system-ui, sans-serif;
-  --caps: uppercase; --caps-spacing: .09em; --control: 2.75rem; --focus: 2px;
+  --control: 2.75rem; --focus: 2px;
 }
 .dark {
   color-scheme: dark;
@@ -33,7 +33,6 @@
   --ring: #ffe14d; --destructive: #ffb3aa; --good: #9dffc0; --warn: #ffe08a; --from: #ffcf9a; --to: #a9c9ff; --violet: #d9c8ff; --rose: #ffc2d8; --teal: #a6f1f5;
 }
 [data-font='readable'] { --body-font: 'Atkinson Hyperlegible', system-ui, sans-serif; --label-font: var(--body-font); --display-font: var(--body-font); }
-[data-caps='off'] { --caps: none; --caps-spacing: 0; }
 [data-targets='large'] { --control: 3.75rem; }
 
 @theme inline {
@@ -63,7 +62,8 @@
   [data-links='underline'] :is(a, .linkish) { text-decoration: underline; text-underline-offset: .25em; }
 }
 
-@utility caps { font-family: var(--label-font); text-transform: var(--caps); letter-spacing: var(--caps-spacing); font-size: .75rem; line-height: 1.4; font-weight: 600; }
+/* Buttons and small headings, written like those of the website and the download page. */
+@utility label { font-family: var(--label-font); font-size: .8125rem; line-height: 1.4; font-weight: 600; }
 @utility display { font-family: var(--display-font); font-stretch: 116%; font-weight: 630; letter-spacing: -.032em; line-height: 1.04; text-wrap: balance; }
 @utility tile { display: grid; flex-shrink: 0; place-items: center; border-radius: 22%; color: var(--on-badge); }
 @utility cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1px; & > * { box-shadow: 0 0 0 1px var(--border), var(--mark, 0 0 #0000); } }
@@ -85,6 +85,9 @@ html:has(.screen) { scrollbar-gutter: auto; }
 .screen > .split { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .screen .split-list { position: relative; top: 0; height: 100%; max-height: none; overflow-y: auto; scrollbar-width: thin; }
 .screen .split-page { min-height: 0; height: 100%; overflow-y: auto; scrollbar-width: thin; }
+/* An editor fills the window, also where the page scrolls. */
+.tall { min-height: max(20rem, calc(100dvh - 9rem)); }
+.screen .tall { min-height: 20rem; }
 /* Files: what's above the list stays, and the list and the details beside it each scroll. */
 .browser { display: flex; flex-direction: column; min-height: 100%; }
 .browser-body { position: relative; display: grid; flex: 1 1 0; min-height: 22rem; }
@@ -113,6 +116,57 @@ html:has(.screen) { scrollbar-gutter: auto; }
 /* Waiting and working. At rest, each of these still looks finished, for people who turned movement off. */
 @keyframes blink { 0%, 60%, 100% { opacity: .12; } 25% { opacity: 1; } }
 .blink { opacity: .6; animation: blink 1.2s linear infinite; animation-delay: calc(var(--i) * 110ms - 1.2s); }
+
+/* Blocks fall and land, like those of the logo. */
+@keyframes land { 0% { transform: translateY(-60px); opacity: 0; animation-timing-function: cubic-bezier(.5, 0, .9, .6); } 20% { opacity: 1; } 62% { transform: none; animation-timing-function: ease-out; } 78% { transform: translateY(-2px); animation-timing-function: ease-in; } 100% { transform: none; } }
+@keyframes catch { 0%, 45% { transform: none; } 58% { transform: translateY(1px); } 100% { transform: none; } }
+.land { animation: land .75s var(--late, 0s) backwards; }
+.catch { animation: catch .9s .15s backwards; }
+@keyframes wave { 0%, 55%, 100% { opacity: .16; } 25% { opacity: 1; } }
+.wave { opacity: .4; animation: wave 2s linear infinite; animation-delay: calc(var(--i) * 70ms - 2s); }
+@keyframes late { from { opacity: 0; } }
+.late { animation: late .3s linear .18s backwards; }
+@keyframes carry { 0% { transform: translateY(-14px); opacity: 0; } 35%, 80% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+.carry { animation: carry 1.1s ease-in infinite; }
+.step { transition: background-color .3s; }
+@keyframes rise { from { transform: translateY(100%); } }
+.rise { animation: rise .3s var(--ease-settle); }
+
+/* A page comes up, and the things in a list follow each other. In a folder they come from the side you went to. */
+@keyframes page { from { opacity: 0; transform: translateY(10px); } }
+.page { animation: page .28s var(--ease-settle); }
+@keyframes row { from { opacity: 0; transform: translate(var(--way, 0), var(--down, 8px)); } }
+.rows > li { animation: row .3s var(--ease-settle) backwards; }
+.rows > :nth-child(2) { animation-delay: 18ms; }
+.rows > :nth-child(3) { animation-delay: 36ms; }
+.rows > :nth-child(4) { animation-delay: 54ms; }
+.rows > :nth-child(5) { animation-delay: 72ms; }
+.rows > :nth-child(6) { animation-delay: 90ms; }
+.rows > :nth-child(7) { animation-delay: 108ms; }
+.rows > :nth-child(8) { animation-delay: 126ms; }
+.rows > :nth-child(9) { animation-delay: 144ms; }
+.rows > :nth-child(10) { animation-delay: 162ms; }
+.rows > :nth-child(11) { animation-delay: 180ms; }
+.rows > :nth-child(12) { animation-delay: 198ms; }
+.rows > :nth-child(13) { animation-delay: 216ms; }
+.rows > :nth-child(14) { animation-delay: 234ms; }
+.rows > :nth-child(n + 15) { animation-delay: 250ms; }
+.rows > :nth-child(n + 40) { animation: none; }
+
+/* The places on the home page: DevDrop's logo, with your own connections as its blocks. The sizes are the logo's, 44 by 48 in blocks of 12. */
+.stack-room { width: min(100%, 22rem, 46svh); }
+.stack-low { margin-top: -27%; } /* Without a block at the top, its room isn't kept. */
+.stack { container-type: inline-size; position: relative; width: 100%; aspect-ratio: 44 / 48; isolation: isolate; }
+.stack-block { position: absolute; width: 27.273%; height: 25%; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; padding: 2.6cqw; color: #0b0b0c; font-size: max(.75rem, 3.6cqw); font-weight: 600; line-height: 1.2; text-align: left; transition: translate .25s var(--ease-settle), filter .2s; }
+.stack-block:is(:hover, :focus-visible) { translate: 0 -3cqw; z-index: 1; }
+.stack-block span { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.stack-block svg { width: 5cqw; height: 5cqw; min-width: 1rem; min-height: 1rem; }
+.stack-free { border: 2px dashed var(--input); color: var(--muted-foreground); background: var(--background); }
+.stack-free:is(:hover, :focus-visible) { border-color: var(--to); color: var(--foreground); }
+.stack .land { animation-name: tumble; }
+@keyframes tumble { 0% { transform: translateY(-130cqw); animation-timing-function: cubic-bezier(.5, 0, .9, .6); } 62% { transform: none; animation-timing-function: ease-out; } 78% { transform: translateY(-3.5cqw); animation-timing-function: ease-in; } 100% { transform: none; } }
+.stack-tray { position: absolute; inset: 75% 0 0; display: flex; align-items: center; justify-content: space-between; padding-inline: 5cqw; background: var(--foreground); color: var(--background); font-size: 13cqw; }
+.stack-tray small { font-family: var(--body-font); font-size: max(.75rem, 3.6cqw); font-weight: 600; letter-spacing: 0; }
 
 [data-motion='reduced'] *, [data-motion='reduced'] *::before, [data-motion='reduced'] *::after {
   animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important;

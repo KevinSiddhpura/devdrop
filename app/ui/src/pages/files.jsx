@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Folder, FolderInput, FolderPlus, Eye, Grid2x2, LayoutList, List as Lines, ListChecks, ListFilter, Link2, PanelRight, Pencil, QrCode, ScanSearch, Share2, Star, FilePlus, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Ellipsis, Folder, FolderInput, FolderPlus, Eye, ListChecks, ListFilter, Link2, PanelRight, Pencil, Plus, QrCode, Share2, Star, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
 import { cn } from 'cn';
 import { api, at, go, set, showError, useApp, visit } from '@/lib/store';
 import { change, setView, useSettings, viewOf } from '@/lib/settings';
@@ -8,15 +8,16 @@ import { fits, KINDS, saidOf, SINCE } from '@/lib/filter';
 import { byName, num, plural } from '@/lib/format';
 import { isStarred, star, useKept } from '@/lib/kept';
 import { aboutLink, saidOfCopy } from '@/lib/links';
+import { sharedIn, useShares } from '@/lib/shares';
 import { isCloud, kindOf, webOf } from '@/lib/kinds';
-import { ErrorNote, Screen, Section } from '@/components/common/bits';
-import { Dots } from '@/components/common/pixels';
+import { ErrorNote, Screen, Section, VIEWS, ViewSwitch } from '@/components/common/bits';
+import { Empty, Lines } from '@/components/common/pixels';
 import { Edge } from '@/components/common/split';
 import { copyItem, MenuItems, offer } from '@/components/common/right-click';
 import { AddButton } from '@/components/connections/dialogs';
 import { DetailsPanel } from '@/components/files/details';
 import { MoveDialog, NameDialog, SORTS } from '@/components/files/dialogs';
-import { colsOf, Compact, Grid, List } from '@/components/files/items';
+import { colsOf, Grid, List } from '@/components/files/items';
 import { LinkDialog } from '@/components/files/link-dialog';
 import { ShareDialog } from '@/components/files/share-dialog';
 import { QrDialog } from '@/components/files/qr-dialog';
@@ -25,11 +26,9 @@ import { PlacesBeside } from '@/components/files/places';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 const SHOWN = 300; // How many things are drawn at first. A folder can have thousands.
 const ASIDE = 14; // The least width of the details.
-const VIEWS = [['grid', 'Grid with previews', Grid2x2], ['list', 'List', LayoutList], ['compact', 'Compact list', Lines]];
 const SORT = {
   name: byName,
   bytes: (a, b) => (a.bytes ?? 0) - (b.bytes ?? 0),
@@ -68,6 +67,8 @@ function Browser({ connection, path }) {
   const { touched, clip } = useApp();
   const settings = useSettings();
   const kept = useKept();
+  const { list: links } = useShares(connection.does.shares ? [connection] : []);
+  const isShared = useMemo(() => sharedIn(links), [links]);
   const { sort, details, aside } = settings;
   const view = viewOf(settings, id, path);
   const whole = useRef(null);
@@ -77,12 +78,16 @@ function Browser({ connection, path }) {
   const widest = Math.max(ASIDE, Math.min(40, room - 30)); // The files next to it need the rest.
   const side = Math.min(widest, dragged ?? aside);
   const wide = room - (beside ? side : 0) >= 36;
+  // Deeper folders come in from the right, and the ones above from the left.
+  const [was, setWas] = useState({ path, way: 0 });
+  if (was.path !== path) setWas({ path, way: path.length > was.path.length ? 24 : -24 });
+  const { way } = was;
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [text, setText] = useState('');
   const [found, setFound] = useState(null);
   const [filter, setFilter] = useState({});
-  const filtered = Boolean(filter.kind || filter.since);
+  const filtered = Boolean(filter.kind || filter.since || filter.shared);
   const [picked, setPicked] = useState(new Set());
   const [marked, setMarked] = useState(null); // What the keys or a right-click are on. It isn't ticked by that.
   const [looking, setLooking] = useState(null); // What the preview shows: { items, first }.
@@ -112,10 +117,10 @@ function Browser({ connection, path }) {
   }, [id, text, touched]);
 
   const rows = useMemo(() => {
-    const list = (found ? found.items : items ?? []).filter((i) => fits(i, filter));
+    const list = (found ? found.items : items ?? []).filter((i) => fits(i, filter) && (!filter.shared || isShared(i)));
     const way = sort.down ? -1 : 1;
     return list.sort((a, b) => (a.type !== b.type ? (a.type === 'folder' ? -1 : 1) : way * (SORT[sort.by](a, b) || SORT.name(a, b))));
-  }, [items, found, sort, filter]);
+  }, [items, found, sort, filter, isShared]);
   const chosen = rows.filter((r) => picked.has(r.path));
   const about = chosen.length ? chosen : rows.filter((r) => r.path === marked);
   const clear = () => { setPicked(new Set()); setMarked(null); last.current = null; };
@@ -176,34 +181,38 @@ function Browser({ connection, path }) {
   const menu = (item) => {
     const all = picked.has(item.path) && chosen.length > 1 ? chosen : [item];
     const one = all.length === 1;
-    return [
-      one && item.type === 'folder' && { label: 'Open', Icon: Folder, run: () => open(item) },
-      one && opensIn(item) && { label: isView(opensIn(item)) ? 'Open' : 'Open and edit', Icon: isView(opensIn(item)) ? Eye : SquarePen, run: () => open(item) },
-      one && opensIn(item) && { label: 'Preview', Icon: ScanSearch, run: () => look(item) },
-      one && item.online && { label: `Open in ${its.name}`, Icon: ArrowUpRight, run: () => onWeb(item) },
-      (!one || !item.online || (item.saveAs && item.saveAs !== item.name)) && { label: one ? (item.online ? `Download as ${item.saveAs.split('.').at(-1).toUpperCase()}` : 'Download') : `Download ${all.length} things`, Icon: Download, run: () => download(id, all) },
-      connection.does.shares && { label: one ? 'Share…' : `Share ${all.length} things…`, Icon: Share2, run: () => setSharing(all) },
-      one && item.url && copyItem('Copy link', item.url, saidOfCopy(item.limit)),
-      one && item.url && { label: 'Show link as a QR code', Icon: QrCode, run: () => setCoding(item) },
-      one && item.url && { label: 'Open link in browser', Icon: ArrowUpRight, run: () => window.open(item.url) },
-      one && item.type === 'file' && connection.does.links && { label: 'Who can open the link…', Icon: Link2, run: () => setLinking(item) },
-      one && item.web && !item.online && { label: `Show in ${its.name}`, Icon: ArrowUpRight, run: () => window.open(item.web, '_blank', 'noopener') },
-      null,
+    const there = (list) => list.filter((x) => x !== false && x !== undefined && x !== '');
+    const more = there([
       { label: all.every((i) => isStarred(kept, id, i.path)) ? 'Take the star away' : 'Star', Icon: Star, run: () => star(id, all) },
-      one && { label: 'Rename', Icon: Pencil, run: () => setNaming({ kind: 'rename', item }) },
       { label: 'Cut', Icon: Scissors, run: () => cut(id, all) },
       { label: 'Copy', Icon: Copy, run: () => cut(id, all, true) },
       one && item.type === 'folder' && canPaste(id, item.path) && { label: 'Paste into it', Icon: ClipboardPaste, run: () => paste(id, item.path) },
+      one && item.url && { label: 'Show as a QR code', Icon: QrCode, run: () => setCoding(item) },
+      one && item.url && { label: 'Open link in browser', Icon: ArrowUpRight, run: () => window.open(item.url) },
+      one && item.web && !item.online && { label: `Show in ${its.name}`, Icon: ArrowUpRight, run: () => window.open(item.web, '_blank', 'noopener') },
+      one && found && { label: 'Show its folder', Icon: Folder, run: () => { setText(''); visit(at('files', id, parent(item.path))); } },
+    ]);
+    return there([
+      one && (item.type === 'folder' || opensIn(item)) && { label: 'Open', Icon: item.type === 'folder' ? Folder : isView(opensIn(item)) ? File : SquarePen, run: () => open(item) },
+      one && opensIn(item) && { label: 'Preview', Icon: Eye, run: () => look(item) },
+      one && item.online && { label: `Open in ${its.name}`, Icon: ArrowUpRight, run: () => onWeb(item) },
+      (!one || !item.online || (item.saveAs && item.saveAs !== item.name)) && { label: one ? (item.online ? `Download as ${item.saveAs.split('.').at(-1).toUpperCase()}` : 'Download') : `Download ${all.length} things`, Icon: Download, run: () => download(id, all) },
+      null,
+      connection.does.shares && { label: one ? 'Share…' : `Share ${all.length} things…`, Icon: Share2, run: () => setSharing(all) },
+      one && item.url && copyItem('Copy link', item.url, saidOfCopy(item.limit)),
+      one && item.type === 'file' && connection.does.links && { label: 'Who can open the link…', Icon: Link2, run: () => setLinking(item) },
+      null,
+      one && { label: 'Rename', Icon: Pencil, run: () => setNaming({ kind: 'rename', item }) },
       { label: 'Move to…', Icon: FolderInput, run: () => setMoving({ items: all }) },
       { label: 'Copy to…', Icon: Files, run: () => setMoving({ items: all, copy: true }) },
-      one && found && { label: 'Show its folder', Icon: Folder, run: () => { setText(''); visit(at('files', id, parent(item.path))); } },
+      { label: 'More', Icon: Ellipsis, items: more },
       null,
       { label: one ? 'Delete' : `Delete ${all.length} things`, Icon: Trash2, danger: true, run: () => askRemove(id, all, clear) },
-    ].filter((x) => x !== false && x !== undefined && x !== '');
+    ]);
   };
 
   const choose = (folder) => { into.current = folder; picker.current.click(); };
-  const news = () => SORTS.map((sort) => ({ label: sort.label[0].toUpperCase() + sort.label.slice(1), Icon: sort.Icon, run: () => setNaming({ kind: 'file', sort }) }));
+  const files = () => [...SORTS.map((sort) => ({ label: sort.label[0].toUpperCase() + sort.label.slice(1), Icon: sort.Icon, run: () => setNaming({ kind: 'file', sort }) })), { label: 'Another kind…', Icon: File, run: () => setNaming({ kind: 'file' }) }];
   /** For a folder itself: one in the path above the list, or the empty space in the open one. */
   const folderMenu = (folder) => [
     folder !== path && { label: 'Open', Icon: Folder, run: () => visit(at('files', id, folder)) },
@@ -211,7 +220,7 @@ function Browser({ connection, path }) {
     { label: 'New folder', Icon: FolderPlus, run: () => setNaming({ kind: 'folder', folder }) },
     { label: 'Upload files', Icon: Upload, run: () => choose(folder) },
   ];
-  const emptyMenu = () => (found ? [] : [...folderMenu(path), null, ...news().map((x) => ({ ...x, label: `New ${x.label.replace('Text', 'text')}` })), null, rows.length > 0 && { label: 'Choose everything', Icon: ListChecks, run: all }, null, ...VIEWS.filter(([v]) => v !== view).map(([v, label, Icon]) => ({ label: `Show as ${label.toLowerCase()}`, Icon, run: () => setView(id, path, v) }))]).filter((x) => x !== false);
+  const emptyMenu = () => (found ? [] : [...folderMenu(path), { label: 'New file', Icon: File, items: files() }, null, rows.length > 0 && { label: 'Choose everything', Icon: ListChecks, run: all }, null, ...VIEWS.filter(([v]) => v !== view).map(([v, label, Icon]) => ({ label: `Show as ${label.toLowerCase()}`, Icon, run: () => setView(id, path, v) }))]).filter((x) => x !== false);
   const all = () => setPicked(new Set(rows.map((r) => r.path)));
 
   // ---------- the keyboard ----------
@@ -265,8 +274,8 @@ function Browser({ connection, path }) {
   }, []);
 
   const parts = path ? path.split('/') : [];
-  const head = (by, label, className) => <button type="button" aria-pressed={sort.by === by} className={cn('caps min-h-9 text-left text-muted-foreground hover:text-foreground', sort.by === by && 'text-foreground', className)} onClick={() => change({ sort: { by, down: sort.by === by && !sort.down } })}>{label}{sort.by === by && <span aria-label={sort.down ? ', largest or last first' : ', smallest or first first'}>{sort.down ? ' ↓' : ' ↑'}</span>}</button>;
-  const does = { menu, point, open, opening, look, tick, pick, source, target };
+  const head = (by, label, className) => <button type="button" aria-pressed={sort.by === by} className={cn('label min-h-9 text-left text-muted-foreground hover:text-foreground', sort.by === by && 'text-foreground', className)} onClick={() => change({ sort: { by, down: sort.by === by && !sort.down } })}>{label}{sort.by === by && <span aria-label={sort.down ? ', largest or last first' : ', smallest or first first'}>{sort.down ? ' ↓' : ' ↑'}</span>}</button>;
+  const does = { menu, point, open, opening, look, tick, pick, source, target, shared: isShared };
   const shared = { rows: rows.slice(0, shown), picked, marked, over, found, on: does, faded: (item) => clip?.id === id && !clip.copy && clip.items.some((i) => i.path === item.path) };
   /** The choices of one kind of filter. The one that's on is ticked, and turns off when it's chosen again. */
   const filters = (what, all) => Object.entries(all).map(([value, label]) => ({ label, Icon: filter[what] === value ? Check : undefined, run: () => { setPicked(new Set()); setFilter({ ...filter, [what]: filter[what] === value ? undefined : value }); } }));
@@ -274,14 +283,13 @@ function Browser({ connection, path }) {
 
   return (
     <section ref={whole} aria-label={name} className="browser">
-      <div className="part-bar flex min-h-11 shrink-0 items-center justify-between gap-4 px-6 py-1"><h2 className="caps wrap-anywhere">{name}</h2>{items && !found && <div className="caps text-right text-muted-foreground">{plural(items.length, 'thing')}</div>}<span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-px bg-border" /></div>
+      <div className="part-bar flex min-h-11 shrink-0 items-center justify-between gap-4 px-6 py-1"><h2 className="label wrap-anywhere">{name}</h2>{items && !found && <div className="label text-right text-muted-foreground">{plural(items.length, 'thing')}</div>}<span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-px bg-border" /></div>
       <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
         <Button size="sm" onClick={() => choose(path)}><Upload aria-hidden="true" />Upload</Button>
         <input ref={picker} type="file" multiple hidden onChange={(e) => { const list = fromPicker(e.target.files); e.target.value = ''; add(into.current, list); }} />
-        <Button size="sm" variant="outline" onClick={() => setNaming({ kind: 'folder' })}><FolderPlus aria-hidden="true" />New folder</Button>
-        <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline"><FilePlus aria-hidden="true" />New file<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={[...news(), null, { label: 'Another kind…', Icon: File, run: () => setNaming({ kind: 'file' }) }]} /></DropdownMenuContent></DropdownMenu>
+        <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline"><Plus aria-hidden="true" />New<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={[{ label: 'Folder', Icon: FolderPlus, run: () => setNaming({ kind: 'folder' }) }, null, ...files()]} /></DropdownMenuContent></DropdownMenu>
         <div className="ml-auto flex items-center">
-          <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant={filtered ? 'outline' : 'ghost'} className={cn(filtered && 'border-to')}><ListFilter aria-hidden="true" />{filtered ? saidOf(filter) : 'Filter'}</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={[...filters('kind', KINDS), null, ...filters('since', SINCE)]} /></DropdownMenuContent></DropdownMenu>
+          <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant={filtered ? 'outline' : 'ghost'} className={cn(filtered && 'border-to')}><ListFilter aria-hidden="true" />{filtered ? saidOf(filter) : 'Filter'}</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={[...(connection.does.shares ? filters('shared', { yes: 'Shared with a link' }) : []), null, ...filters('kind', KINDS), null, ...filters('since', SINCE)]} /></DropdownMenuContent></DropdownMenu>
           {filtered && act('Show everything again', X, () => setFilter({}))}
         </div>
         <Input type="search" aria-label="Search every folder" placeholder="Search every folder" className="h-9 w-full max-w-60" value={text} onChange={(e) => setText(e.target.value)} />
@@ -300,25 +308,24 @@ function Browser({ connection, path }) {
           {act('Download', Download, () => download(id, chosen).then(clear, showError))}
           {connection.does.shares && act('Share', Share2, () => setSharing(chosen))}
           {act('Move', FolderInput, () => setMoving({ items: chosen }))}
-          {act('Copy to…', Files, () => setMoving({ items: chosen, copy: true }))}
           {act('Delete', Trash2, () => askRemove(id, chosen, clear), 'text-destructive hover:text-destructive')}
           {act('Choose nothing', X, clear)}
         </div>
-        <ToggleGroup type="single" className="shrink-0 flex-nowrap" value={view} onValueChange={(v) => v && setView(id, path, v)} aria-label="Show as">{VIEWS.map(([v, label, Icon]) => <ToggleGroupItem key={v} value={v} aria-label={label} title={label} className="min-h-9 px-2.5"><Icon className="size-4" aria-hidden="true" /></ToggleGroupItem>)}</ToggleGroup>
+        <ViewSwitch value={view} onChange={(v) => setView(id, path, v)} />
         {room >= 54 && <Button size="icon" variant="ghost" className={cn('size-9', details && 'text-to')} aria-label="Details" aria-pressed={details} title={details ? 'Hide the details' : 'Show the details'} onClick={() => change({ details: !details })}><PanelRight aria-hidden="true" /></Button>}
       </div>
       <div className="browser-body" style={{ gridTemplateColumns: beside ? `minmax(0, 1fr) ${side}rem` : 'minmax(0, 1fr)' }}>
-        <div {...(found ? {} : target(path))} onContextMenu={offer(emptyMenu)} onClick={(e) => { if (e.currentTarget.contains(e.target) && !e.target.closest('li, button, label')) clear(); }} className={cn(over === path && !found && 'outline-2 -outline-offset-2 outline-to')}>
-          {error ? <div className="grid gap-4 p-6"><ErrorNote error={error} />{error.code === 'token' && <div><Button variant="outline" onClick={() => go('connections')}>Go to Connections</Button></div>}</div> : !items ? <p className="flex items-center gap-3 p-6"><Dots />Opening…</p> : !rows.length && filtered ? (
+        <div key={path} style={{ '--way': `${way}px`, '--down': way ? '0px' : undefined }} {...(found ? {} : target(path))} onContextMenu={offer(emptyMenu)} onClick={(e) => { if (e.currentTarget.contains(e.target) && !e.target.closest('li, button, label')) clear(); }} className={cn(over === path && !found && 'outline-2 -outline-offset-2 outline-to')}>
+          {error ? <div className="grid gap-4 p-6"><ErrorNote error={error} />{error.code === 'token' && <div><Button variant="outline" onClick={() => go('connections')}>Go to Connections</Button></div>}</div> : !items ? <Lines /> : !rows.length && filtered ? (
             <div className="grid min-h-72 place-content-center justify-items-center gap-3 p-6 text-center"><ListFilter className="size-8 text-muted-foreground" aria-hidden="true" /><p className="text-lg">Nothing here fits the filter</p><Button variant="outline" onClick={() => setFilter({})}>Show everything</Button></div>
           ) : !rows.length ? (
-            <div className="grid min-h-72 place-content-center justify-items-center gap-3 p-6 text-center"><Upload className="size-8 text-muted-foreground" aria-hidden="true" /><p className="text-lg">{found ? 'Nothing has that in its name' : 'This folder is empty'}</p>{!found && <p className="text-muted-foreground">Drop files or folders here, or choose Upload.</p>}</div>
+            <Empty title={found ? 'Nothing has that in its name' : 'This folder is empty'} text={!found && 'Drop files or folders here, or choose Upload.'} />
           ) : <>
             <div className={cn('stick items-center border-b pl-3', view === 'list' ? cn('grid', colsOf(wide)) : 'flex gap-x-5')}>
               <label className="grid size-11 place-items-center"><input type="checkbox" className="size-4 accent-(--to)" aria-label="Choose everything" checked={chosen.length === rows.length} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < rows.length; }} onChange={(e) => (e.target.checked ? all() : clear())} /></label>
               {head('name', 'Name')}{(wide || view !== 'list') && head('bytes', 'Size', view === 'list' && 'text-right')}{(wide || view !== 'list') && head('modified', 'Changed', view === 'list' && 'pl-6')}{view === 'list' && <span />}
             </div>
-            {view === 'grid' ? <Grid {...shared} id={id} cloud={cloud} /> : view === 'compact' ? <Compact {...shared} id={id} /> : <List {...shared} id={id} wide={wide} />}
+            {view === 'grid' ? <Grid {...shared} id={id} cloud={cloud} /> : <List {...shared} id={id} wide={wide} />}
             {rows.length > shown && <div className="p-6"><Button variant="outline" onClick={() => setShown(shown + 1000)}>Show more, {num(rows.length - shown)} left</Button></div>}
           </>}
         </div>

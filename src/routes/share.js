@@ -18,8 +18,9 @@ const QUIET = 2 * 60 * 1000;
 // Chat programs open a link to show a preview of it. That is nobody who looked at the files.
 const ROBOT = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|slack|telegram|skype|curl|wget/i;
 
+// Previews run on the page itself, without anything from elsewhere. WebAssembly is for some of the pictures in a PDF.
 function show(res, status, html) {
-    res.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    res.set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
     res.status(status).type("html").send(html);
 }
 const showGone = (res) => show(res, 404, gone());

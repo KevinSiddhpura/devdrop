@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Copy } from 'lucide-react';
 import { showError, tell } from '@/lib/store';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuMore, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
-// Every menu is a list of { label, hint, Icon, run, danger }, with null for a line between them.
+// Every menu is a list of { label, hint, Icon, run, danger }, with null for a line between them. With `items` instead of `run`, it's a menu in the menu.
 
 export const copyItem = (label, text, said = 'Copied') => ({ label, Icon: Copy, run: () => navigator.clipboard.writeText(text).then(() => tell(said), () => showError({ title: 'The browser didn\'t allow copying' })) });
 
@@ -12,7 +12,7 @@ const tidy = (items) => items.filter(Boolean).length ? items.filter((x, i) => x 
 /** The items of a menu. What they do waits until the menu is closed, so it can't take the focus back from a dialog. */
 export function MenuItems({ items }) {
   const pictures = items.some((x) => x?.Icon || x?.svg);
-  return tidy(items).map((x, i) => (x ? (
+  return tidy(items).map((x, i) => (x?.items ? <DropdownMenuMore key={i} label={<>{x.Icon && <x.Icon aria-hidden="true" />}{x.label}</>}><MenuItems items={x.items} /></DropdownMenuMore> : x ? (
     <DropdownMenuItem key={i} className={x.danger ? 'text-destructive data-highlighted:text-destructive' : undefined} onSelect={() => setTimeout(() => Promise.resolve().then(x.run).catch(showError))}>
       {x.Icon ? <x.Icon aria-hidden="true" /> : x.svg ? <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: x.svg }} /> : pictures && <span aria-hidden="true" className="w-4 shrink-0" />}
       <span className="min-w-0 break-words">{x.label}{x.hint && <span className="block text-sm text-muted-foreground">{x.hint}</span>}</span>

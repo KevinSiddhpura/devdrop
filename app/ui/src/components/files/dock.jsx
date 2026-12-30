@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Check, Copy, ChevronDown, ChevronUp, FolderOpen, Ro
 import { showError, useApp } from '@/lib/store';
 import { allTransfers, canRetry, cancel, clearFinished, retry, show } from '@/lib/files';
 import { plural, size } from '@/lib/format';
+import { Steps } from '@/components/common/pixels';
 import { Button } from '@/components/ui/button';
 
 const STATE = { waiting: 'Waiting', running: '', done: 'Done', failed: 'Not done', cancelled: 'Cancelled' };
@@ -35,16 +36,17 @@ export function Dock() {
   const [done, whole] = [going.reduce((n, t) => n + t.done, 0), going.reduce((n, t) => n + t.size, 0)];
   const percent = whole ? Math.floor((done / whole) * 100) : 0;
   return (
-    <section aria-label="Files on their way" className="relative z-30 border-t bg-raised">
+    <section aria-label="Files on their way" className="rise relative z-30 border-t bg-raised">
       {going.length > 0 && <span aria-hidden="true" className="absolute -top-px left-0 h-0.5 bg-to transition-[width] duration-300" style={{ width: `${percent}%` }} />}
       <div className="flex min-h-11 items-center gap-3 px-6">
         <button type="button" aria-expanded={open} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setOpen(!open)}>
           {open ? <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" /> : <ChevronUp className="size-4 text-muted-foreground" aria-hidden="true" />}
           <span>{going.length ? `${plural(going.length, 'file')} on the way, ${percent}%` : `${plural(all.filter((t) => t.state === 'done').length, 'file')} done`}{failed > 0 && <span className="text-destructive">, {failed} not done</span>}</span>
+          {going.length > 0 && <Steps percent={percent} running className="max-md:hidden" />}
         </button>
         {going.length < all.length && <Button size="sm" variant="ghost" onClick={() => clearFinished().catch(showError)}>Clear finished</Button>}
       </div>
-      {open && <ul className="max-h-[38vh] overflow-y-auto border-t bg-background">{all.map((t) => <Item key={t.key} t={t} />)}</ul>}
+      {open && <ul className="enter max-h-[38vh] overflow-y-auto border-t bg-background">{all.map((t) => <Item key={t.key} t={t} />)}</ul>}
     </section>
   );
 }

@@ -17,7 +17,8 @@ Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move 
 - PowerPoint, LibreOffice, RTF and old Word and Excel files open for reading, without Office on your computer.
 - PDFs, pictures, films and music open in the app. PDFs can be marked up, signed and filled in, and their pages moved, added or deleted. Text that's already in a PDF can't be rewritten, and a change makes a digital signature in it invalid.
 - Ctrl+K searches every connection at once.
-- On your own server, **Share** puts folders or several files behind one link, with a password and an end date. Whoever gets it sees a page with everything and can download it. **Shared** shows how often it was opened, and turns it off.
+- The **Home** page has a block for each connection, and lists what you opened lately, what you starred and what is shared now.
+- On your own server, **Share** puts folders or several files behind one link, with a password and an end date. Whoever gets it sees a page with everything, can look at the files and download them. The **Shared** page lists every link from all your servers: search it, filter it, see how often something was opened, change it or stop it.
 - On your own server, **Who can open the link** sets an end date or a password, and **Domain for links** uses your own domain. The server has to be as new as the app.
 - What you delete goes to the trash, on your own server for 30 days.
 
@@ -55,7 +56,7 @@ Saving only changes what you changed. The version before goes to the trash of a 
 
 ## How it's kept safe
 
-- **A connection link** works once and for an hour. The app trades it, or an `AUTH_TOKEN`, for a token of this computer's own. You can take that back under **Computers** if you lose the computer.
+- **A connection link** works once and for an hour. The app trades it, or an `AUTH_TOKEN`, for a token of this computer's own. You can take that back under **Connected computers** if you lose the computer.
 - **Your Google or Microsoft password** never reaches DevDrop. You sign in in your own browser, and the answer comes back to an address on this computer that only exists meanwhile. PKCE makes that answer useless to other programs.
 - **Tokens and sign-ins** are encrypted with AES-256-GCM. The key is protected by your Windows account (DPAPI), and each token is tied to the address it was saved for.
 - **Servers** need HTTPS, except on the same computer. Redirects aren't followed, so a token never goes anywhere else.

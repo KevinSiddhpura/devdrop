@@ -30,7 +30,6 @@ export function SettingsPage() {
       </Section>
       <Section title="Reading" className="gap-0 py-2">
         <Toggle name="font" on="readable" off="standard" title="Easy-to-read font" text="Atkinson Hyperlegible, made by the Braille Institute so similar letters look different." />
-        <Toggle name="caps" on="off" off="on" title="No capital-letter labels" text="Shows buttons and labels in normal writing." />
         <Toggle name="spacing" on="wide" off="normal" title="More space between letters and lines" />
       </Section>
       </Panes>}

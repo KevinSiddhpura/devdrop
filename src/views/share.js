@@ -8,17 +8,23 @@ function size(bytes) {
 }
 const count = (n, one) => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
 
-const PICTURE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
-const OPENS = /\.(pdf|txt|mp4|webm|mov|mp3|m4a|ogg|wav)$/i;
+/** How a file can be looked at in the browser, by the ending of its name. share.js and look.js do that. */
+const LOOKS = Object.fromEntries(Object.entries({
+    picture: "png jpg jpeg gif webp avif bmp svg", video: "mp4 webm mov m4v", audio: "mp3 m4a ogg wav flac", pdf: "pdf", word: "docx docm dotx", sheet: "xlsx xlsm",
+    text: "txt md csv tsv log json xml yaml yml toml ini html css js ts jsx tsx py rb php java c h cpp cs go rs sh sql"
+}).flatMap(([kind, endings]) => endings.split(" ").map((one) => [one, kind])));
+// Browsers show these by themselves, so they also open without scripts
+const OPENS = /\.(png|jpe?g|gif|webp|avif|bmp|pdf|txt|mp4|webm|mov|mp3|m4a|ogg|wav)$/i;
 const KINDS = {
     "Word document": "doc docx docm dotx", "Excel workbook": "xls xlsx xlsm", "PowerPoint presentation": "ppt pptx", "PDF document": "pdf", "Text file": "txt md",
-    "ZIP file": "zip", "Picture": "png jpg jpeg gif webp avif bmp svg heic", "Video": "mp4 webm mov mkv", "Sound": "mp3 m4a ogg wav flac", "Windows program": "exe msi"
+    "ZIP file": "zip", "Picture": "png jpg jpeg gif webp avif bmp svg heic", "Video": "mp4 webm mov m4v mkv", "Sound": "mp3 m4a ogg wav flac", "Windows program": "exe msi"
 };
 const endingOf = (name) => /\.([a-z0-9]{1,5})$/i.exec(name)?.[1].toLowerCase() ?? "";
 /** What a file is in words, so people know what they are about to download. */
 const kindOf = (name) => Object.keys(KINDS).find((kind) => KINDS[kind].split(" ").includes(endingOf(name))) ?? (endingOf(name) ? `${endingOf(name).toUpperCase()} file` : "File");
+const lookOf = (name) => LOOKS[endingOf(name)] ?? "none";
 const SMALL = 2 * 1024 * 1024; // The most that is loaded for a little picture in a list
-const MEDIUM = 12 * 1024 * 1024; // And for a larger one in a gallery
+const MEDIUM = 12 * 1024 * 1024; // And for a larger one in the grid
 
 /** DevDrop's logo. Its blocks hang in the air until the files are open. */
 const logo = (state, names = []) => `<div class="stage" aria-hidden="true"><div class="drop ${state}">${["file", "left", "middle", "right"].map((one, i) => `<span class="block ${one}">${names[i] ? `<b>${escape(names[i])}</b>` : ""}</span>`).join("")}<span class="tray">DevDrop</span></div></div>`;
@@ -60,31 +66,38 @@ ${wrong ? `<p class="wrong" id="wrong" role="alert">${wrong}</p>` : '<p class="s
 </form></div>${logo(wrong ? "hanging shake" : "hanging")}</section>`, { kind: "alone" });
 }
 
-function row({ at, name, type, bytes }, base, gallery) {
+/** What a link needs for looking at the file behind it. Without scripts, it opens what the browser knows and downloads the rest. */
+const looks = (base, { at, name, bytes }) => `href="${base}/${OPENS.test(name) ? "view" : "get"}/${address(at)}" data-look="${lookOf(name)}" data-name="${escape(name)}" data-bytes="${bytes}" data-about="${kindOf(name)}, ${size(bytes)}"`;
+
+function row(one, base, grid) {
+    const { at, name, type, bytes } = one;
     const [safe, to] = [escape(name), address(at)];
-    if (type === "folder") return `<li class="folder"><a class="open" href="${base}/in/${to}"><span class="mark"></span><span class="name">${safe}</span></a><a class="get" href="${base}/zip/${to}" aria-label="Download ${safe}">Download</a></li>`;
-    const picture = PICTURE.test(name);
-    const ending = endingOf(name);
-    const mark = picture && bytes <= (gallery ? MEDIUM : SMALL) ? `<img src="${base}/view/${to}" alt="" loading="lazy" decoding="async">` : escape(ending);
-    const shows = picture || OPENS.test(name);
-    return `<li><a class="open" href="${base}/${shows ? "view" : "get"}/${to}"${picture ? ` data-picture="${safe}"` : shows ? ' target="_blank" rel="noreferrer"' : ""}><span class="mark">${mark}</span><span class="name">${safe}</span><span class="size">${size(bytes)}</span></a><a class="get" href="${base}/get/${to}" aria-label="Download ${safe}">Download</a></li>`;
+    if (type === "folder") return `<li class="folder"><a class="open" href="${base}/in/${to}"><span class="mark"><b></b></span><span class="name">${safe}</span><span class="size">Folder</span></a><a class="get" href="${base}/zip/${to}" aria-label="Download ${safe}">Download</a></li>`;
+    const picture = lookOf(name) === "picture" && bytes <= MEDIUM;
+    const mark = picture && (grid || bytes <= SMALL) ? `<img src="${base}/view/${to}" alt="" loading="lazy" decoding="async">` : `<b${picture ? ` data-picture="${base}/view/${to}"` : ""}>${escape(endingOf(name))}</b>`;
+    return `<li><a class="open" ${looks(base, one)}><span class="mark">${mark}</span><span class="name">${safe}</span><span class="size">${size(bytes)}</span></a><a class="get" href="${base}/get/${to}" aria-label="Download ${safe}">Download</a></li>`;
 }
 
 /** One file: what it is, how large, and a button. A picture is shown right away. */
-function filePage(share, { at, name, bytes }, title) {
+function filePage(share, one, title) {
+    const { at, name, bytes } = one;
     const base = `/s/${share.id}`;
-    const picture = PICTURE.test(name) && bytes <= MEDIUM;
+    const picture = lookOf(name) === "picture" && bytes <= MEDIUM;
     const about = `${title === name ? "" : `${escape(name)}. `}${kindOf(name)}, ${size(bytes)}`;
-    const look = PICTURE.test(name) || OPENS.test(name) ? `<a href="${base}/view/${address(at)}" target="_blank" rel="noreferrer">Look at it first</a>` : "";
-    const show = picture ? `<div class="stage"><img class="picture" src="${base}/view/${address(at)}" alt="${escape(name)}"></div>` : logo("landed", [name]);
-    return page(title, `<section class="hero${picture ? " shown" : ""}"><div class="pad"><h1${title.length > 24 ? ' class="long"' : ""}>${escape(title)}</h1><p class="soft">${about}</p><p class="actions"><a class="button" href="${base}/get/${address(at)}">Download</a>${picture ? "" : look}</p></div>${show}</section>`, { ends: share.expires, kind: "alone" });
+    // What the browser can't show by itself needs scripts, which then take the `hidden` away
+    const preview = picture || lookOf(name) === "none" ? "" : `<a class="button second" ${looks(base, one)}${OPENS.test(name) ? "" : " hidden"}>Preview</a>`;
+    const show = picture ? `<a class="stage" ${looks(base, one)} aria-label="Preview ${escape(name)}"><img class="picture" src="${base}/view/${address(at)}" alt=""></a>` : logo("landed", [name]);
+    return page(title, `<section class="hero${picture ? " shown" : ""}"><div class="pad"><h1${title.length > 24 ? ' class="long"' : ""}>${escape(title)}</h1><p class="soft">${about}</p><p class="actions"><a class="button" href="${base}/get/${address(at)}">Download</a>${preview}</p></div>${show}</section>`, { ends: share.expires, kind: "alone" });
 }
+
+/** Two ways to show what's there, as in the app. Without scripts there is only the one that fits best. */
+const views = (grid) => `<div class="tools pad" hidden><p>Choose something to see it before you download it</p><div class="views" role="group" aria-label="Show as">${[["list", "List", '<path d="M1 3h14M1 8h14M1 13h14"/>'], ["grid", "Grid", '<path d="M2 2h4v4H2zM10 2h4v4h-4zM2 10h4v4H2zM10 10h4v4h-4z"/>']].map(([view, label, lines]) => `<button type="button" data-view="${view}" aria-pressed="${(view === "grid") === grid}"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${lines}</svg>${label}</button>`).join("")}</div></div>`;
 
 /** Everything in a share, or in the folder `at`. Only the first one has a `total`. */
 export function filesPage(share, { items, name = share.name, at = "", missing, total }) {
     const base = `/s/${share.id}`;
     const files = items.filter((one) => one.type === "file");
-    const gallery = files.length > 2 && files.every((one) => PICTURE.test(one.name));
+    const grid = files.length > 2 && files.every((one) => lookOf(one.name) === "picture");
     const sum = total ?? { files: files.length, bytes: files.reduce((all, one) => all + one.bytes, 0) };
     const folders = items.length - files.length;
     const about = missing ? "The files aren’t here any more. Ask the person who sent you the link." : items.length && total ? `${count(sum.files, "file")}, ${size(sum.bytes)}` : [folders && count(folders, "folder"), files.length && `${count(files.length, "file")}, ${size(sum.bytes)}`].filter(Boolean).join(" and ") || "Nothing is in here";
@@ -94,6 +107,6 @@ export function filesPage(share, { items, name = share.name, at = "", missing, t
     // The names above come from the address, and the first part of that is only a number
     const way = at && `<nav aria-label="Folder"><a href="${base}">${escape(share.name)}</a>${steps.slice(1, -1).map((step, i) => ` <span>/</span> <a href="${base}/in/${address(steps.slice(0, i + 2).join("/"))}">${escape(step)}</a>`).join("")}</nav>`;
     const head = `<div class="pad">${way}<h1>${escape(name)}</h1><p class="soft">${about}</p>${button}</div>`;
-    const list = items.length ? `<ul class="files${gallery ? " gallery" : ""}">${items.map((one) => row(one, base, gallery)).join("\n")}</ul>` : "";
+    const list = items.length ? `${views(grid)}<ul class="files${grid ? " grid" : ""}">${items.map((one) => row(one, base, grid)).join("\n")}</ul>` : "";
     return page(name, `<section class="${at ? "top" : "hero"}">${head}${at ? "" : logo(items.length ? "landed" : "empty", items.slice(0, 4).map((one) => one.name))}</section>\n${list}`, { ends: share.expires });
 }
