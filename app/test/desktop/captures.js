@@ -38,6 +38,8 @@ after(async () => {
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 });
 
+/** The window over the screen, to choose something in. Another window that opened before can be told about only now, so any window won't do. */
+const nextOverlay = () => app.waitForEvent('window', { predicate: (w) => w.waitForURL(/overlay\.html$/, { timeout: 5000 }).then(() => true, () => false) });
 /** The four that are used most have a button, and the others are in the menu next to them. */
 const begin = async (name) => {
   await page.evaluate(() => { window.location.hash = '#/captures'; });
@@ -82,7 +84,7 @@ test('the whole screen can be chosen where an area is, and sharing by itself upl
   await page.getByText('Every capture is uploaded').waitFor();
   if (process.env.SCREENS) await page.screenshot({ path: path.join(process.env.SCREENS, 'desktop-share.png') });
   await app.evaluate(({ clipboard }) => clipboard.writeText('before'));
-  const coming = app.waitForEvent('window');
+  const coming = nextOverlay();
   await begin('Area');
   const over = await coming;
   await over.locator('#area').waitFor();
@@ -99,7 +101,7 @@ test('the whole screen can be chosen where an area is, and sharing by itself upl
 
 test('an area is chosen by dragging, and Esc cancels', { timeout: 60_000 }, async () => {
   const { scale } = await display();
-  let coming = app.waitForEvent('window');
+  let coming = nextOverlay();
   await begin('Area');
   let over = await coming;
   await over.locator('#area').waitFor();
@@ -107,7 +109,7 @@ test('an area is chosen by dragging, and Esc cancels', { timeout: 60_000 }, asyn
   await over.keyboard.press('Escape').catch(() => {}); // It closes at that moment.
   await gone;
   await page.getByRole('button', { name: 'Area', exact: true }).waitFor();
-  coming = app.waitForEvent('window');
+  coming = nextOverlay();
   await begin('Area');
   over = await coming;
   await over.locator('#area').waitFor();
@@ -122,7 +124,7 @@ test('an area is chosen by dragging, and Esc cancels', { timeout: 60_000 }, asyn
 
 /** Chooses the window with this name in the picker, and says why if no picture comes of it. */
 async function pick(name) {
-  const coming = app.waitForEvent('window');
+  const coming = nextOverlay();
   await begin('Window');
   const over = await coming;
   await over.getByRole('button', { name }).click();
@@ -155,7 +157,7 @@ test('a part of the screen is recorded, until it\'s stopped', { timeout: 90_000 
   const { scale } = await display();
   /** Chooses 300 x 200 of the green window, and gives the bar that records it. */
   const start = async () => {
-    let coming = app.waitForEvent('window');
+    let coming = nextOverlay();
     await begin('Record');
     const over = await coming;
     await over.locator('#area').waitFor();
@@ -208,7 +210,7 @@ test('text on the screen is copied', { timeout: 90_000 }, async () => {
     await w.loadURL('data:text/html,<title>Some text</title><body style="font:16px sans-serif;background:white;color:black;padding:60px 40px">The invoice 7391 is due on Friday.');
   });
   await opened;
-  const coming = app.waitForEvent('window');
+  const coming = nextOverlay();
   await begin('Copy text or a QR code');
   const over = await coming;
   await over.locator('#area').waitFor();
@@ -224,7 +226,7 @@ test('text on the screen is copied', { timeout: 90_000 }, async () => {
 });
 
 test('a part of the screen is pinned on top, moved, made larger and closed', { timeout: 60_000 }, async () => {
-  let coming = app.waitForEvent('window');
+  let coming = nextOverlay();
   await begin('Pin to the screen');
   const over = await coming;
   await over.locator('#area').waitFor();
@@ -258,7 +260,7 @@ test('the colour of a dot is copied', { timeout: 60_000 }, async () => {
     const w = new BrowserWindow({ x: 40, y: 40, width: 420, height: 320, title: 'One colour', autoHideMenuBar: true });
     await w.loadURL('data:text/html,<title>One colour</title><body style="background:rgb(46,111,233)">');
   });
-  const coming = app.waitForEvent('window');
+  const coming = nextOverlay();
   await begin('Pick a colour');
   const over = await coming;
   await over.locator('#area.color').waitFor();
