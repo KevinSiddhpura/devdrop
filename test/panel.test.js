@@ -143,6 +143,45 @@ test("the console says in words what happened, and leaves the rest to the log fi
     await server.ended;
 });
 
+test("connected computers can be seen and unlinked from the console and a terminal", { timeout: 60_000 }, async () => {
+    const token = "c".repeat(64);
+    const server = await start(() => ({ DOMAIN: "https://files.example.com", AUTH_TOKEN: token }));
+    await server.waitFor(/DevDrop is running/);
+    const call = (method, target, as, body) => fetch(`http://127.0.0.1:${server.port}${target}`, { method, body, headers: { Authorization: `Bearer ${as}`, "Content-Type": "application/json" } });
+    const add = async (name) => (await (await call("POST", "/api/devices", token, JSON.stringify({ name }))).json()).token;
+    const look = async (as) => (await call("GET", "/api/items?path=", as)).status;
+    const script = async (...args) => {
+        const child = spawn(process.execPath, [path.join(root, "scripts/connections.js"), ...args], { cwd: dir, env: server.env });
+        let printed = "";
+        for (const out of [child.stdout, child.stderr]) out.setEncoding("utf8").on("data", (text) => (printed += text));
+        return [await new Promise((resolve) => child.once("close", resolve)), printed];
+    };
+
+    await server.type("connections")(/No computer is connected/);
+    await server.type("unlink 1")(/There is nothing to unlink/);
+    const [pc, laptop, old] = [await add("Kevin's PC"), await add("Laptop"), await add("laptop")];
+    assert.equal(await look(pc), 200);
+    await server.type("connections")(/3 connected computers\n\n +Name +Connected +Last used\n +1 {3}Kevin's PC {3}\d+ \w+ \d{4} +In the last hour\n +2 {3}Laptop .* Not yet\n +3 {3}laptop .* Not yet\n/);
+    await server.type("unlink")(/Add the number/);
+    await server.type("unlink laptop")(/More than one computer has that name/);
+    await server.type("unlink 4")(/No connected computer has the number or name "4"/);
+    assert.deepEqual([await look(pc), await look(laptop), await look(old)], [200, 200, 200]);
+
+    await server.type("Unlink 2")(/Unlinked Laptop\.[^]*2 connected computers/);
+    assert.deepEqual([await look(pc), await look(laptop), await look(old)], [200, 401, 200]);
+    await server.type("unlink kevin's pc")(/Unlinked Kevin's PC\.[^]*1 connected computer\n/);
+    assert.equal(await look(pc), 401);
+
+    assert.deepEqual((await script("unlink", "7"))[0], 1);
+    assert.match((await script())[1], /1 connected computer\n[^]*1 {3}laptop/);
+    const [code, printed] = await script("unlink", "1");
+    assert.equal(code, 0, printed);
+    assert.match(printed, /Unlinked laptop\.[^]*No computer is connected/);
+    assert.equal(await look(old), 401);
+    server.type("stop");
+    await server.ended;
+});
+
 test("on a panel behind a web server, DevDrop leaves HTTPS to that", { timeout: 60_000 }, async () => {
     const server = await start(() => ({ DOMAIN: "https://files.example.com" }));
     await server.waitFor(/https:\/\/files\.example\.com\/#connect=ddc_[\w-]+\s/);

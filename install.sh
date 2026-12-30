@@ -265,13 +265,17 @@ EOF
 # Made by DevDrop's install.sh
 set -euo pipefail
 [[ $(id -u) == 0 ]] || exec sudo "$0" "$@"
+script() { cd /opt/devdrop/app; exec /opt/devdrop/node/bin/node --env-file=/etc/devdrop/devdrop.env "scripts/$1.js" "${@:2}"; }
 case ${1:-} in
-    connect) cd /opt/devdrop/app; exec /opt/devdrop/node/bin/node --env-file=/etc/devdrop/devdrop.env scripts/connect.js ;;
+    connect) script connect ;;
+    connections | unlink) script connections "$@" ;;
     update | upgrade) curl -fsSL https://raw.githubusercontent.com/KevinSiddhpura/devdrop/main/install.sh | bash ;;
     log) exec journalctl -u devdrop -u devdrop-web -n "${2:-100}" --no-pager ;;
-    *) echo 'sudo devdrop connect   a link that connects one more computer
-sudo devdrop update    the newest version
-sudo devdrop log       what went wrong' ;;
+    *) echo 'sudo devdrop connect       a link that connects one more computer
+sudo devdrop connections   all connected computers
+sudo devdrop unlink 1      disconnects a computer, by its number or name
+sudo devdrop update        the newest version
+sudo devdrop log           what went wrong' ;;
 esac
 EOF
     chmod 755 /usr/local/bin/devdrop

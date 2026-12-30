@@ -9,7 +9,9 @@
     "dev": "node --watch server.js",
     "test": "node --test \"test/*.test.js\"",
     "setup": "node scripts/setup.js",
-    "connect": "node scripts/connect.js"
+    "connect": "node scripts/connect.js",
+    "connections": "node scripts/connections.js",
+    "unlink": "node scripts/connections.js unlink"
   },
   "keywords": [
     "file-upload",
