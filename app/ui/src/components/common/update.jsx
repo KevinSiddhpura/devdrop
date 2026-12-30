@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Check } from 'lucide-react';
 import { cn } from 'cn';
 import { AUTHOR } from '@/lib/author';
+import { allTransfers } from '@/lib/files';
 import { plural } from '@/lib/format';
-import { api, checkUpdate, loadUpdate, opens, openUpdate, set, showError, tell, useApp } from '@/lib/store';
+import { api, ask, checkUpdate, get, loadUpdate, opens, openUpdate, set, showError, tell, useApp } from '@/lib/store';
 import { Act, ErrorNote, Note, Row, Section } from '@/components/common/bits';
 import { Setting, SwitchSetting } from '@/components/common/setting';
 import { Dots } from '@/components/common/pixels';
@@ -125,17 +126,36 @@ export function Updates() {
   );
 }
 
-/** On the Settings page: what closing the window does. */
+const leave = async () => { set({ closed: true }); await api('quit', {}).catch(() => {}); };
+const quit = () => { const going = allTransfers(get()).filter((t) => ['waiting', 'running'].includes(t.state)).length; if (get().unsaved || going) ask('Quit anyway?', get().unsaved ? `Your changes to ${get().unsaved} aren't saved, and are lost then.` : 'Files are still on their way. They stop, and have to be started again.', 'Quit', leave, true); else leave(); };
+
+/** On the Settings page: how DevDrop starts and stops. */
 export function Closing() {
   const { desktop } = useApp();
   if (!desktop) return null;
-  const stay = async (tray) => { set({ desktop: await api('desktop', { tray }) }); tell(tray ? 'DevDrop keeps running when you close the window' : 'Closing the window quits DevDrop'); };
+  const turn = (name, on, off) => async (is) => { try { set({ desktop: await api('desktop', { [name]: is }) }); tell(is ? on : off); } catch (e) { showError(e); } };
   return (
-    <Section title="Closing" className="gap-0 py-2">
-      <SwitchSetting title="Keep running when I close the window" checked={desktop.tray} onChange={(on) => stay(on).catch(showError)} text="DevDrop stays next to the clock. Click its icon to open it again, or right-click it to quit. When this is off, closing the window quits DevDrop." />
-    </Section>
+    <>
+      <Section title="Starting and closing" className="gap-0 py-2">
+        {desktop.able && <SwitchSetting title="Start with Windows" checked={desktop.start} onChange={turn('start', 'DevDrop starts with Windows', 'DevDrop only starts when you open it')} text="DevDrop waits next to the clock, so your capture shortcuts always work." />}
+        <SwitchSetting title="Keep running when I close the window" checked={desktop.tray} onChange={turn('tray', 'DevDrop keeps running when you close the window', 'Closing the window quits DevDrop')} text="DevDrop stays next to the clock. When this is off, closing the window quits it." />
+        <Setting title={<p className="font-medium">Quit DevDrop</p>} text="Shortcuts and notifications stop until you open it again."><Button size="sm" variant="outline" onClick={quit}>Quit</Button></Setting>
+      </Section>
+      {desktop.able && <Section title="Notifications" className="gap-0 py-2">
+        <SwitchSetting title="Links and files you asked for" checked={desktop.links} onChange={turn('links', 'You hear about your links', 'No more notifications about links')} text="When somebody opens a link you shared, or sends you files. A plain link without a limit isn't counted." />
+        <SwitchSetting title="Long uploads and downloads" checked={desktop.transfers} onChange={turn('transfers', 'You hear when long transfers finish', 'No more notifications about transfers')} text="When they finish while you're in another window." />
+      </Section>}
+    </>
   );
 }
+
+/** On the Settings page: who made it. */
+export const About = () => (
+  <Section title="About DevDrop">
+    <p>Made by <a href={AUTHOR.github} target="_blank" rel="noreferrer" aria-label={`${AUTHOR.name} on GitHub, ${opens()}`} className="font-medium underline decoration-border underline-offset-4 hover:decoration-foreground">{AUTHOR.name}</a></p>
+    <div><Page size="sm" href={AUTHOR.project}>DevDrop on GitHub</Page></div>
+  </Section>
+);
 
 /** On the Settings page: where downloaded files go. */
 export function Downloads() {

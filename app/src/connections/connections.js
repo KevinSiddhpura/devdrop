@@ -53,7 +53,7 @@ export class Connections {
   #shut({ kind, name }) {
     const { service } = this.kinds[kind];
     const why = 'It was saved by another Windows account or on another computer, so it can\'t be opened here.';
-    return service ? new Problem(`Sign in to ${name} again`, why, 'Go to Connections and choose Sign in.') : new Problem(`Type the token of ${name} again`, why, 'Go to Connections and choose Type token.');
+    return service ? new Problem(`Sign in to ${name} again`, why, 'Go to Files, open it there and choose Sign in.') : new Problem(`Type the token of ${name} again`, why, 'Go to Files, open it there and choose Type token.');
   }
 
   #name(name, usual, list, id) {

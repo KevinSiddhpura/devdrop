@@ -1,12 +1,12 @@
 // Reading and changing PDF files, with PDF.js, the reader of Firefox. Scripts in a PDF never run.
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, FilePlus, MoveHorizontal, PanelLeft, RotateCw, Square, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
-import { AnnotationEditorParamsType as Param, AnnotationEditorType as Mode, AnnotationMode, getDocument, GlobalWorkerOptions, PasswordResponses } from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { AnnotationEditorParamsType as Param, AnnotationEditorType as Mode, AnnotationMode, getDocument, PasswordResponses } from 'pdfjs-dist';
 import { EventBus, LinkTarget, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { cn } from 'cn';
 import { num } from '@/lib/format';
+import { EXTRAS } from '@/lib/pdf-parts';
 import { showError, tell } from '@/lib/store';
 import { Field, useWide } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
@@ -18,8 +18,6 @@ import { selectText, useAll } from '@/lib/keys';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-GlobalWorkerOptions.workerSrc = workerUrl;
-const EXTRAS = { cMapUrl: '/pdf/cmaps/', cMapPacked: true, iccUrl: '/pdf/iccs/', standardFontDataUrl: '/pdf/standard_fonts/', wasmUrl: '/pdf/wasm/' };
 const WIDE = 128; // A small page in the list, in pixels.
 
 /** One small page. It's drawn once it comes into view. */

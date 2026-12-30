@@ -12,6 +12,7 @@ import { recent } from './files/recent.js';
 import { Transfers } from './files/transfers.js';
 import { officeFile } from './office/files.js';
 import { DOWNLOADS, PUBLIC } from './paths.js';
+import { Notices } from './notices.js';
 import { Problem } from './shared/problem.js';
 import { allNews } from './update/news.js';
 import { SMALL, Updater } from './update/update.js';
@@ -41,6 +42,8 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
   const transfers = new Transfers({ links, dataDir, downloads, window, log });
   const media = new Media({ links, log });
   const captures = new Captures({ links, transfers, dataDir, window, log });
+  const notices = new Notices({ links, desktop, dataDir, window, log });
+  notices.watch();
   const expected = digest(session);
   const known = (text) => timingSafeEqual(digest(text), expected);
   let asked = 0; // Requests being answered that an update has to wait for.
@@ -54,12 +57,13 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
   /** Something about the files of one connection. */
   const files = (run) => ({ id, ...body }) => links.use(id, (kind, to) => run(kind, to, body));
   const shares = (run) => files((kind, to, body) => { if (!kind.shares) throw new Problem('Only files on your own servers can be shared here'); return run(kind, to, body); });
+  const about = () => ({ ...desktop?.settings ?? { tray: true }, able: desktop?.able ?? false, busy: busy() });
   const routes = {
     'POST /api/files/list': files((kind, to, { path: at }) => kind.list(to, at ?? '')),
-    'POST /api/files/open': files(async (kind, to, { path: at, preview }) => {
+    'POST /api/files/open': files(async (kind, to, { path: at, preview, old }) => {
       const parts = [];
       let about;
-      await kind.download(to, { path: at, preview: preview === true, sink: () => new Writable({ write(part, _, next) { parts.push(part); next(); } }), onStart: (a) => { if (a.size > OPENED) throw new Problem('This file is too large to open here', '', 'Download it instead.'); about = a; } });
+      await kind.download(to, { path: at, preview: preview === true, old: typeof old === 'string' ? old : undefined, sink: () => new Writable({ write(part, _, next) { parts.push(part); next(); } }), onStart: (a) => { if (a.size > OPENED) throw new Problem('This file is too large to open here', '', 'Download it instead.'); about = a; } });
       return { bytes: Buffer.concat(parts), edition: about.edition };
     }),
     // Films and music are played while they come in, however large they are.
@@ -71,8 +75,11 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     'POST /api/files/folder': files((kind, to, { path: at }) => kind.createFolder(to, at ?? '')),
     'POST /api/files/move': files((kind, to, { from, into }) => kind.move(to, from, into)),
     'POST /api/files/link': files((kind, to, { path: at, wish }) => { if (!kind.changeLink) throw new Problem('Only links of your own servers can be changed here'); return kind.changeLink(to, at ?? '', wish ?? null); }),
+    'POST /api/files/versions': files((kind, to, { path: at }) => kind.versions(to, at ?? '')),
+    'POST /api/files/use-version': files((kind, to, { path: at, old }) => { if (typeof old !== 'string' || !old) throw new Problem('Choose a version'); return kind.useVersion(to, at ?? '', old); }),
     'POST /api/shares/list': shares((kind, to) => kind.shares(to)),
     'POST /api/shares/add': shares((kind, to, { paths, name, expires, password }) => kind.addShare(to, { paths, name, expires, password })),
+    'POST /api/shares/ask': shares((kind, to, { path: at, name, expires, password }) => kind.addRequest(to, { path: at ?? '', name, expires, password })),
     'POST /api/shares/change': shares((kind, to, { share, wish }) => kind.changeShare(to, share, wish)),
     'POST /api/shares/remove': shares((kind, to, { share }) => kind.removeShare(to, share)),
     'POST /api/files/remove': files(async (kind, to, { path: at }) => { const trashed = await kind.remove(to, at ?? ''); return typeof trashed === 'string' ? { trashed } : {}; }),
@@ -118,13 +125,14 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     'POST /api/update/turn': needUpdater(({ on }) => { updater.turn(on); return updater.view(); }),
     'POST /api/update/seen': needUpdater(() => { updater.seen(); return updater.view(); }),
     'GET /api/news': () => allNews(),
-    'GET /api/desktop': () => ({ tray: desktop?.tray ?? true, busy: busy() }),
-    'POST /api/desktop': ({ tray }) => { desktop?.turn(tray === true); return { tray: desktop?.tray ?? true, busy: busy() }; },
+    'GET /api/desktop': about,
+    'POST /api/desktop': (body) => { desktop?.change(body); return about(); },
+    'POST /api/finished': (body) => { notices.finished(body); return {}; },
     'POST /api/unsaved': ({ on }) => { unsaved = on === true; return {}; },
     'POST /api/quit': () => { setTimeout(async () => { await shutdown(); onQuit(); }, 100); return {}; },
   };
 
-  async function shutdown() { updater?.stop(); transfers.stop(); links.stop(); }
+  async function shutdown() { updater?.stop(); notices.stop(); transfers.stop(); links.stop(); }
 
   function send(res, status, type, body, extra) {
     res.writeHead(status, { 'Content-Type': type === 'application/wasm' ? type : `${type}; charset=utf-8`, ...HEADERS, ...extra });
@@ -149,6 +157,21 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     let size = 0;
     for await (const chunk of req) { size += chunk.length; if (size > LARGEST) throw new Problem('That\'s too large'); parts.push(chunk); }
     return Buffer.concat(parts);
+  }
+  /** A file that's dragged out of the window. Windows asks for it once it's dropped, with nothing but this address. */
+  async function dragged(res, asked) {
+    const stop = new AbortController();
+    res.on('close', () => stop.abort());
+    try {
+      await links.use(asked.get('id'), (kind, to) => kind.download(to, {
+        path: asked.get('path') ?? '', signal: stop.signal, sink: () => res,
+        onStart: ({ size }) => { res.writeHead(200, { ...HEADERS, 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment', ...(size > 0 && { 'Content-Length': size }) }); },
+      }));
+    } catch (err) {
+      if (stop.signal.aborted && !res.writable) return;
+      log(`A file that was dragged out couldn't be downloaded. ${err.title ?? err.message}`, { bad: true });
+      if (res.headersSent) res.destroy(); else send(res, 502, 'text/plain', '');
+    }
   }
   /** The page sends the cookie by itself. The window's process sends the secret in a header. */
   function allowed(req) {
@@ -187,6 +210,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
         } finally { if (counts) asked--; }
       }
       if (req.method === 'GET' && url.pathname.startsWith('/media/')) return await media.answer(req, res, url.pathname.slice(7), HEADERS);
+      if (req.method === 'GET' && url.pathname === '/drag') return await dragged(res, url.searchParams);
       if (req.method === 'GET' && url.pathname.startsWith('/office/')) {
         const part = officeFile(url.pathname.slice(8));
         if (!part) return send(res, 404, 'text/plain', 'Not found');
@@ -205,5 +229,5 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
       if (!res.headersSent) send(res, 400, 'text/plain', 'Bad request');
     }
   });
-  return { server, shutdown, captures };
+  return { server, shutdown, captures, notices };
 }

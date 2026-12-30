@@ -1,4 +1,4 @@
-// Groups of connections, on the Connections page and in the list next to the files.
+// Groups of connections, in the list next to the files.
 import { useState } from 'react';
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, FolderPlus, Pencil } from 'lucide-react';
 import { cn } from 'cn';
@@ -35,32 +35,32 @@ function Target({ onDrop, className, children, as: As = 'div', ...props }) {
 }
 
 /** The connections without a group first, then each group under its name. `children` draws a list of them. */
-export function Groups({ items, on, tight, children }) {
+export function Groups({ items, on, children }) {
   const { closed } = useSettings();
   const { carried } = useApp();
   const move = (group) => (c) => moveToGroup([c], group).catch(showError);
   const groups = byGroup(items);
-  const zone = 'grid min-h-14 place-items-center border border-dashed border-input p-3 text-center text-sm text-muted-foreground';
+  const zone = 'm-3 grid min-h-14 place-items-center border border-dashed border-input p-3 text-center text-sm text-muted-foreground';
   return (
-    <div className={tight ? 'grid' : 'grid gap-5'}>
+    <div className="grid">
       {groups.map(([name, list]) => {
         if (!name) return <Target key="" onDrop={move('')}>{children(list)}</Target>;
         const open = !closed.includes(name);
         const toggle = () => change({ closed: open ? [...closed, name] : closed.filter((n) => n !== name) });
         const wrong = list.filter((c) => c.problem).length;
         return (
-          <Target as="section" key={name} aria-label={name} onDrop={move(name)} className={cn('grid min-w-0', !tight && 'gap-2')}>
-            <div onContextMenu={offer(() => [{ label: open ? 'Fold up' : 'Unfold', Icon: open ? ChevronsDownUp : ChevronsUpDown, run: toggle }, { label: 'Rename group', Icon: Pencil, run: () => on.renameGroup(name) }, { label: 'Take everything out', Icon: FolderPlus, run: () => moveToGroup(list, '') }])} className={cn('group/head flex items-center justify-between gap-2', tight && 'min-h-9 border-b bg-raised pr-1 pl-5')}>
+          <Target as="section" key={name} aria-label={name} onDrop={move(name)} className="grid min-w-0">
+            <div onContextMenu={offer(() => [{ label: open ? 'Fold up' : 'Unfold', Icon: open ? ChevronsDownUp : ChevronsUpDown, run: toggle }, { label: 'Rename group', Icon: Pencil, run: () => on.renameGroup(name) }, { label: 'Take everything out', Icon: FolderPlus, run: () => moveToGroup(list, '') }])} className="group/head flex min-h-9 items-center justify-between gap-2 border-b bg-raised pr-1 pl-5">
               <h3 className="min-w-0"><button type="button" aria-expanded={open} className="flex min-h-9 items-center gap-2 text-left" onClick={toggle}>
                 <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} aria-hidden="true" /><span className="font-semibold break-words">{name}</span><span className="shrink-0 text-sm text-muted-foreground">{list.length}{!open && wrong > 0 && `, ${wrong} not connected`}</span>
               </button></h3>
-              <Button size="icon" variant="ghost" className={cn('size-9', tight && 'opacity-0 group-hover/head:opacity-100 focus-visible:opacity-100')} aria-label={`Rename the group ${name}`} title="Rename group" onClick={() => on.renameGroup(name)}><Pencil aria-hidden="true" /></Button>
+              <Button size="icon" variant="ghost" className="size-9 opacity-0 group-hover/head:opacity-100 focus-visible:opacity-100" aria-label={`Rename the group ${name}`} title="Rename group" onClick={() => on.renameGroup(name)}><Pencil aria-hidden="true" /></Button>
             </div>
             {open && children(list)}
           </Target>);
       })}
-      {carried && carried.group && groups.every(([name]) => name) && <Target className={cn(zone, tight && 'm-3')} onDrop={move('')}>Drop here to take it out of {carried.group}</Target>}
-      {carried && <Target className={cn(zone, tight && 'm-3')} onDrop={(c) => on.newGroup(c)}>Drop here for a new group</Target>}
+      {carried && carried.group && groups.every(([name]) => name) && <Target className={zone} onDrop={move('')}>Drop here to take it out of {carried.group}</Target>}
+      {carried && <Target className={zone} onDrop={(c) => on.newGroup(c)}>Drop here for a new group</Target>}
     </div>
   );
 }

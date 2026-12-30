@@ -11,7 +11,7 @@ export async function api(path, body) {
   return data;
 }
 
-let state = { loaded: false, closed: false, desktop: null, update: null, updateOpen: false, newsOpen: false, adding: false, kinds: null, route: 'home', place: { id: null, path: '' }, from: null, saved: [], unsaved: null, message: '', dialog: null, toast: null };
+let state = { loaded: false, closed: false, desktop: null, update: null, updateOpen: false, newsOpen: false, adding: false, uploading: false, quick: false, kinds: null, route: 'home', place: { id: null, path: '', find: '' }, from: null, saved: [], unsaved: null, message: '', dialog: null, toast: null };
 const listeners = new Set();
 export const get = () => state;
 export function set(patch) { state = { ...state, ...patch }; listeners.forEach((f) => f()); }
@@ -20,9 +20,9 @@ export const useApp = () => useSyncExternalStore((f) => { listeners.add(f); retu
 export const opens = () => 'opens in your browser';
 
 // ---------- moving around ----------
-const ROUTES = ['home', 'connections', 'files', 'shared', 'trash', 'open', 'captures', 'capture', 'help', 'settings'];
-/** Where a folder, a file, a trash or what's shared is: `files`, `open`, `trash` or `shared`, the connection, and the path in it. */
-export const at = (route, id, path = '') => `#/${[route, id, ...path.split('/').filter(Boolean)].map(encodeURIComponent).join('/')}`;
+const ROUTES = ['home', 'files', 'shared', 'trash', 'open', 'captures', 'capture', 'help', 'settings'];
+/** Where a folder, a file, a trash or what's shared is: `files`, `open`, `trash` or `shared`, the connection, and the path in it. With `find`, Files shows what was found instead. */
+export const at = (route, id, path = '', find = '') => `#/${[route, id, ...path.split('/').filter(Boolean)].map(encodeURIComponent).join('/')}${find && `?find=${encodeURIComponent(find)}`}`;
 let here = ''; // The address of what's open now.
 let leaving = null; // The page a button was pressed on, until the next one is open.
 /** Opens another page from a button on this one, which then has a link back. The menu's own links don't leave one. */
@@ -41,10 +41,11 @@ function readRoute(first) {
     return;
   }
   here = window.location.hash;
-  let parts;
-  try { parts = here.replace(/^#\/?/, '').split('/').map(decodeURIComponent); } catch { parts = []; }
+  let parts, find = '';
+  try { const [way, asked = ''] = here.replace(/^#\/?/, '').split('?find='); parts = way.split('/').map(decodeURIComponent); find = decodeURIComponent(asked); } catch { parts = []; }
+  if (parts[0] === 'connections') parts = ['files']; // What that page did is in Files now.
   const [route, id = null, ...rest] = parts;
-  set({ route: ROUTES.includes(route) ? route : 'home', place: { id, path: rest.join('/') }, from: leaving });
+  set({ route: ROUTES.includes(route) ? route : 'home', place: { id, path: rest.join('/'), find }, from: leaving });
   leaving = null;
   if (first === true) return;
   // The next frame can be late. Whoever went to something on the new page by then stays there.

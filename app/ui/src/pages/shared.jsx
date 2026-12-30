@@ -1,12 +1,12 @@
 // Everything that others can open with a link, from every server of your own, and what can be done with it.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Copy, Ellipsis, File, Files, FolderOpen, Globe, Lock, Power, QrCode, SquarePen, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, Copy, Ellipsis, File, Files, FolderOpen, Globe, Inbox, Lock, Power, QrCode, SquarePen, Trash2, X } from 'lucide-react';
 import { cn } from 'cn';
-import { api, ask, at, go, tell, useApp, visit } from '@/lib/store';
+import { api, at, go, tell, useApp, visit } from '@/lib/store';
 import { base, parent, touch } from '@/lib/files';
-import { num, plural, when } from '@/lib/format';
+import { num, when } from '@/lib/format';
 import { aboutLink, changeLink, saidOfCopy } from '@/lib/links';
-import { endsSoon, stateOf, useShares } from '@/lib/shares';
+import { endsSoon, stateOf, stopSharing, usedOf, useShares } from '@/lib/shares';
 import { useTicks } from '@/lib/ticks';
 import { findKeys } from '@/lib/page-keys';
 import { ErrorNote, Intro, Screen, Segments, useWide } from '@/components/common/bits';
@@ -22,8 +22,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { Input } from '@/components/ui/input';
 
 const SHOWN = 200; // How many are drawn at first.
-const SHOWS = { all: () => true, open: (s) => stateOf(s) === 'open', soon: endsSoon, closed: (s) => stateOf(s) === 'closed' };
-const contents = ({ kind, paths }) => (!paths.length ? 'Its files are gone' : kind === 'file' ? (parent(paths[0]) ? `File in ${parent(paths[0])}` : 'File') : paths.length === 1 ? paths[0] : `${base(paths[0])} and ${paths.length - 1} more`);
+const SHOWS = { all: () => true, open: (s) => stateOf(s) === 'open', soon: endsSoon, closed: (s) => stateOf(s) === 'closed', asked: (s) => s.kind === 'request' };
+const KIND = { page: Files, file: File, request: Inbox };
+const contents = ({ kind, paths, folder }) => (kind === 'request' ? (folder === null ? 'Its folder is gone' : `Files go to ${folder || 'the top folder'}`) : !paths.length ? 'Its files are gone' : kind === 'file' ? (parent(paths[0]) ? `File in ${parent(paths[0])}` : 'File') : paths.length === 1 ? paths[0] : `${base(paths[0])} and ${paths.length - 1} more`);
 const access = (s) => (stateOf(s) === 'closed' ? (s.off ? 'Turned off' : 'Has ended') : s.expires ? aboutLink({ expires: s.expires }) : 'Doesn\'t end');
 
 export function SharedPage() {
@@ -39,15 +40,12 @@ export function SharedPage() {
 
   const wanted = text.trim().toLowerCase();
   const here = (list ?? []).filter((s) => !only || s.from === only.id);
-  const fitting = here.filter((s) => !wanted || [s.name, ...s.paths].some((t) => t.toLowerCase().includes(wanted)));
+  const fitting = here.filter((s) => !wanted || [s.name, s.folder ?? '', ...s.paths].some((t) => t.toLowerCase().includes(wanted)));
   const rows = fitting.filter(SHOWS[show]);
   const count = (what) => num(fitting.filter(SHOWS[what]).length);
 
   const turn = async (s, off) => { await api('shares/change', { id: s.from, share: s.id, wish: { off } }); touch(); tell(off ? 'Nobody can open it now' : 'It has a new link'); };
-  const end = (s) => (s.kind === 'page' ? api('shares/remove', { id: s.from, share: s.id }) : api('files/link', { id: s.from, path: s.paths[0], wish: { off: true } }));
-  const stop = (some) => ask(some.length === 1 ? `Stop sharing ${some[0].name}?` : `Stop sharing ${num(some.length)} things?`, `${some.length === 1 ? 'Its link stops' : 'Their links stop'} working. The files stay where they are.`, 'Stop sharing', async () => {
-    try { for (const s of some) await end(s); tell(some.length === 1 ? 'It isn\'t shared any more' : `${num(some.length)} things aren't shared any more`); } finally { clear(); touch(); }
-  }, true);
+  const stop = (some) => stopSharing(some, () => clear());
   const copy = (s) => s.url && copyItem('', s.url, saidOfCopy(s)).run();
   const box = useRef(null);
   const { picked, chosen, clear, onRow, box: tickbox, head } = useTicks(box, rows, { remove: stop, copy });
@@ -58,7 +56,7 @@ export function SharedPage() {
     s.url && { label: 'Open link in browser', Icon: ArrowUpRight, run: () => window.open(s.url) },
     null,
     s.url && { label: 'Change…', Icon: SquarePen, run: () => setOpen([s.kind, s]) },
-    s.paths.length > 0 && { label: 'Show in Files', Icon: FolderOpen, run: () => visit(at('files', s.from, parent(s.paths[0]))) },
+    s.kind === 'request' ? s.folder !== null && { label: 'Show the folder', Icon: FolderOpen, run: () => visit(at('files', s.from, s.folder)) } : s.paths.length > 0 && { label: 'Show in Files', Icon: FolderOpen, run: () => visit(at('files', s.from, parent(s.paths[0]))) },
     s.kind === 'file' ? { label: 'Take the limits away', Icon: Globe, run: () => changeLink(s.from, s.paths[0], null) } : s.off ? { label: 'Turn on with a new link', Icon: Power, run: () => turn(s, false) } : { label: 'Turn off', Icon: Power, run: () => turn(s, true) },
     null,
     { label: 'Stop sharing', keys: 'Del', Icon: Trash2, danger: true, run: () => stop([s]) },
@@ -73,31 +71,31 @@ export function SharedPage() {
       {!servers.length ? <Empty title="Sharing needs a server of your own" text="Files on it can be sent with a link, with a password and an end date."><AddButton>Connect a server</AddButton></Empty> : (
         <section aria-label="Shared" className="flex min-h-0 flex-1 flex-col">
           <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
-            <Segments label="Show" value={show} onChange={setShow} options={[['all', `All ${count('all')}`], ['open', `Open ${count('open')}`], ['soon', `Ends soon ${count('soon')}`], ['closed', `Closed ${count('closed')}`]]} />
+            <Segments label="Show" value={show} onChange={setShow} options={[['all', `All ${count('all')}`], ['open', `Open ${count('open')}`], ['soon', `Ends soon ${count('soon')}`], ['closed', `Closed ${count('closed')}`], ...(here.some(SHOWS.asked) ? [['asked', `Asked for ${count('asked')}`]] : [])]} />
             {servers.length > 1 && <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline">{only?.name ?? 'Every server'}</Button></DropdownMenuTrigger><DropdownMenuContent><MenuItems items={[{ label: 'Every server', run: () => visit('#/shared') }, null, ...servers.map((c) => ({ label: c.name, run: () => visit(at('shared', c.id)) }))]} /></DropdownMenuContent></DropdownMenu>}
             <Input type="search" aria-label="Search what's shared" placeholder="Search what's shared" className="ml-auto h-9 w-full max-w-60" title="Search what's shared (Ctrl+F)" {...findKeys(() => box.current.querySelector('[data-row]'), () => setText(''))} value={text} onChange={(e) => setText(e.target.value)} />
           </div>
           {failed.filter((f) => !only || f.connection.id === only.id).map(({ connection, error }) => <div key={connection.id} className="border-b p-6"><ErrorNote error={{ ...error, title: `${connection.name}: ${error.title}` }} /></div>)}
           <div ref={box} className="min-h-0 flex-1 overflow-y-auto">
-            {!list ? <Lines /> : !here.length ? (!failed.length && <Empty title="Nothing is shared yet" text="In Files, tick something and choose Share."><Button onClick={() => go('files')}>Go to Files</Button></Empty>) : !rows.length ? (
+            {!list ? <Lines /> : !here.length ? (!failed.length && <Empty title="Nothing is shared yet" text="In Files, right-click something and choose Share. With Ask for files, others can send you theirs."><Button onClick={() => go('files')}>Go to Files</Button></Empty>) : !rows.length ? (
               <Empty title="Nothing here fits"><Button variant="outline" onClick={() => { setText(''); setShow('all'); }}>Show everything</Button></Empty>
             ) : <>
               <div className={cn('sticky top-0 z-10 grid min-h-11 items-center gap-x-4 border-b bg-background pr-3 pl-3', cols)}>
                 <label className="grid size-11 place-items-center"><input {...head} /></label>
                 {chosen.length > 0 ? <div className="col-span-full col-start-2 flex items-center gap-3"><span className="text-sm">{num(chosen.length)} chosen</span><Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => stop(chosen)}><Trash2 aria-hidden="true" />Stop sharing</Button><Button size="icon" variant="ghost" className="size-9" aria-label="Choose nothing" title="Choose nothing" onClick={clear}><X aria-hidden="true" /></Button></div>
-                  : <><span className="label text-muted-foreground">Name</span>{wide && <><span className="label text-muted-foreground">Link</span><span className="label text-muted-foreground">Opened</span></>}</>}
+                  : <><span className="label text-muted-foreground">Name</span>{wide && <><span className="label text-muted-foreground">Link</span><span className="label text-muted-foreground">Used</span></>}</>}
               </div>
               <ul className="rows">{rows.slice(0, shown).map((s) => {
-                const Kind = s.kind === 'page' ? Files : File;
+                const Kind = KIND[s.kind];
                 const closed = stateOf(s) === 'closed';
                 const link = <span className={cn('flex items-center gap-1.5', closed ? 'text-warn' : endsSoon(s) && 'text-foreground')}>{s.password && <Lock className="size-3.5 shrink-0" role="img" aria-label="Needs a password" />}{access(s)}</span>;
-                const seen = s.kind === 'page' && (s.opened ? `${plural(s.opened, 'time')}${s.downloads ? `, ${plural(s.downloads, 'download')}` : ''}` : 'Not yet');
+                const seen = usedOf(s), last = s.lastReceived ?? s.lastOpened;
                 return (
                   <li key={s.key} aria-label={s.name} onClick={onRow(s)} onContextMenu={offer(() => menu(s))} className={cn('grid min-h-16 items-center gap-x-4 border-b select-none py-2 pr-3 pl-3', cols, picked.has(s.key) ? 'bg-accent' : 'hover:bg-raised')}>
                     <label className="grid size-11 place-items-center"><input {...tickbox(s)} /></label>
-                    <div className="flex min-w-0 items-center gap-3"><Kind className={cn('size-5 shrink-0', closed ? 'text-muted-foreground' : 'text-to')} aria-hidden="true" /><div className="min-w-0"><p className="truncate font-medium" title={s.name}>{s.name}</p><p className="truncate text-sm text-muted-foreground" title={s.paths.join('\n')}>{contents(s)}{servers.length > 1 && !only && `, on ${s.server}`}</p>{!wide && <div className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">{link}{seen && <span>Opened: {seen}</span>}</div>}</div></div>
+                    <div className="flex min-w-0 items-center gap-3"><Kind className={cn('size-5 shrink-0', closed ? 'text-muted-foreground' : 'text-to')} aria-hidden="true" /><div className="min-w-0"><p className="truncate font-medium" title={s.name}>{s.name}</p><p className="truncate text-sm text-muted-foreground" title={s.paths.join('\n')}>{contents(s)}{servers.length > 1 && !only && `, on ${s.server}`}</p>{!wide && <div className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">{link}{seen && <span>{seen}</span>}</div>}</div></div>
                     {wide && <div className="text-sm text-muted-foreground">{link}</div>}
-                    {wide && <div className="text-sm text-muted-foreground tabular-nums">{seen}{s.lastOpened && <span className="block">Last: {when(s.lastOpened)}</span>}</div>}
+                    {wide && <div className="text-sm text-muted-foreground tabular-nums">{seen}{last && <span className="block">Last: {when(last)}</span>}</div>}
                     <div className="flex items-center justify-end gap-1">{wide && <Button size="sm" variant="outline" disabled={!s.url} aria-label={`Copy link of ${s.name}`} onClick={() => copy(s)}><Copy aria-hidden="true" />Copy link</Button>}<DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-10" aria-label={`More for ${s.name}`} title="More"><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={menu(s)} /></DropdownMenuContent></DropdownMenu></div>
                   </li>);
               })}</ul>
@@ -106,8 +104,8 @@ export function SharedPage() {
           </div>
         </section>
       )}
-      {kind === 'page' && <ShareDialog id={about.from} share={about} onClose={close} />}
-      {kind === 'file' && <LinkDialog id={about.from} item={{ name: about.name, path: about.paths[0], limit: { off: about.off, expires: about.expires, ended: about.ended, password: about.password } }} onClose={close} />}
+      {['page', 'request'].includes(kind) && <ShareDialog id={about.from} share={about} onClose={close} />}
+      {kind === 'file' && <LinkDialog id={about.from} item={{ name: about.name, path: about.paths[0], url: about.url, limit: { off: about.off, expires: about.expires, ended: about.ended, password: about.password } }} onClose={close} />}
       {kind === 'code' && <QrDialog name={about.name} url={about.url} about={`${aboutLink(about)}.`} onClose={close} />}
       {kind === 'address' && <AddressDialog id={about.id} name={about.name} onClose={close} />}
     </Screen>

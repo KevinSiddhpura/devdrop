@@ -1,6 +1,6 @@
-// Finds anything from anywhere: files in every connection, what was starred or opened lately, connections and pages. Ctrl+K opens it.
+// Finds anything from anywhere: files in every connection or only in one, what was starred or opened lately, connections and pages. Ctrl+K opens it.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, CircleHelp, House, Search, Server, Settings, Share2, Star } from 'lucide-react';
+import { Camera, CircleHelp, House, Search, Settings, ListFilter, Share2, Star } from 'lucide-react';
 import { cn } from 'cn';
 import { api, at, get, set, useApp, visit } from '@/lib/store';
 import { parent } from '@/lib/files';
@@ -10,7 +10,7 @@ import { Dots } from '@/components/common/pixels';
 import { iconFor } from '@/components/files/items';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
-const PAGES = [['home', 'Home', House], ['connections', 'Connections', Server], ['shared', 'Shared', Share2], ['captures', 'Captures', Camera], ['settings', 'Settings', Settings], ['help', 'Help', CircleHelp]];
+const PAGES = [['home', 'Home', House], ['shared', 'Shared', Share2], ['captures', 'Captures', Camera], ['settings', 'Settings', Settings], ['help', 'Help', CircleHelp]];
 const EACH = 12; // How many files of one connection are shown.
 
 export function QuickSearch() {
@@ -24,44 +24,52 @@ export function QuickSearch() {
     window.addEventListener('keydown', press);
     return () => window.removeEventListener('keydown', press);
   }, []);
-  return quick ? <Finder onClose={() => set({ quick: false })} /> : null;
+  return quick ? <Finder first={quick.only} onClose={() => set({ quick: false })} /> : null;
 }
 
-function Finder({ onClose }) {
-  const { saved } = useApp();
+/** `first` is the connection that it searches at first. Without it, that's all of them. */
+function Finder({ first, onClose }) {
+  const { saved, route, place } = useApp();
   const { starred, recent } = useKept();
-  const [text, setText] = useState('');
-  const [found, setFound] = useState({}); // connection -> what was found there, or null when that didn't work.
+  const [text, setText] = useState(route === 'files' ? place.find : '');
+  const [only, setOnly] = useState(first ?? null);
+  const [found, setFound] = useState({}); // connection -> { items, more } as found there, or null when that didn't work.
   const [here, setHere] = useState(0);
   const list = useRef(null);
+  const field = useRef(null);
   const wanted = text.trim().toLowerCase();
-  const works = saved.filter((c) => c.status !== 'locked');
+  const works = saved.filter((c) => (only ? c.id === only : c.status !== 'locked'));
   const asks = wanted.length > 1;
   useEffect(() => {
     setFound({}); setHere(0);
     if (!asks) return undefined;
     let mine = true;
     const put = (id, items) => mine && setFound((old) => ({ ...old, [id]: items }));
-    const t = setTimeout(() => { for (const c of works) api('files/search', { id: c.id, text: wanted }).then(({ items }) => put(c.id, items.slice(0, EACH)), () => put(c.id, null)); }, 300);
+    const t = setTimeout(() => { for (const c of works) api('files/search', { id: c.id, text: wanted }).then((r) => put(c.id, r), () => put(c.id, null)); }, 300);
     return () => { mine = false; clearTimeout(t); };
-  }, [wanted]);
+  }, [wanted, only]);
 
   const parts = useMemo(() => {
     const fits = (name) => name.toLowerCase().includes(wanted);
     const nameOf = (id) => saved.find((c) => c.id === id)?.name;
     const file = (one) => ({ key: `${one.id}/${one.path}`, label: one.name, about: [nameOf(one.id), parent(one.path)].filter(Boolean).join('/'), Icon: iconFor(one), folder: one.type === 'folder', run: () => openKept(one) });
-    const own = (some) => some.filter((k) => nameOf(k.id) && fits(k.name)).map(file);
+    const own = (some) => some.filter((k) => nameOf(k.id) && (!only || k.id === only) && fits(k.name)).map(file);
+    const all = ({ id, path = '' }) => ({ key: `all/${id}`, label: 'Show all of them in Files', Icon: ListFilter, run: () => visit(at('files', id, path, text.trim())) });
     const stars = own(starred);
     const known = new Set(stars.map((s) => s.key));
     const lately = own(recent).filter((r) => !known.has(r.key)).slice(0, wanted ? 5 : 8);
     for (const r of lately) known.add(r.key);
     return [
       ['Starred', stars.slice(0, 8)], ['Recent', lately],
-      ['Connections', saved.filter((c) => fits(c.name)).map((c) => ({ key: c.id, label: c.name, about: c.group, Icon: iconOf(c), run: () => visit(at('files', c.id)) }))],
-      ['Pages', wanted ? PAGES.filter(([, name]) => fits(name)).map(([route, name, Icon]) => ({ key: route, label: name, Icon, run: () => visit(`#/${route}`) })) : []],
-      ...works.map((c) => [`In ${c.name}`, (found[c.id] ?? []).map((i) => file({ ...i, id: c.id })).filter((i) => !known.has(i.key))]),
+      ['Connections', only ? [] : saved.filter((c) => fits(c.name)).map((c) => ({ key: c.id, label: c.name, about: c.group, Icon: iconOf(c), run: () => visit(at('files', c.id)) }))],
+      ['Pages', wanted && !only ? PAGES.filter(([, name]) => fits(name)).map(([route, name, Icon]) => ({ key: route, label: name, Icon, run: () => visit(`#/${route}`) })) : []],
+      ...works.map((c) => {
+        const { items = [], more } = found[c.id] ?? {};
+        const fresh = items.slice(0, EACH).map((i) => file({ ...i, id: c.id })).filter((i) => !known.has(i.key));
+        return [`In ${c.name}`, [...fresh, ...(items.length > (only ? 0 : EACH) || more ? [all(place.id === c.id ? place : { id: c.id })] : [])]];
+      }),
     ].filter(([, items]) => items.length);
-  }, [wanted, found, starred, recent, saved]);
+  }, [wanted, only, found, starred, recent, saved]);
   const flat = parts.flatMap(([, items]) => items);
   const now = Math.min(here, flat.length - 1);
   const waiting = asks && works.some((c) => !(c.id in found));
@@ -77,9 +85,10 @@ function Finder({ onClose }) {
       <DialogContent aria-describedby={undefined} showCloseButton={false} className="top-[12vh] flex max-h-[70vh] max-w-2xl translate-y-0 flex-col gap-0 overflow-hidden p-0">
         <DialogTitle className="sr-only">Quick search</DialogTitle>
         <div className="flex items-center gap-3 border-b px-5"><Search className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <input autoFocus role="combobox" aria-expanded="true" aria-controls="quick" aria-activedescendant={flat[now] ? `quick-${now}` : undefined} aria-label="Search everything" placeholder="Search every connection" className="min-h-14 min-w-0 flex-1 bg-transparent text-lg outline-none" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} />
+          <input ref={field} autoFocus onFocus={(e) => e.target.select()} role="combobox" aria-expanded="true" aria-controls="quick" aria-activedescendant={flat[now] ? `quick-${now}` : undefined} aria-label="Search everything" placeholder={only ? `Search in ${saved.find((c) => c.id === only)?.name}` : 'Search everywhere'} className="min-h-14 min-w-0 flex-1 bg-transparent text-lg outline-none" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} />
           {waiting && <Dots />}
         </div>
+        {saved.length > 0 && <div role="group" aria-label="Where to search" className="flex max-h-28 flex-wrap gap-2 overflow-y-auto border-b px-5 py-2.5">{[[null, 'Everywhere'], ...saved.map((c) => [c.id, c.name])].map(([id, name]) => <button key={id} type="button" aria-pressed={only === id} className={cn('max-w-56 truncate border px-2.5 py-1 text-sm', only === id ? 'border-to bg-accent' : 'text-muted-foreground hover:text-foreground')} onClick={() => { setOnly(id); field.current.focus(); }}>{name}</button>)}</div>}
         <div ref={list} id="quick" role="listbox" aria-label="Found" className="min-h-0 overflow-y-auto py-2">
           {parts.map(([label, items]) => (
             <div key={label} role="group" aria-label={label}><p aria-hidden="true" className="label px-5 pt-3 pb-1 text-muted-foreground">{label}</p>{items.map((one) => {

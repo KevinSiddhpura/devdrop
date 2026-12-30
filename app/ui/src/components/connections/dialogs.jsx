@@ -18,8 +18,8 @@ function GroupField({ value, onChange }) {
 }
 
 /** A form in a window that stays open, with what went wrong, until it worked. With `onStop`, it can be closed while it's busy. With `go`, it starts by itself. */
-/** With another `way`, an error of before says nothing any more. */
-export function FormDialog({ way, title, about, yes, busyText = 'One moment…', ready = true, go, onSave, onStop, onClose, children }) {
+/** With another `way`, an error of before says nothing any more. `aside` stands on the left of the buttons. */
+export function FormDialog({ way, title, about, yes, busyText = 'One moment…', ready = true, go, onSave, onStop, onClose, aside, children }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const save = async () => { setBusy(true); setError(null); try { await onSave(); onClose(); } catch (e) { setError(e); setBusy(false); } };
@@ -34,7 +34,7 @@ export function FormDialog({ way, title, about, yes, busyText = 'One moment…',
         <form className="grid gap-5" onSubmit={(e) => { e.preventDefault(); if (!busy && ready) save(); }}>
           {children}
           <ErrorNote error={error} />
-          <Row className="justify-end"><Button type="button" variant="outline" disabled={busy && !onStop} onClick={leave}>{busy && onStop ? 'Cancel' : 'Go back'}</Button><Button type="submit" disabled={!ready} aria-disabled={busy || undefined} aria-busy={busy}>{busy ? <><Dots />{busyText}</> : yes}</Button></Row>
+          <Row className="justify-end">{aside && <div className="mr-auto">{aside}</div>}<Button type="button" variant="outline" disabled={busy && !onStop} onClick={leave}>{busy && onStop ? 'Cancel' : 'Go back'}</Button><Button type="submit" disabled={!ready} aria-disabled={busy || undefined} aria-busy={busy}>{busy ? <><Dots />{busyText}</> : yes}</Button></Row>
         </form>
       </DialogContent>
     </Dialog>

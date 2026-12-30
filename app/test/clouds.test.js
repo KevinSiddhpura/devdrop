@@ -203,6 +203,26 @@ test('an upload that is cancelled gives back its space', async () => {
   assert.deepEqual(await app.names(id), []);
 });
 
+test('older versions are listed, opened, downloaded and put back', async () => {
+  for (const kind of KINDS) {
+    const app = await start();
+    const id = await app.connect(kind, person());
+    for (const text of ['one', 'two two', 'three']) assert.equal((await app.send(id, 'My letter.txt', text, { conflict: 'replace' })).status, 200);
+    const { items } = await app.ok('files/versions', { id, path: 'My letter.txt' });
+    assert.deepEqual(items.map((v) => v.bytes), [7, 3], `${kind}: the newest first, without the one that's there now`);
+    const first = items[1].id;
+    assert.equal(await (await app.ask('api/files/open', { body: { id, path: 'My letter.txt', old: first } })).text(), 'one');
+    await app.ok('transfers/download', { id, items: [{ path: 'My letter.txt', bytes: 3, saveAs: 'My letter (before).txt', old: first }] });
+    assert.equal((await app.finished(1)).find((t) => t.kind === 'download').state, 'done');
+    assert.equal(fs.readFileSync(path.join(app.downloads, 'My letter (before).txt'), 'utf8'), 'one');
+    await app.ok('files/use-version', { id, path: 'My letter.txt', old: first });
+    assert.equal(String((await app.open(id, 'My letter.txt')).body), 'one');
+    assert.equal((await app.ok('files/versions', { id, path: 'My letter.txt' })).items.length, 3, 'nothing is lost by it');
+    await app.wrong('files/use-version', { id, path: 'My letter.txt' });
+    await app.wrong('files/use-version', { id, path: 'My letter.txt', old: 'other' });
+  }
+});
+
 test('equal names, slashes, Google\'s own documents and shortcuts in Google Drive', async () => {
   const app = await start();
   const user = person();

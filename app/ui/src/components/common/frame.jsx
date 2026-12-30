@@ -1,24 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Menu, Power, Search, Settings, X } from 'lucide-react';
+import { Check, Menu, Search, Settings, X } from 'lucide-react';
 import { cn } from 'cn';
 import { inBar, isStill, useSettings } from '@/lib/settings';
-import { allTransfers } from '@/lib/files';
-import { api, ask, checkUpdate, get, go, opens, openUpdate, set, showError, untell, useApp } from '@/lib/store';
-import { AUTHOR } from '@/lib/author';
+import { set, showError, untell, useApp } from '@/lib/store';
 import { MENU, PAGE } from '@/lib/pages';
-import { Act, useWide } from '@/components/common/bits';
+import { useWide } from '@/components/common/bits';
+import { CaptureButton, TopUpload } from '@/components/common/main-buttons';
 import { Button } from '@/components/ui/button';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-
-const quit = () => { const going = allTransfers(get()).filter((t) => ['waiting', 'running'].includes(t.state)).length; if (get().unsaved || going) ask('Quit anyway?', get().unsaved ? `Your changes to ${get().unsaved} aren't saved, and are lost then.` : 'Files are still on their way. They stop, and have to be started again.', 'Quit', leave, true); else leave(); };
-const leave = async () => { set({ closed: true }); await api('quit', {}).catch(() => {}); };
 
 /** Pages that aren't in the menu, and the one they belong to. */
 const HOME = { trash: 'files', open: 'files', capture: 'captures' };
 export function TopNav() {
-  const { route } = useApp();
+  const { route, update } = useApp();
   // The links fold into a menu in a narrow window, or when the text is made much larger.
-  const wide = useWide(inBar ? 70 : 62);
+  const wide = useWide(inBar ? 80 : 72);
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [route, wide]);
   const cell = 'grid min-w-12 place-items-center border-l text-muted-foreground transition-colors hover:bg-muted hover:text-foreground';
@@ -36,14 +32,14 @@ export function TopNav() {
         </a>
         {wide && <Links route={route}>{links}</Links>}
         <div className="ml-auto flex items-stretch">
-          <button type="button" className={cell} aria-label="Search everything" title="Search everything (Ctrl+K)" onClick={() => set({ quick: true })}><Search className="size-5" aria-hidden="true" /></button>
-          <a href="#/settings" aria-label="Settings" title="Settings" aria-current={route === 'settings' ? 'page' : undefined} className={cn(cell, route === 'settings' && 'text-foreground')}><Settings className="size-5" aria-hidden="true" /></a>
-          {wide && <button type="button" className={cell} aria-label="Quit DevDrop" title="Quit" onClick={quit}><Power className="size-5" aria-hidden="true" /></button>}
+          <button type="button" className={cn(cell, wide && 'flex min-w-44 items-center gap-2.5 px-4 text-sm')} aria-label="Search" title="Search (Ctrl+K)" onClick={() => set({ quick: true })}><Search className="size-5" aria-hidden="true" />{wide && <><span>Search</span><kbd aria-hidden="true" className="ml-auto font-mono text-xs">Ctrl+K</kbd></>}</button>
+          <a href="#/settings" aria-label="Settings" title="Settings" aria-current={route === 'settings' ? 'page' : undefined} className={cn(cell, 'relative', route === 'settings' && 'text-foreground')}><Settings className="size-5" aria-hidden="true" />{update?.latest && !update.work && <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2 bg-warn" />}</a>
           {!wide && <button type="button" className={cell} aria-expanded={open} aria-controls="menu" aria-label="Menu" onClick={() => setOpen(!open)}>{open ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}</button>}
-          <button type="button" onClick={() => { if (!['home', 'connections'].includes(route)) go('connections'); set({ adding: true }); }} className="label flex items-center gap-2 bg-primary px-5 whitespace-nowrap text-primary-foreground transition-opacity hover:opacity-85">New connection</button>
+          <CaptureButton wide={wide} />
+          <TopUpload />
         </div>
       </div>
-      {!wide && open && <nav id="menu" aria-label="Main" className="enter grid max-h-[calc(100vh-4rem)] overflow-y-auto border-t">{links}<button type="button" onClick={quit} className="label min-h-12 px-6.5 text-left text-muted-foreground">Quit</button></nav>}
+      {!wide && open && <nav id="menu" aria-label="Main" className="enter grid max-h-[calc(100vh-4rem)] overflow-y-auto border-t">{links}</nav>}
     </header>
   );
 }
@@ -66,19 +62,6 @@ function Links({ route, children }) {
   return <nav ref={nav} aria-label="Main" className="relative flex px-2"><i ref={mark} aria-hidden="true" className="absolute bg-primary transition-[left,width,opacity] duration-300 ease-settle" />{children}</nav>;
 }
 
-const LINK = 'text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground';
-/** The last line of every page. */
-export function Footer() {
-  const { update } = useApp();
-  return (
-    <footer className="flex flex-wrap items-center justify-between gap-x-8 gap-y-1 border-t px-6 py-1 min-h-(--control) text-sm text-muted-foreground">
-      <p>Made by <a href={AUTHOR.github} target="_blank" rel="noreferrer" aria-label={`${AUTHOR.name} on GitHub, ${opens()}`} className={cn(LINK, 'font-medium')}>{AUTHOR.name}</a></p>
-      {update && <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><button type="button" onClick={() => set({ newsOpen: true })} aria-label={`Version ${update.version}, see what's new`} className={LINK}>Version {update.version}</button>{update.latest && !update.work ? <button type="button" onClick={openUpdate} className={LINK}>Version {update.latest.version} is ready</button> : !update.work && <Act size="sm" variant="link" busy="Checking…" onAct={checkUpdate} onError={showError}>Check for updates</Act>}</div>}
-      <a href={AUTHOR.project} target="_blank" rel="noreferrer" aria-label={`DevDrop on GitHub, ${opens()}`} className={cn(LINK, 'flex items-center gap-1.5')}>GitHub<ArrowUpRight className="size-4" aria-hidden="true" /></a>
-    </footer>
-  );
-}
-
 /** Slow pixels falling behind the page. Decoration only, and gone when movement is reduced. */
 export function Flakes() {
   useSettings();
@@ -92,7 +75,7 @@ export function Flakes() {
 
 export function Toast() {
   const { toast } = useApp();
-  return toast && <div aria-hidden={toast.action ? undefined : 'true'} className="rise fixed right-5 bottom-5 z-50 flex max-w-sm items-center gap-3 rounded-lg border border-good bg-raised px-5 py-4 font-medium"><Check className="land size-5 shrink-0 text-good" aria-hidden="true" /><span>{toast.message}</span>{toast.action && <Button size="sm" variant="outline" onClick={() => { untell(); Promise.resolve().then(toast.action.run).catch(showError); }}>{toast.action.label}</Button>}</div>;
+  return toast && <div aria-hidden={toast.action ? undefined : 'true'} className="rise fixed right-5 bottom-[calc(1.25rem+var(--dock,0px))] z-50 flex max-w-sm items-center gap-3 rounded-lg border border-good bg-raised px-5 py-4 font-medium"><Check className="land size-5 shrink-0 text-good" aria-hidden="true" /><span>{toast.message}</span>{toast.action && <Button size="sm" variant="outline" onClick={() => { untell(); Promise.resolve().then(toast.action.run).catch(showError); }}>{toast.action.label}</Button>}</div>;
 }
 
 export function MessageDialog() {

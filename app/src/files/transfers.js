@@ -94,10 +94,10 @@ export class Transfers {
     if (!Array.isArray(items) || !items.length) throw new Problem('Choose something to download');
     const folder = this.folder;
     fs.mkdirSync(folder, { recursive: true });
-    for (const { path: at, type, bytes, saveAs } of items) {
+    for (const { path: at, type, bytes, saveAs, old } of items) {
       if (typeof at !== 'string' || !at) throw new Problem('Choose something to download');
       if (type === 'folder') await this.#folder(id, at, this.#claim(folder, safeName(at.split('/').at(-1)), true), 0);
-      else this.#queue(id, at, bytes, folder, saveAs);
+      else this.#queue(id, at, bytes, folder, saveAs, typeof old === 'string' ? old : undefined);
     }
     this.#next();
   }
@@ -115,12 +115,12 @@ export class Transfers {
     }
     this.#next();
   }
-  /** `as` is another name for the file, for a document that becomes a file only by downloading it. */
-  #queue(id, at, size, folder, as) {
+  /** `as` is another name for the file, for a document that becomes a file only by downloading it, and `old` an older version. */
+  #queue(id, at, size, folder, as, old) {
     const name = as || at.split('/').at(-1);
     const place = this.#claim(folder, safeName(name));
     const key = randomUUID();
-    this.#add({ key, id, kind: 'download', name, path: at, size: Number(size) || 0, done: 0, state: 'waiting', problem: null, tries: 0, place, part: `${place}.${key.slice(0, 8)}.part`, stop: new AbortController(), going: false });
+    this.#add({ key, id, kind: 'download', name, path: at, old, size: Number(size) || 0, done: 0, state: 'waiting', problem: null, tries: 0, place, part: `${place}.${key.slice(0, 8)}.part`, stop: new AbortController(), going: false });
   }
 
   // ---------- across ----------
@@ -203,7 +203,7 @@ export class Transfers {
     if (t.version) try { from = fs.statSync(t.part).size; } catch { /* It starts at the beginning. */ }
     fs.mkdirSync(path.dirname(t.part), { recursive: true });
     const size = await this.links.use(t.from ?? t.id, (kind, to) => kind.download(to, {
-      path: t.path, from, version: t.version, signal,
+      path: t.path, old: t.old, from, version: t.version, signal,
       onStart: ({ start, size: all, version }) => { Object.assign(t, { done: start, size: all, version }); },
       sink: (start) => fs.createWriteStream(t.part, { flags: start ? 'a' : 'w' }),
       onBytes: (n) => { t.done += n; },

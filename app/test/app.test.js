@@ -85,11 +85,16 @@ test('what shows other documents only reaches its own files', async () => {
 test('closing to the tray is on until it\'s turned off, and that is remembered', async () => {
   const dataDir = tempDir();
   const { call } = await startService({ dataDir, desktop: new Desktop(dataDir) });
-  assert.deepEqual((await call('desktop')).body, { tray: true, busy: null });
-  assert.deepEqual((await call('desktop', { tray: false })).body, { tray: false, busy: null });
-  assert.equal(new Desktop(dataDir).tray, false);
+  const usual = { tray: true, start: false, links: true, transfers: true, able: false, busy: null };
+  assert.deepEqual((await call('desktop')).body, usual);
+  assert.deepEqual((await call('desktop', { tray: false })).body, { ...usual, tray: false });
+  assert.equal(new Desktop(dataDir).settings.tray, false);
+  const told = [];
+  const newer = new Desktop(dataDir, { shell: 5, onChange: (all) => told.push(all.start) });
+  newer.change({ start: true, links: 'yes', able: false });
+  assert.deepEqual([newer.able, newer.settings, told], [true, { tray: false, start: true, links: true, transfers: true }, [true]]);
   fs.writeFileSync(path.join(dataDir, 'desktop.json'), 'nonsense');
-  assert.equal(new Desktop(dataDir).tray, true, 'a damaged file means the usual setting');
+  assert.equal(new Desktop(dataDir).settings.tray, true, 'a damaged file means the usual setting');
 });
 
 test('data stays next to DevDrop.exe', () => {

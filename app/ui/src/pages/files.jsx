@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Ellipsis, Folder, FolderInput, FolderPlus, Eye, ListChecks, ListFilter, Link2, PanelRight, Pencil, Plus, QrCode, Share2, Star, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Ellipsis, Folder, FolderInput, FolderPlus, Eye, History, Inbox, ListChecks, ListFilter, PanelRight, Pencil, Plus, QrCode, Share2, Star, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
 import { cn } from 'cn';
-import { api, at, go, set, showError, useApp, visit } from '@/lib/store';
+import { api, at, set, showError, useApp, visit } from '@/lib/store';
 import { change, setView, useSettings, viewOf } from '@/lib/settings';
-import { askRemove, base, brief, canPaste, cut, download, fromPicker, isView, MINE, moveTo, opensIn, parent, paste, unpackDrop, upload } from '@/lib/files';
+import { askRemove, base, canPaste, carryOut, cut, download, fromPicker, isView, MINE, moveTo, opensIn, parent, paste, touch, unpackDrop, upload } from '@/lib/files';
 import { fits, KINDS, saidOf, SINCE } from '@/lib/filter';
 import { byName, num, plural } from '@/lib/format';
 import { isStarred, star, useKept } from '@/lib/kept';
 import { aboutLink, saidOfCopy } from '@/lib/links';
-import { sharedIn, useShares } from '@/lib/shares';
+import { sharedIn, stateOf, useShares } from '@/lib/shares';
 import { above, inField, isCtrl, toPage, useAll, useKeys } from '@/lib/keys';
 import { isCloud, kindOf, webOf } from '@/lib/kinds';
-import { findKeys } from '@/lib/page-keys';
 import { ErrorNote, Screen, Section, VIEWS, ViewSwitch } from '@/components/common/bits';
 import { Empty, Lines } from '@/components/common/pixels';
 import { Edge } from '@/components/common/split';
 import { copyItem, MenuItems, offer } from '@/components/common/right-click';
-import { AddButton } from '@/components/connections/dialogs';
+import { FirstSteps } from '@/components/connections/dialogs';
+import { Fix, useConnectionActions } from '@/components/connections/list';
 import { DetailsPanel } from '@/components/files/details';
 import { MoveDialog, NameDialog, SORTS } from '@/components/files/dialogs';
 import { colsOf, Grid, List } from '@/components/files/items';
@@ -24,10 +24,10 @@ import { LinkDialog } from '@/components/files/link-dialog';
 import { ShareDialog } from '@/components/files/share-dialog';
 import { QrDialog } from '@/components/files/qr-dialog';
 import { Preview } from '@/components/files/preview';
+import { VersionsDialog } from '@/components/files/versions-dialog';
 import { PlacesBeside } from '@/components/files/places';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 
 const SHOWN = 300; // How many things are drawn at first. A folder can have thousands.
 const ASIDE = 14; // The least width of the details.
@@ -45,7 +45,7 @@ export function FilesPage() {
   useEffect(() => { if (usual) window.location.replace(at('files', usual.id)); }, [usual?.id]);
   return (
     <Screen><PlacesBeside id={place.id} path={place.path}>
-      {chosen ? <Browser key={chosen.id} connection={chosen} path={place.path} /> : !saved.length && <Section title="Files"><p className="text-lg">Connect a place with files first. They're shown here.</p><div><AddButton>Connect your files</AddButton></div></Section>}
+      {chosen ? <Browser key={chosen.id} connection={chosen} path={place.path} text={place.find} /> : !saved.length && <Section title="Files"><p className="text-lg">Where do you keep your files? Choose one to begin. You can add more later.</p><FirstSteps /></Section>}
     </PlacesBeside></Screen>
   );
 }
@@ -63,7 +63,8 @@ function useRoom(ref) {
   return room;
 }
 
-function Browser({ connection, path }) {
+/** With `text`, it shows what has that in its name instead of the folder. */
+function Browser({ connection, path, text }) {
   const { id, name } = connection;
   const its = kindOf(connection);
   const { touched, clip } = useApp();
@@ -86,8 +87,8 @@ function Browser({ connection, path }) {
   const { way } = was;
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
-  const [text, setText] = useState('');
   const [found, setFound] = useState(null);
+  const fix = useConnectionActions();
   const [filter, setFilter] = useState({});
   const filtered = Boolean(filter.kind || filter.since || filter.shared);
   const [picked, setPicked] = useState(new Set());
@@ -99,23 +100,25 @@ function Browser({ connection, path }) {
   const [coding, setCoding] = useState(null);
   const [sharing, setSharing] = useState(null);
   const [linking, setLinking] = useState(null);
+  const [asking, setAsking] = useState(null); // The folder that others can put files in.
+  const [older, setOlder] = useState(null);
   const [over, setOver] = useState(null); // The folder that something is held above.
   const [bringing, setBringing] = useState(false); // Whether that comes from the computer.
   const picker = useRef(null);
   const into = useRef(path); // Where what's picked goes.
   const last = useRef(null); // What was chosen last. With Shift, everything from there on is chosen.
 
-  useEffect(() => { setItems(null); setText(''); setFilter({}); setPicked(new Set()); setMarked(null); setShown(SHOWN); }, [path]);
+  useEffect(() => { setItems(null); setFilter({}); setPicked(new Set()); setMarked(null); setShown(SHOWN); }, [path, text]);
   useEffect(() => {
     let mine = true;
     api('files/list', { id, path }).then((r) => { if (mine) { setItems(r.items); setError(null); } }, (e) => { if (mine) setError(e); });
     return () => { mine = false; };
-  }, [id, path, touched]);
+  }, [id, path, touched, connection.status]);
   useEffect(() => {
     if (!text.trim()) { setFound(null); return undefined; }
     let mine = true;
-    const t = setTimeout(() => api('files/search', { id, text }).then((r) => mine && setFound(r), (e) => mine && setError(e)), 300);
-    return () => { mine = false; clearTimeout(t); };
+    api('files/search', { id, text }).then((r) => mine && setFound(r), (e) => mine && setError(e));
+    return () => { mine = false; };
   }, [id, text, touched]);
 
   const rows = useMemo(() => {
@@ -176,23 +179,30 @@ function Browser({ connection, path }) {
   };
   const source = (item) => ({
     draggable: true,
-    onDragStart: (e) => { const all = picked.has(item.path) ? chosen : [item]; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData(MINE, JSON.stringify({ id, items: brief(all) })); },
+    onDragStart: (e) => carryOut(e, id, picked.has(item.path) ? chosen : [item]),
     onDragEnd: () => setOver(null),
   });
 
+  /** One window for everything about a link. What's shared already opens with the link it has. */
+  const share = (all) => {
+    const [one] = all;
+    const had = links?.find((s) => s.kind === 'page' && stateOf(s) === 'open' && s.paths.length === all.length && all.every((i) => s.paths.includes(i.path)));
+    if (had) setSharing({ share: had }); else if (all.length === 1 && one.type === 'file' && connection.does.links) setLinking(one); else setSharing({ items: all });
+  };
   const menu = (item) => {
     const all = picked.has(item.path) && chosen.length > 1 ? chosen : [item];
     const one = all.length === 1;
     const there = (list) => list.filter((x) => x !== false && x !== undefined && x !== '');
     const more = there([
-      { label: all.every((i) => isStarred(kept, id, i.path)) ? 'Take the star away' : 'Star', Icon: Star, run: () => star(id, all) },
       { label: 'Cut', keys: 'Ctrl+X', Icon: Scissors, run: () => cut(id, all) },
       { label: 'Copy', keys: 'Ctrl+C', Icon: Copy, run: () => cut(id, all, true) },
       one && item.type === 'folder' && canPaste(id, item.path) && { label: 'Paste into it', Icon: ClipboardPaste, run: () => paste(id, item.path) },
-      one && item.url && { label: 'Show as a QR code', Icon: QrCode, run: () => setCoding(item) },
-      one && item.url && { label: 'Open link in browser', Icon: ArrowUpRight, run: () => window.open(item.url) },
+      one && item.url && !connection.does.links && { label: 'Show as a QR code', Icon: QrCode, run: () => setCoding(item) },
+      one && item.url && !connection.does.links && { label: 'Open link in browser', Icon: ArrowUpRight, run: () => window.open(item.url) },
       one && item.web && !item.online && { label: `Show in ${its.name}`, Icon: ArrowUpRight, run: () => window.open(item.web, '_blank', 'noopener') },
-      one && found && { label: 'Show its folder', Icon: Folder, run: () => { setText(''); visit(at('files', id, parent(item.path))); } },
+      one && found && { label: 'Show its folder', Icon: Folder, run: () => visit(at('files', id, parent(item.path))) },
+      one && item.type === 'folder' && connection.does.shares && { label: 'Ask for files…', Icon: Inbox, run: () => setAsking(item.path) },
+      one && item.type === 'file' && !item.online && connection.does.history && { label: 'Older versions…', Icon: History, run: () => setOlder(item) },
     ]);
     return there([
       one && (item.type === 'folder' || opensIn(item)) && { label: 'Open', keys: 'Enter', Icon: item.type === 'folder' ? Folder : isView(opensIn(item)) ? File : SquarePen, run: () => open(item) },
@@ -200,9 +210,9 @@ function Browser({ connection, path }) {
       one && item.online && { label: `Open in ${its.name}`, Icon: ArrowUpRight, run: () => onWeb(item) },
       (!one || !item.online || (item.saveAs && item.saveAs !== item.name)) && { label: one ? (item.online ? `Download as ${item.saveAs.split('.').at(-1).toUpperCase()}` : 'Download') : `Download ${all.length} things`, Icon: Download, run: () => download(id, all) },
       null,
-      connection.does.shares && { label: one ? 'Share…' : `Share ${all.length} things…`, Icon: Share2, run: () => setSharing(all) },
-      one && item.url && copyItem('Copy link', item.url, saidOfCopy(item.limit)),
-      one && item.type === 'file' && connection.does.links && { label: 'Who can open the link…', Icon: Link2, run: () => setLinking(item) },
+      connection.does.shares && { label: one ? 'Share…' : `Share ${all.length} things…`, Icon: Share2, run: () => share(all) },
+      one && item.url && !connection.does.links && copyItem('Copy link', item.url, saidOfCopy(item.limit)),
+      { label: all.every((i) => isStarred(kept, id, i.path)) ? 'Take the star away' : 'Star', Icon: Star, run: () => star(id, all) },
       null,
       one && { label: 'Rename', keys: 'F2', Icon: Pencil, run: () => setNaming({ kind: 'rename', item }) },
       { label: 'Move to…', Icon: FolderInput, run: () => setMoving({ items: all }) },
@@ -221,6 +231,7 @@ function Browser({ connection, path }) {
     canPaste(id, folder) && { label: `Paste ${clip.items.length === 1 ? clip.items[0].name : `${num(clip.items.length)} things`}`, keys: folder === path ? 'Ctrl+V' : undefined, Icon: ClipboardPaste, run: () => paste(id, folder) },
     { label: 'New folder', keys: folder === path ? 'Ctrl+Shift+N' : undefined, Icon: FolderPlus, run: () => setNaming({ kind: 'folder', folder }) },
     { label: 'Upload files', keys: folder === path ? 'Ctrl+U' : undefined, Icon: Upload, run: () => choose(folder) },
+    connection.does.shares && { label: 'Ask for files…', Icon: Inbox, run: () => setAsking(folder) },
   ];
   const emptyMenu = () => (found ? [] : [...folderMenu(path), { label: 'New file', Icon: File, items: files() }, null, rows.length > 0 && { label: 'Choose everything', keys: 'Ctrl+A', Icon: ListChecks, run: all }, null, ...VIEWS.filter(([v]) => v !== view).map(([v, label, Icon]) => ({ label: `Show as ${label.toLowerCase()}`, Icon, run: () => setView(id, path, v) }))]).filter((x) => x !== false);
   const all = () => { setPicked(new Set(rows.map((r) => r.path))); toPage(); };
@@ -259,7 +270,6 @@ function Browser({ connection, path }) {
     const el = e.target;
     const done = (run) => { e.preventDefault(); if (!e.repeat) run(); };
     const key = e.key.toLowerCase();
-    if (isCtrl(e) && !found && key === 'u' && !e.shiftKey) { done(() => choose(path)); return; }
     if (isCtrl(e) && !found && key === 'n' && e.shiftKey) { done(() => setNaming({ kind: 'folder' })); return; }
     const free = el === document.body || el.id === 'main';
     if (!free && !whole.current.contains(el)) return;
@@ -311,17 +321,15 @@ function Browser({ connection, path }) {
     <section ref={whole} aria-label={name} className="browser">
       <div className="part-bar flex min-h-11 shrink-0 items-center justify-between gap-4 px-6 py-1"><h2 className="label wrap-anywhere">{name}</h2>{items && !found && <div className="label text-right text-muted-foreground">{plural(items.length, 'thing')}</div>}<span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-px bg-border" /></div>
       <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
-        <Button size="sm" title="Upload (Ctrl+U)" onClick={() => choose(path)}><Upload aria-hidden="true" />Upload</Button>
         <input ref={picker} type="file" multiple hidden onChange={(e) => { const list = fromPicker(e.target.files); e.target.value = ''; add(into.current, list); }} />
-        <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline"><Plus aria-hidden="true" />New<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={[{ label: 'Folder', keys: 'Ctrl+Shift+N', Icon: FolderPlus, run: () => setNaming({ kind: 'folder' }) }, null, ...files()]} /></DropdownMenuContent></DropdownMenu>
+        <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm"><Plus aria-hidden="true" />New<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={[{ label: 'Folder', keys: 'Ctrl+Shift+N', Icon: FolderPlus, run: () => setNaming({ kind: 'folder' }) }, { label: 'Upload files', keys: 'Ctrl+U', Icon: Upload, run: () => choose(path) }, connection.does.shares && { label: 'Ask for files…', Icon: Inbox, run: () => setAsking(path) }, null, ...files()]} /></DropdownMenuContent></DropdownMenu>
         <div className="ml-auto flex items-center">
           <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant={filtered ? 'outline' : 'ghost'} className={cn(filtered && 'border-to')}><ListFilter aria-hidden="true" />{filtered ? saidOf(filter) : 'Filter'}</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={[...(connection.does.shares ? filters('shared', { yes: 'Shared with a link' }) : []), null, ...filters('kind', KINDS), null, ...filters('since', SINCE)]} /></DropdownMenuContent></DropdownMenu>
           {filtered && act('Show everything again', X, () => setFilter({}))}
         </div>
-        <Input type="search" aria-label="Search every folder" placeholder="Search every folder" className="h-9 w-full max-w-60" title="Search every folder (Ctrl+F)" {...findKeys(() => faces()[0], () => setText(''))} value={text} onChange={(e) => setText(e.target.value)} />
       </div>
       <div className="flex min-h-11 items-center gap-x-3 border-b py-1 pr-3 pl-6">
-        {found ? <p className="min-w-0 flex-1">{num(found.items.length)}{found.more ? ' or more' : ''} found for “{text.trim()}”</p>
+        {text ? <div className="flex min-w-0 flex-1 items-center gap-2"><p className="min-w-0">{found ? `${num(found.items.length)}${found.more ? ' or more' : ''} found for “${text}”` : `Looking for “${text}”`}</p><Button size="sm" variant="ghost" onClick={() => visit(at('files', id, path))}><X aria-hidden="true" />Back to the folder</Button></div>
           : <nav aria-label="Folder" className="min-w-0 flex-1"><ol className="flex flex-wrap items-center">{['', ...parts].map((part, i) => {
             const to = parts.slice(0, i).join('/');
             const here = i === parts.length;
@@ -332,7 +340,7 @@ function Browser({ connection, path }) {
           <span className="mr-1 text-sm whitespace-nowrap">{num(chosen.length)} chosen</span>
           {act('Preview what\'s chosen', Eye, () => look(chosen.find(opensIn), chosen), !chosen.some(opensIn) && 'invisible')}
           {act('Download', Download, () => download(id, chosen).then(clear, showError))}
-          {connection.does.shares && act('Share', Share2, () => setSharing(chosen))}
+          {connection.does.shares && act('Share', Share2, () => share(chosen))}
           {act('Move', FolderInput, () => setMoving({ items: chosen }))}
           {act('Delete', Trash2, () => askRemove(id, chosen, clear), 'text-destructive hover:text-destructive')}
           {act('Choose nothing', X, clear)}
@@ -342,10 +350,10 @@ function Browser({ connection, path }) {
       </div>
       <div className="browser-body" style={{ gridTemplateColumns: beside ? `minmax(0, 1fr) ${side}rem` : 'minmax(0, 1fr)' }}>
         <div key={path} style={{ '--way': `${way}px`, '--down': way ? '0px' : undefined }} {...(found ? {} : target(path))} onContextMenu={offer(emptyMenu)} onClick={(e) => { if (e.currentTarget.contains(e.target) && !e.target.closest('li, button, label')) clear(); }} className={cn(over === path && !found && 'outline-2 -outline-offset-2 outline-to')}>
-          {error ? <div className="grid gap-4 p-6"><ErrorNote error={error} />{error.code === 'token' && <div><Button variant="outline" onClick={() => go('connections')}>Go to Connections</Button></div>}</div> : !items ? <Lines /> : !rows.length && filtered ? (
+          {error ? <div className="grid gap-4 p-6"><ErrorNote error={error} /><div>{connection.status === 'ok' && error.code !== 'token' ? <Button onClick={touch}>Try again</Button> : <Fix c={error.code === 'token' ? { ...connection, status: 'locked' } : connection} on={fix.on} />}</div>{fix.dialogs}</div> : !items || (text && !found) ? <Lines /> : !rows.length && filtered ? (
             <div className="grid min-h-72 place-content-center justify-items-center gap-3 p-6 text-center"><ListFilter className="size-8 text-muted-foreground" aria-hidden="true" /><p className="text-lg">Nothing here fits the filter</p><Button variant="outline" onClick={() => setFilter({})}>Show everything</Button></div>
           ) : !rows.length ? (
-            <Empty title={found ? 'Nothing has that in its name' : 'This folder is empty'} text={!found && 'Drop files or folders here, or choose Upload.'} />
+            <Empty title={found ? 'Nothing has that in its name' : 'This folder is empty'} text={!found && 'Drop files or folders here, or choose Upload at the top.'} />
           ) : <>
             <div className={cn('stick items-center border-b pl-3', view === 'list' ? cn('grid', colsOf(wide)) : 'flex gap-x-5')}>
               <label className="grid size-11 place-items-center"><input type="checkbox" className="size-4 accent-(--to)" aria-label="Choose everything" checked={chosen.length === rows.length} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < rows.length; }} onChange={(e) => (e.target.checked ? all() : clear())} /></label>
@@ -362,7 +370,9 @@ function Browser({ connection, path }) {
       {naming && <NameDialog id={id} folder={path} {...naming} onClose={() => setNaming(null)} onMade={(made) => { if (naming.kind === 'file' && opensIn(made)) visit(at('open', id, made.path)); }} />}
       {looking && <Preview id={id} {...looking} picked={picked} onTick={(item) => tick(item, { nativeEvent: {} })} onOpen={(item) => { setLooking(null); open(item); }} onClose={() => setLooking(null)} />}
       {coding && <QrDialog name={coding.name} url={coding.url} about={`${aboutLink(coding.limit)}.`} onClose={() => setCoding(null)} />}
-      {sharing && <ShareDialog id={id} items={sharing} onClose={() => setSharing(null)} />}
+      {sharing && <ShareDialog id={id} {...sharing} onClose={() => setSharing(null)} />}
+      {asking !== null && <ShareDialog id={id} into={asking} onClose={() => setAsking(null)} />}
+      {older && <VersionsDialog id={id} item={older} onClose={() => setOlder(null)} />}
       {linking && <LinkDialog id={id} item={linking} onClose={() => setLinking(null)} />}
       {moving && <MoveDialog id={id} {...moving} onClose={() => setMoving(null)} onMoved={clear} />}
     </section>

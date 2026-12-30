@@ -59,13 +59,13 @@ export const SESSION = 'session-for-testing-0123456789-0123456789';
 /** The app without its window. `call` asks like the window's process does. */
 export async function startService(options = {}) {
   const dataDir = options.dataDir ?? tempDir();
-  const { server, shutdown } = createApp({ session: SESSION, ...options, dataDir });
+  const { server, shutdown, notices } = createApp({ session: SESSION, ...options, dataDir });
   const url = `http://127.0.0.1:${await listen(server)}`;
   const stop = async () => { await shutdown(); server.closeAllConnections(); server.close(); };
   after(stop);
   const ask = (name, { body, headers, ...more } = {}) => fetch(`${url}/${name}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'x-devdrop': '1', Authorization: `Bearer ${SESSION}`, ...headers }, ...more });
   const call = async (name, body) => { const res = await ask(`api/${name}`, { body }); return { status: res.status, body: await res.json() }; };
-  return { url, dataDir, ask, call, stop };
+  return { url, dataDir, ask, call, stop, notices };
 }
 
 const REPO = path.join(import.meta.dirname, '../../..');
