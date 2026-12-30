@@ -531,6 +531,8 @@ inBrowser('folders unfold, files are starred, filtered and found from anywhere',
   const starred = places.getByRole('region', { name: 'Starred' });
   await starred.getByRole('button', { name: 'Notes.md' }).click();
   await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
+  // It counts as opened once it's loaded, which is after its name is shown.
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('devdrop-kept')).recent.length > 0);
   await open(`#/files/${s.id}`);
   await places.getByRole('region', { name: 'Recent' }).getByRole('button', { name: 'Notes.md' }).waitFor();
   await row(page, 'Notes.md').getByRole('img', { name: 'Starred' }).waitFor();
