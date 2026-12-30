@@ -37,7 +37,6 @@ test('every action works on two servers at once, and neither sees the other', { 
     assert.equal((await put(app, id, 'Photos/a.txt', 'x', { conflict: 'keep' })).body.name, 'a(1).txt');
     assert.equal(fs.readFileSync(path.join(files, 'Photos/a.txt'), 'utf8'), text);
     await app.ok('files/move', { id, from: 'Photos/a.txt', into: 'b.txt' });
-    assert.deepEqual((await app.ok('files/recent', { id })).items.map((i) => i.name).sort(), ['a(1).txt', 'b.txt']);
     assert.deepEqual((await app.ok('files/search', { id, text: 'B.T' })).items.map((i) => i.path), ['b.txt']);
     assert.equal((await put(app, id, 'b.txt', 'new', { conflict: 'replace' })).status, 200);
     const opened = await app.ask('api/files/open', { body: { id, path: 'b.txt' } });

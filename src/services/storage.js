@@ -7,7 +7,6 @@ import { linkAddress } from "./link-address.js";
 import { locked } from "./lock.js";
 
 // Inside the upload directory, so that a finished file can be renamed into place.
-// Dot directories are never served or listed.
 export const PARTIAL_DIR = path.join(config.UPLOAD_DIR, ".partial");
 const LOG_DAYS = 30;
 const STALE_PARTIAL_MS = 24 * 60 * 60 * 1000;

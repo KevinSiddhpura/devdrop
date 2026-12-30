@@ -59,8 +59,8 @@ function Walk({ id, at, again = 0, connections, closed = () => false, onGo, onCo
   );
 }
 /** Chooses a connection and a folder in it. `folder` is offered in a connection that doesn't have it yet too, and is made when it's used. */
-export function PlaceDialog({ title, yes, id: first, folder = '', onChoose, onClose }) {
-  const { saved } = useApp();
+export function PlaceDialog({ title, yes, id: first, folder = '', fits = () => true, onChoose, onClose }) {
+  const saved = useApp().saved.filter(fits);
   const [id, setId] = useState(first ?? (saved.find((c) => c.kind === 'server' && c.status === 'ok') ?? saved[0])?.id);
   const [at, setAt] = useState(first ? folder : '');
   const [own, setOwn] = useState(!first && Boolean(folder)); // Whether it's the folder that DevDrop makes itself.

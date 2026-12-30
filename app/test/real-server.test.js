@@ -57,7 +57,9 @@ test('files are shared together, and what is shared can be changed and taken bac
   await assert.rejects(removeShare(to, made.id), { code: 'not_found' });
   // A single file is listed while its link has a limit.
   const { url } = await changeLink(to, 'Client/a.txt', { password: 'x' });
-  assert.deepEqual((await shares(to)).links, [{ path: 'Client/a.txt', url, limit: { off: false, expires: null, ended: false, password: true }, opened: 0, lastOpened: null, downloads: 0 }]);
+  const [{ limit: { passwordMark } }] = (await shares(to)).links;
+  assert.match(passwordMark, /^[\w-]{12}$/);
+  assert.deepEqual((await shares(to)).links, [{ path: 'Client/a.txt', url, limit: { off: false, expires: null, ended: false, password: true, passwordMark }, opened: 0, lastOpened: null, downloads: 0 }]);
   await changeLink(to, 'Client/a.txt', { off: true });
   assert.deepEqual((await shares(to)).links, []);
 });

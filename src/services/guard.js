@@ -57,6 +57,8 @@ export async function opens({ password: sealed }, password) {
     if (typeof password !== "string" || password.length > MAX_PASSWORD) return false;
     return timingSafeEqual(await derive(password, sealed.salt, 32), Buffer.from(sealed.hash, "base64url"));
 }
+/** Changes with the password and says nothing about it, so the app can tell if the one it knows is still right. */
+export const markOf = (sealed) => sealed && createHash("sha256").update(`mark ${sealed.salt}`).digest("base64url").slice(0, 12);
 /** What a browser keeps after the right password. It belongs to this link and this password, so a new password asks everybody again. */
 export const passFor = ({ id, password }) => createHash("sha256").update(`pass ${id} ${password?.hash ?? ""}`).digest("base64url");
 export function isPass(one, value) {

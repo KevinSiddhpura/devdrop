@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config/index.js";
-import { cleanName, splitExtension } from "../utils/helpers.js";
+import { cleanName, isHidden, isOwn, splitExtension } from "../utils/helpers.js";
 import { inside as isInside, key, whatIsWrong } from "./guard.js";
 import { followMove, forget, isOff, limit, limitsIn, linkOf, remember, unlimit } from "./links.js";
 import { locked } from "./lock.js";
@@ -10,7 +10,6 @@ import { addShare, changeShare, countReceived, forgetShares, isShared, movingSha
 import { FileTooLargeError, PARTIAL_DIR, randomized, receivePartial, removeOldLogs } from "./storage.js";
 
 const ROOT = config.UPLOAD_DIR;
-// Dot directories are never served or listed.
 const TRASH = path.join(ROOT, ".trash");
 const MAX_DEPTH = 32;
 const MAX_PATH_BYTES = 1000;
@@ -30,7 +29,7 @@ const taken = (name) => new FileError(409, "exists", `"${name}" already exists t
 function parse(value) {
     if (typeof value !== "string") throw new FileError(400, "bad_path", "A path is missing");
     const parts = value.split("/").filter(Boolean);
-    const unsafe = (part) => part.startsWith(".") || /[\\\u0000-\u001f]/.test(part) || (process.platform === "win32" && /[:. ]$|:/.test(part));
+    const unsafe = (part) => part === "." || part === ".." || isOwn(part) || /[\\\u0000-\u001f]/.test(part) || (process.platform === "win32" && /[:. ]$|:/.test(part));
     if (parts.length > MAX_DEPTH || Buffer.byteLength(value) > MAX_PATH_BYTES || parts.some(unsafe)) {
         throw new FileError(400, "bad_path", "This path cannot be used");
     }
@@ -51,6 +50,11 @@ async function find(parts) {
             throw err;
         }
         if (!stats.isDirectory() && !stats.isFile()) return null;
+    }
+    // Windows also knows a short name for everything, such as DEVDRO~1. What counts is the real one.
+    if (process.platform === "win32") {
+        const [root, real] = await Promise.all([ROOT, place].map((one) => fs.realpath(one).catch(() => null)));
+        if (real === null || key(path.relative(root, real)) !== key(parts.join(path.sep))) return null;
     }
     return { place, stats };
 }
@@ -88,8 +92,8 @@ async function inGroups(all, work) {
     for (let i = 0; i < all.length; i += 100) done.push(...await Promise.all(all.slice(i, i + 100).map(work)));
     return done;
 }
-/** What is in a folder, without anything hidden, and without links. */
-const inside = async (place) => (await fs.readdir(place, { withFileTypes: true })).filter((one) => !one.name.startsWith(".") && (one.isFile() || one.isDirectory()));
+/** What is in a folder, without what DevDrop keeps there itself, and without links. */
+const inside = async (place) => (await fs.readdir(place, { withFileTypes: true })).filter((one) => !isOwn(one.name) && (one.isFile() || one.isDirectory()));
 /** Goes through all folders. Their files are only looked at by whoever needs more than the name. */
 async function* walk(parts = [], place = ROOT) {
     const all = await inside(place).catch(() => []);
@@ -251,14 +255,15 @@ export async function receive(one, req, wanted) {
     }
 }
 
+/** What is not shared along with the folder it is in: a file that nobody can open, and everything that begins with a dot. Choosing it by itself shares it. */
+const isLeftOut = (parts, folder) => isHidden(parts.slice(folder.length).join("/")) || isOff(parts.join("/"));
 /** Where something in a share is. `at` begins with the number of its item, so no address tells where the files are kept. */
 async function findShared({ items }, at) {
     const [number, ...rest] = parse(at);
     const item = /^\d{1,3}$/.test(number ?? "") ? items[number] : null;
     if (!item) throw notFound();
     const parts = parse([item, ...rest].join("/"));
-    // Its owner said that nobody can open it, so only choosing it by itself shares it
-    if (rest.length > 0 && isOff(parts.join("/"))) throw notFound();
+    if (rest.length > 0 && isLeftOut(parts, parse(item))) throw notFound();
     const found = await find(parts);
     if (!found) throw notFound();
     return { ...found, parts, name: parts.at(-1) };
@@ -277,7 +282,7 @@ export async function openShared(one, at = "") {
     }
     const { place, parts, name, stats } = await findShared(one, at);
     if (!stats.isDirectory()) return { name, place };
-    const all = (await inside(place)).filter((entry) => !isOff([...parts, entry.name].join("/")));
+    const all = (await inside(place)).filter((entry) => !isLeftOut([...parts, entry.name], parts));
     const items = await inGroups(all, async (entry) => {
         const about = await statsOf(path.join(place, entry.name));
         return about && forVisitor(`${at}/${entry.name}`, entry.name, about);
@@ -302,9 +307,10 @@ export async function everythingIn(one, at = "") {
             continue;
         }
         for await (const { parts, place, all: here } of walk(found.parts, found.place)) {
+            if (isLeftOut(parts, found.parts)) continue;
             const folderName = [name, ...parts.slice(found.parts.length)].join("/");
             all.push({ name: `${folderName}/`, place: null, bytes: 0, modified: new Date() });
-            const files = here.filter((entry) => entry.isFile() && !isOff([...parts, entry.name].join("/")));
+            const files = here.filter((entry) => entry.isFile() && !isLeftOut([...parts, entry.name], parts));
             all.push(...(await inGroups(files, async (entry) => {
                 const stats = await statsOf(path.join(place, entry.name));
                 return stats?.isFile() && { name: `${folderName}/${entry.name}`, place: path.join(place, entry.name), bytes: stats.size, modified: stats.mtime };

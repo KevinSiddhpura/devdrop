@@ -8,22 +8,22 @@ export function splitExtension(name) {
     return { stem: name.slice(0, name.length - ext.length), ext };
 }
 
-/** The name as it can be stored: no control characters, nothing that Windows refuses, and not too long. */
-export const cleanName = (name) => (/[\\/]/.test(name) ? null : sanitizeFilename(name));
+const OWN = new Set([".devdrop", ".partial", ".trash"]);
+/** The folders that DevDrop keeps its own things in, however they are written. Some disks ignore capitals and characters without a width. */
+export const isOwn = (name) => OWN.has(name.replace(/\p{Default_Ignorable_Code_Point}/gu, "").toLowerCase());
+/** Whether something, or a folder that it is in, begins with a dot. Such files often hold passwords, so they have no link unless their owner makes one. */
+export const isHidden = (value) => value.split("/").some((part) => part.startsWith("."));
 
-/** Turns a client-supplied name into one that is safe to store, or returns null. */
-export function sanitizeFilename(name) {
-    if (typeof name !== "string") return null;
+/** The name as it can be stored: no control characters, nothing that Windows refuses, and not too long. */
+export function cleanName(name) {
+    if (typeof name !== "string" || /[\\/]/.test(name)) return null;
 
     const clean = name
-        .split(/[\\/]/)
-        .pop()
         .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "")
         .replace(/[<>:"|?*]/g, "_")
-        .trim()
-        // Dotfiles are never served, and Windows drops trailing dots
-        .replace(/^[.\s]+|[.\s]+$/g, "");
-    if (!clean) return null;
+        // Windows drops trailing dots
+        .replace(/^\s+|[.\s]+$/g, "");
+    if (!clean || isOwn(clean)) return null;
 
     let { stem, ext } = splitExtension(clean);
     if (Buffer.byteLength(ext) > 32) {
@@ -34,6 +34,9 @@ export function sanitizeFilename(name) {
     while (Buffer.byteLength(characters.join("") + ext) > MAX_NAME_BYTES) characters.pop();
     return characters.join("") + ext;
 }
+
+/** Turns what a program such as ShareX sends into a name for a file that gets a link right away, or returns null. So it never begins with a dot. */
+export const sanitizeFilename = (name) => (typeof name === "string" ? cleanName(name.split(/[\\/]/).pop().replace(/^[.\s\p{C}]+/u, "")) : null);
 
 /** True when a name refers to an entry directly inside the upload directory. */
 export function isPlainName(name) {

@@ -21,23 +21,26 @@ export function CaptureButton({ wide }) {
   );
 }
 
-/** Puts files into the folder that's open, or into the top folder of a connection. With more than one of those, it asks which. */
-export function TopUpload() {
-  const { saved, route, place, uploading } = useApp();
+/** A button that puts files into the folder that's open, or into the top folder of a connection. With more than one of those, it asks which. The rest goes to the menu. */
+export function UploadButton({ children, button, ...menu }) {
+  const { saved, route, place } = useApp();
   const picker = useRef(null);
   const into = useRef(null);
   const works = saved.filter((c) => c.status === 'ok');
   const open = route === 'files' && works.find((c) => c.id === place.id);
   const choose = (c, folder = '') => { into.current = [c.id, folder]; picker.current.click(); };
-  const look = cn(cell, 'bg-primary text-primary-foreground transition-opacity hover:opacity-85 disabled:opacity-50');
-  if (!saved.length) return <button type="button" className={look} onClick={() => set({ adding: true })}><Plus className="size-4" aria-hidden="true" />Connect</button>;
-  const label = <><Upload className="size-4" aria-hidden="true" />Upload</>;
-  const one = open || works.length < 2;
+  const title = open ? `Upload to ${place.path ? base(place.path) : open.name} (Ctrl+U)` : 'Upload (Ctrl+U)';
   return (
     <>
       <input ref={picker} type="file" multiple hidden aria-label="Files to upload" onChange={(e) => { const list = fromPicker(e.target.files); e.target.value = ''; upload(...into.current, list).catch(showError); }} />
-      {one ? <button type="button" data-upload="" className={look} disabled={!works.length} title={open ? `Upload to ${place.path ? base(place.path) : open.name} (Ctrl+U)` : 'Upload (Ctrl+U)'} onClick={() => (open ? choose(open, place.path) : choose(works[0]))}>{label}</button>
-        : <DropdownMenu open={uploading} onOpenChange={(o) => set({ uploading: o })}><DropdownMenuTrigger asChild><button type="button" data-upload="" className={look} title="Upload (Ctrl+U)">{label}</button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={works.map((c) => ({ label: c.name, Icon: iconOf(c), run: () => choose(c) }))} /></DropdownMenuContent></DropdownMenu>}
+      {open || works.length < 2 ? <button type="button" {...button} disabled={!works.length} title={title} onClick={() => (open ? choose(open, place.path) : choose(works[0]))}>{children}</button>
+        : <DropdownMenu {...menu}><DropdownMenuTrigger asChild><button type="button" {...button} title={title}>{children}</button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={works.map((c) => ({ label: c.name, Icon: iconOf(c), run: () => choose(c) }))} /></DropdownMenuContent></DropdownMenu>}
     </>
   );
+}
+export function TopUpload() {
+  const { saved, uploading } = useApp();
+  const look = cn(cell, 'bg-primary text-primary-foreground transition-opacity hover:opacity-85 disabled:opacity-50');
+  if (!saved.length) return <button type="button" className={look} onClick={() => set({ adding: true })}><Plus className="size-4" aria-hidden="true" />Connect</button>;
+  return <UploadButton button={{ className: look, 'data-upload': '' }} open={uploading} onOpenChange={(o) => set({ uploading: o })}><Upload className="size-4" aria-hidden="true" />Upload</UploadButton>;
 }

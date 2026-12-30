@@ -40,8 +40,7 @@ if (ask) {
     const wrongName = ({ field }) => {
         const name = field.value.trim();
         if (!name) return "Give it a name";
-        if (/[\\/:*?"<>|]/.test(name)) return "Leave out \\ / : * ? \" < > |";
-        return name.startsWith(".") ? "A name can’t start with a dot" : "";
+        return /[\\/:*?"<>|]/.test(name) ? "Leave out \\ / : * ? \" < > |" : "";
     };
     /** Shows what one file is waiting for. */
     function tell(one, why = "") {

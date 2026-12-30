@@ -1,5 +1,5 @@
 // What others get a link for: several files or a folder to look at and download, or a folder that they can put files in. They don't need DevDrop.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Copy, Dices, QrCode } from 'lucide-react';
 import { api, get, go, tell } from '@/lib/store';
 import { base, touch } from '@/lib/files';
@@ -29,12 +29,20 @@ export function LinkLine({ name, url, limit }) {
   );
 }
 
-/** The link and the password, right after they were made. The password can't be shown again later. */
+/** The password that a link has now, if DevDrop knows it. */
+export function PasswordLine({ id, limit }) {
+  const [password, setPassword] = useState();
+  useEffect(() => { api('shares/password', { id, url: limit.url, mark: limit.passwordMark }).then((r) => setPassword(r.password), () => setPassword(null)); }, []);
+  if (password === undefined) return null;
+  return password ? <Copied label="Password" value={password} /> : <p className="text-sm text-muted-foreground">DevDrop doesn't have the password of this link. Choose A new one to get one you can copy.</p>;
+}
+
+/** The link and the password, right after they were made. */
 export function Done({ title, share, password, onClose }) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
-        <DialogHeader><DialogTitle className="break-words">{title ?? `${share.name} is shared`}</DialogTitle><DialogDescription>{password ? 'Send the password in another message than the link. DevDrop can\'t show it again later.' : `${aboutLink(share)}.`}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle className="break-words">{title ?? `${share.name} is shared`}</DialogTitle><DialogDescription>{password ? 'Send the password in another message than the link. You can copy both again under Shared.' : `${aboutLink(share)}.`}</DialogDescription></DialogHeader>
         <LinkLine name={share.name} url={share.url} limit={share} />
         {password && <Copied label="Password" value={password} />}
         <Row className="justify-end">{get().route !== 'shared' && <Button variant="ghost" onClick={() => { onClose(); go('shared'); }}>See everything shared</Button>}<Button onClick={onClose}>Done</Button></Row>
@@ -49,7 +57,7 @@ export function Limits({ had, ends, setEnds, locked, setLocked, password, setPas
     <>
       <div className="grid gap-2"><p className="font-medium">When does the link end?</p><Segments label="When does the link end?" value={ends} onChange={setEnds} options={[...(had?.expires && !had.ended ? [['kept', 'As now']] : []), ...ENDS]} /></div>
       <div className="grid gap-2"><p className="font-medium">Does it need a password?</p><Segments label="Does it need a password?" value={locked} onChange={setLocked} options={[...(had?.password ? [['kept', 'The same']] : []), ['yes', had?.password ? 'A new one' : 'Yes'], ['no', 'No']]} /></div>
-      {locked === 'yes' && <div className="flex items-end gap-2"><Field label="Password" className="flex-1" maxLength={200} value={password} onChange={(e) => setPassword(e.target.value)} /><Button type="button" variant="outline" onClick={() => setPassword(makePassword())}><Dices aria-hidden="true" />Make one up</Button></div>}
+      {locked === 'yes' && <div className="flex items-end gap-2"><Field label="Password" className="flex-1" maxLength={200} value={password} onChange={(e) => setPassword(e.target.value)} /><Button type="button" variant="outline" aria-label="Copy the password" title="Copy the password" disabled={!password} onClick={() => copy(password, 'Password copied')}><Copy aria-hidden="true" />Copy</Button><Button type="button" variant="outline" onClick={() => setPassword(makePassword())}><Dices aria-hidden="true" />Make one up</Button></div>}
     </>
   );
 }
@@ -77,11 +85,12 @@ export function ShareDialog({ id, items, into, share, onClose }) {
   const folder = items?.some((i) => i.type === 'folder');
   const to = share ? share.folder : into;
   const title = share ? share.name : asks ? 'Ask for files' : `Share ${what}`;
-  const about = share ? `${asks ? (to === null ? 'Its folder is gone. ' : `Files go to ${to || 'the top folder'}. `) : ''}${usedOf(share)}.` : asks ? `Whoever has the link can put files into ${to ? base(to) : 'the top folder'}, without DevDrop. They don't see what's in it.` : `One link to a page where everything can be downloaded, without DevDrop.${folder ? ' What you add to the folder later is shared too.' : ''}`;
+  const about = share ? `${asks ? (to === null ? 'Its folder is gone. ' : `Files go to ${to || 'the top folder'}. `) : ''}${usedOf(share)}.` : asks ? `Whoever has the link can put files into ${to ? base(to) : 'the top folder'}, without DevDrop. They don't see what's in it.` : `One link to a page where everything can be downloaded, without DevDrop.${folder ? ' What you add to the folder later is shared too, except files that begin with a dot.' : ''}`;
   return (
     <FormDialog title={title} about={about} yes={share ? 'Save' : asks ? 'Make the link' : 'Share'} ready={Boolean(name.trim()) && !(locked === 'yes' && !password)} onSave={save} onClose={() => { if (!done.current) onClose(); }}
       aside={share && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => { onClose(); stopSharing([share]); }}>Stop sharing</Button>}>
       {share?.url && <LinkLine name={share.name} url={share.url} limit={share} />}
+      {share?.url && share.password && <PasswordLine id={id} limit={share} />}
       <Field label="Title of the page" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
       <Limits had={share} {...{ ends, setEnds, locked, setLocked, password, setPassword }} />
       {!share && !asks && <p className="text-sm text-muted-foreground">Meanwhile, the usual links of these files don't work.</p>}

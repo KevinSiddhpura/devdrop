@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Ellipsis, Folder, FolderInput, FolderPlus, Eye, History, Inbox, ListChecks, ListFilter, PanelRight, Pencil, Plus, QrCode, Share2, Star, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Ellipsis, Folder, FolderInput, FolderPlus, Eye, History, Inbox, KeyRound, ListChecks, ListFilter, PanelRight, Pencil, Plus, QrCode, Share2, Star, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
 import { cn } from 'cn';
 import { api, at, set, showError, useApp, visit } from '@/lib/store';
 import { change, setView, useSettings, viewOf } from '@/lib/settings';
@@ -7,7 +7,7 @@ import { askRemove, base, canPaste, carryOut, cut, download, fromPicker, isView,
 import { fits, KINDS, saidOf, SINCE } from '@/lib/filter';
 import { byName, num, plural } from '@/lib/format';
 import { isStarred, star, useKept } from '@/lib/kept';
-import { aboutLink, saidOfCopy } from '@/lib/links';
+import { aboutLink, copyPassword, saidOfCopy } from '@/lib/links';
 import { sharedIn, stateOf, useShares } from '@/lib/shares';
 import { above, inField, isCtrl, toPage, useAll, useKeys } from '@/lib/keys';
 import { isCloud, kindOf, webOf } from '@/lib/kinds';
@@ -193,6 +193,8 @@ function Browser({ connection, path, text }) {
   const menu = (item) => {
     const all = picked.has(item.path) && chosen.length > 1 ? chosen : [item];
     const one = all.length === 1;
+    // Its own link, or the page that shares nothing else.
+    const locked = one && (item.limit?.password ? { ...item.limit, url: item.url } : links?.find((s) => s.kind === 'page' && s.url && s.password && s.paths.length === 1 && s.paths[0] === item.path));
     const there = (list) => list.filter((x) => x !== false && x !== undefined && x !== '');
     const more = there([
       { label: 'Cut', keys: 'Ctrl+X', Icon: Scissors, run: () => cut(id, all) },
@@ -213,6 +215,7 @@ function Browser({ connection, path, text }) {
       null,
       connection.does.shares && { label: one ? 'Share…' : `Share ${all.length} things…`, Icon: Share2, run: () => share(all) },
       one && item.url && !connection.does.links && copyItem('Copy link', item.url, saidOfCopy(item.limit)),
+      locked && { label: 'Copy password', Icon: KeyRound, run: () => copyPassword(id, locked) },
       { label: all.every((i) => isStarred(kept, id, i.path)) ? 'Take the star away' : 'Star', Icon: Star, run: () => star(id, all) },
       null,
       one && { label: 'Rename', keys: 'F2', Icon: Pencil, run: () => setNaming({ kind: 'rename', item }) },

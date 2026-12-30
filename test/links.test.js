@@ -125,3 +125,27 @@ test("a link can be turned off, and an old one never comes back", async () => {
     assert.equal((await get(first)).status, 404);
     for (const odd of ["/s/", "/s/null", "/s/undefined", "/s/..%2Ffiles"]) assert.equal((await request(odd)).status, 404, odd);
 });
+
+test("what begins with a dot is stored like everything else, but nobody else sees it unless it was shared by itself", async () => {
+    for (const path of ["site", "site/.github"]) await api("POST", "folders", { path });
+    const share = async (path) => at((await api("POST", "shares", { paths: [path] })).body.url);
+    for (const name of ["site/.env", "site/.env.local", "site/.github/ci.yml", "site/index.txt", ".gitignore"]) assert.equal((await send(name, "SECRET")).path, name);
+    assert.deepEqual((await api("GET", "items?path=site")).body.items.map((i) => i.name).sort(), [".env", ".env.local", ".github", "index.txt"]);
+    assert.deepEqual((await api("POST", "move", { from: "site/.env.local", to: "site/.env.old" })).body.name, ".env.old");
+    const [item] = (await api("GET", "search?q=ci.yml")).body.items;
+    assert.deepEqual([item.url, item.limit.off, item.limit.hidden], [null, true, true]);
+    for (const usual of ["/files/site/.env", "/files/site/.github/ci.yml", "/files/site/%2eenv"]) assert.equal((await request(usual)).status, 404, usual);
+
+    const base = await share("site");
+    const page = await (await request(`${base}/in/0`)).text();
+    assert.ok(page.includes("index.txt") && !/\.env|\.github/.test(page));
+    for (const way of ["get/0/.env", "view/0/.env", "in/0/.github", "get/0/.github/ci.yml", "zip/0/.github"]) assert.equal((await request(`${base}/${way}`)).status, 404, way);
+    const zip = Buffer.from(await (await request(`${base}/zip`)).arrayBuffer()).toString("latin1");
+    assert.ok(zip.includes("site/index.txt") && !/\.env|\.github/.test(zip));
+
+    const own = await share("site/.env");
+    assert.equal(await (await request(`${own}/get/0`)).text(), "SECRET");
+    const limited = (await api("PUT", "link", { path: ".gitignore", password: "sesame" })).body;
+    assert.match(limited.url, /\/s\//);
+    assert.equal((await api("DELETE", "link?path=.gitignore")).body.url, null);
+});

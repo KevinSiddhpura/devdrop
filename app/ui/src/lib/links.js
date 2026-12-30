@@ -11,11 +11,19 @@ export const endOf = (days) => (days && days !== 'never' ? new Date(Date.now() +
 export function aboutLink(limit) {
   if (!limit) return 'Anybody with the link can open it';
   if (limit.shared) return 'It\'s shared, so its usual link is off';
+  if (limit.off && limit.hidden) return 'Its name begins with a dot, so it has no link. Only you can open it';
   if (limit.off) return 'Off. Only you can open it';
   if (limit.ended) return 'It has ended. Only you can open it';
   return [limit.password && 'Needs a password', limit.expires && `${limit.password ? 'ends' : 'Ends'} ${new Date(limit.expires) - Date.now() < DAY ? `at ${new Date(limit.expires).toLocaleTimeString(undefined, { timeStyle: 'short' })}` : `on ${day(limit.expires)}`}`].filter(Boolean).join(', ') || 'Anybody with this new link can open it';
 }
 export const saidOfCopy = (limit) => (!limit ? 'Link copied. Anyone who has it can open the file' : limit.password ? 'Link copied. Send the password in another message' : limit.expires ? `Link copied. It ${aboutLink(limit).toLowerCase()}` : 'Link copied. Anyone who has it can open the file');
+
+/** Copies the password of a link. DevDrop only has those that were made on this computer. */
+export async function copyPassword(id, { url, passwordMark }) {
+  const { password } = await api('shares/password', { id, url, mark: passwordMark });
+  await navigator.clipboard.writeText(password);
+  tell('Password copied');
+}
 
 /** `wish` says what the link should be like. Null makes it the usual one again. */
 export async function changeLink(id, path, wish) {

@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { aboutLink, changeLink, endOf, makePassword } from '@/lib/links';
 import { Segments } from '@/components/common/bits';
 import { FormDialog } from '@/components/connections/dialogs';
-import { Done, Limits, LinkLine } from '@/components/files/share-dialog';
+import { Done, Limits, LinkLine, PasswordLine } from '@/components/files/share-dialog';
 
 const WHO = [['all', 'Anybody'], ['some', 'With a limit'], ['none', 'Nobody']];
 export function LinkDialog({ id, item, onClose }) {
@@ -21,7 +21,7 @@ export function LinkDialog({ id, item, onClose }) {
     if (who === 'none') { await changeLink(id, item.path, { off: true }); return; }
     const next = await changeLink(id, item.path, { ...(ends !== 'kept' && { expires: endOf(ends) }), ...(locked !== 'kept' && { password: locked === 'yes' ? password : null }) });
     if (locked !== 'yes') return;
-    done.current = true; // The password can't be shown again later.
+    done.current = true; // The link and the password come next.
     setMade(next);
   };
   if (made) return <Done share={{ name: item.name, url: made.url, ...made.limit }} password={password} onClose={onClose} />;
@@ -31,7 +31,8 @@ export function LinkDialog({ id, item, onClose }) {
   return (
     <FormDialog title={`Share ${item.name}`} about={`${aboutLink(limit)}.`} yes={who === 'none' ? 'Turn the link off' : 'Save and copy link'} ready={!same && !useless && !(who === 'some' && locked === 'yes' && !password) && !(who === 'some' && ends === 'kept' && limit?.ended)} onSave={save} onClose={() => { if (!done.current) onClose(); }}>
       {item.url && <LinkLine name={item.name} url={item.url} limit={limit} />}
-      <div className="grid gap-2"><p className="font-medium">Who can open it?</p><Segments label="Who can open it?" value={who} onChange={setWho} options={limit?.shared ? WHO.slice(1) : WHO} /><p className="text-sm text-muted-foreground">{about}</p></div>
+      {item.url && limit?.password && <PasswordLine id={id} limit={{ ...limit, url: item.url }} />}
+      <div className="grid gap-2"><p className="font-medium">Who can open it?</p><Segments label="Who can open it?" value={who} onChange={setWho} options={limit?.shared || limit?.hidden ? WHO.slice(1) : WHO} /><p className="text-sm text-muted-foreground">{about}</p></div>
       {who === 'some' && <>
         <Limits had={limit} {...{ ends, setEnds, locked, setLocked, password, setPassword }} />
         {useless && <p className="text-sm text-warn">Choose an end or a password, or choose Anybody.</p>}
