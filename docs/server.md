@@ -36,12 +36,22 @@ You can also add a domain later, or a subdomain such as `files.example.com`, onl
 
 DevDrop gets the certificate by itself, and links you gave away before keep working.
 
-**On a panel, or with `--port`,** DevDrop can't use the ports that certificates are usually checked on. It proves with a DNS record that the domain is yours, and makes that at Cloudflare, which is free. If the domain isn't there yet, [add it](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/) first. Then:
+**On a panel, or with `--port`,** DevDrop can't use the ports that certificates are usually checked on. It proves with a DNS record that the domain is yours. That record is another one each time the certificate is renewed, so DevDrop has to be able to change it.
+
+**If the domain's DNS is at Cloudflare:**
 
 1. At Cloudflare, make an [API token](https://dash.cloudflare.com/profile/api-tokens) with the template **Edit zone DNS**, and choose your domain in it.
 2. In **Domain for links**, type the domain and paste the token. DevDrop adds the record too.
 
-The certificate comes from Let's Encrypt, so browsers show no warning, and it renews by itself. Links keep the port, such as `https://files.example.com:3000`. The token and the certificate are in `.devdrop` inside `UPLOAD_DIR`. With a domain that isn't at Cloudflare, browsers show a warning.
+**If it's at any other provider,** the domain stays there. [DuckDNS](https://www.duckdns.org), a free service, holds only the record that changes:
+
+1. Sign in at DuckDNS and add a new name, such as `my-files`, only for this.
+2. In **Domain for links**, type the domain and choose **Somewhere else**. Then type the name and paste the token from the top of the DuckDNS page.
+3. At your domain provider, add the two records that are shown: one that leads to your server, and a `CNAME` from `_acme-challenge.files.example.com` to `my-files.duckdns.org`. You do this only once.
+
+As long as that `CNAME` is there, whoever controls the DuckDNS name can get a certificate for this one domain. Keep the token to yourself, and delete the record when you stop using the domain here.
+
+The certificate comes from Let's Encrypt, so browsers show no warning, and it renews by itself. Links keep the port, such as `https://files.example.com:3000`. The token and the certificate are in `.devdrop` inside `UPLOAD_DIR`.
 
 Behind a web server of yours, such as Nginx, add the domain and its certificate there first.
 

@@ -1,16 +1,7 @@
 // Changes DNS records at Cloudflare, with a token that may do only that.
-import dns from "node:dns/promises";
+import { DomainError, known } from "./names.js";
 
 const API = "https://api.cloudflare.com/client/v4";
-const SEEN_WITHIN = 40_000;
-
-/** Something that the owner of the domain can put right. */
-export class DomainError extends Error {
-    constructor(code, detail = "") {
-        super(detail || code);
-        Object.assign(this, { code, detail });
-    }
-}
 
 async function ask(token, method, path, body) {
     const res = await fetch(`${API}/${path}`, {
@@ -36,19 +27,6 @@ async function zoneOf(token, host) {
         return zone;
     }
     throw new DomainError("cloudflare_zone");
-}
-
-/** Waits until the name servers of a domain know a record. If they can't be asked from here, some time has to be enough. */
-async function known(servers, name, value) {
-    const asked = await Promise.all(servers.map(async (server) => {
-        const resolver = new dns.Resolver({ timeout: 3000, tries: 1 });
-        resolver.setServers([(await dns.lookup(server)).address]);
-        return resolver;
-    })).catch(() => []);
-    for (const ends = Date.now() + SEEN_WITHIN; Date.now() < ends; await new Promise((resolve) => setTimeout(resolve, 2000))) {
-        const answers = await Promise.all(asked.map((one) => one.resolveTxt(name).catch(() => [])));
-        if (answers.length && answers.every((texts) => texts.some((text) => text.join("") === value))) return;
-    }
 }
 
 /** Works on the records of `host`. Throws a DomainError when the token doesn't fit. */

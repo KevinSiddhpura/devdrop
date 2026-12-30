@@ -741,7 +741,7 @@ inBrowser('a domain for links is asked for, and checked before it\'s used', asyn
   await form.waitFor({ state: 'detached' });
 });
 
-inBrowser('a server that does HTTPS itself asks for Cloudflare, to get a certificate for a domain', async (page, { open, picture, links }) => {
+inBrowser('a server that does HTTPS itself gets a certificate for a domain at Cloudflare or anywhere else', async (page, { open, picture, links }) => {
   const s = await ownServer();
   const { id } = await links.add({ address: await s.link(), name: 'Panel' });
   await open(`#/files/${id}`);
@@ -754,9 +754,18 @@ inBrowser('a server that does HTTPS itself asks for Cloudflare, to get a certifi
   await button(form, 'Check and use it').click();
   await form.getByText('Cloudflare doesn\'t accept this token').waitFor();
   await form.getByRole('radio', { name: 'Somewhere else' }).click();
-  await form.getByText('Browsers will show a warning first').waitFor();
+  await form.getByText('Cloudflare doesn\'t accept this token').waitFor({ state: 'detached' });
   assert.ok(await form.getByText('127.0.0.1', { exact: true }).isVisible());
+  await form.getByLabel('Name at DuckDNS').fill('kevins-files');
+  assert.ok(await button(form, 'Check and use it').isDisabled(), 'the token is missing');
+  assert.ok(await form.getByText('_acme-challenge.files.example.com', { exact: true }).isVisible());
+  assert.ok(await form.getByText('kevins-files.duckdns.org', { exact: true }).isVisible());
+  await form.getByLabel('DuckDNS token').fill('not a token');
   await picture('domain-elsewhere');
+  await form.getByText('kevins-files.duckdns.org', { exact: true }).scrollIntoViewIfNeeded();
+  await picture('domain-elsewhere-records');
+  await button(form, 'Check and use it').click();
+  await form.getByText('DuckDNS doesn\'t accept this name or token').waitFor();
 });
 
 inBrowser('a link gets an end and a password, and is turned off', async (page, { open, picture, links }) => {

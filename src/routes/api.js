@@ -81,12 +81,13 @@ router.put("/address", json, (req, res) => {
 });
 // A server that does HTTPS itself can get a certificate for the domain. `target` is what the domain has to lead to.
 router.post("/address/certificate", json, (req, res) => {
-    const { url, token, target } = req.body ?? {};
+    const { url, token, duck, target } = req.body ?? {};
     const host = domainOf(url);
     if (!host) throw badAddress();
-    if (typeof token !== "string" || !/^[\w-]{20,200}$/.test(token)) throw new FileError(400, "cloudflare_token", "This is not an API token of Cloudflare");
+    if (typeof token !== "string" || !/^[\w-]{20,200}$/.test(token)) throw new FileError(400, duck === undefined ? "cloudflare_token" : "duckdns_token", "This is not a token");
+    if (duck !== undefined && !/^[a-z\d-]{1,63}$/.test(duck)) throw new FileError(400, "duckdns_token", "This is not a name at DuckDNS");
     if (!["A", "AAAA", "CNAME"].includes(target?.type) || typeof target.value !== "string" || target.value.length > 253) throw badAddress();
-    if (!startCertificate({ host, token, target: { type: target.type, value: target.value } })) throw new FileError(409, "certificate_busy", "This server is getting a certificate already, or doesn't need to");
+    if (!startCertificate({ host, token, duck, target: { type: target.type, value: target.value } })) throw new FileError(409, "certificate_busy", "This server is getting a certificate already, or doesn't need to");
     res.status(202).json(address());
 });
 router.delete("/address", (_, res) => {
