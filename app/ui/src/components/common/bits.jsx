@@ -1,5 +1,5 @@
 import { Children, useEffect, useId, useState } from 'react';
-import { ArrowLeft, CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, CircleAlert, CircleCheck, Info, LayoutGrid, List, TriangleAlert } from 'lucide-react';
 import { cn } from 'cn';
 import { backTo } from '@/lib/pages';
 import { useSettings } from '@/lib/settings';
@@ -42,8 +42,8 @@ export function Section({ n, title, meta, children, className, bare }) {
   return (
     <section aria-label={title}>
       <div className="part-bar flex min-h-11 items-center justify-between gap-4 py-1 px-6">
-        <h2 className="caps">{n && <span className="text-muted-foreground">{n} / </span>}{title}</h2>
-        {meta && <div className="caps text-right text-muted-foreground">{meta}</div>}
+        <h2 className="label">{n && <span className="text-muted-foreground">{n} / </span>}{title}</h2>
+        {meta && <div className="label text-right text-muted-foreground">{meta}</div>}
         <span aria-hidden="true" className="draw absolute inset-x-0 bottom-0 h-px bg-border" />
       </div>
       {bare ? children : <div className={cn('grid gap-5 py-5 px-6', className)}>{children}</div>}
@@ -125,9 +125,13 @@ export function Segments({ label, value, onChange, options }) {
   );
 }
 
+export const VIEWS = [['list', 'List', List], ['grid', 'Grid', LayoutGrid]];
+/** List or grid, the same everywhere. */
+export const ViewSwitch = ({ value, onChange }) => <ToggleGroup type="single" className="shrink-0 flex-nowrap" value={value} onValueChange={(v) => v && onChange(v)} aria-label="Show as">{VIEWS.map(([v, name, Icon]) => <ToggleGroupItem key={v} value={v} aria-label={name} title={name} className="min-h-9 px-2.5"><Icon className="size-4" aria-hidden="true" /></ToggleGroupItem>)}</ToggleGroup>;
+
 export const Bar = ({ children }) => <div className="flex flex-wrap items-center gap-3 border-t py-3 px-6">{Children.toArray(children)}</div>;
 export const Row = ({ children, className }) => <div className={cn('flex flex-wrap items-center gap-3', className)}>{children}</div>;
-export const Todo = ({ items }) => <ol className="grid gap-3">{items.map((t, i) => <li key={i} className="flex gap-4"><span aria-hidden="true" className="caps grid size-7 shrink-0 place-items-center rounded-sm border border-input">{i + 1}</span><span>{t}</span></li>)}</ol>;
+export const Todo = ({ items }) => <ol className="grid gap-3">{items.map((t, i) => <li key={i} className="flex gap-4"><span aria-hidden="true" className="label grid size-7 shrink-0 place-items-center rounded-sm border border-input">{i + 1}</span><span>{t}</span></li>)}</ol>;
 
 /** Something that can be opened. */
 export const Fold = ({ title, children, open }) => <Accordion type="single" collapsible defaultValue={open ? 'x' : undefined} className="border-y"><AccordionItem value="x"><AccordionTrigger>{title}</AccordionTrigger><AccordionContent className="grid gap-5 px-1 pt-1">{children}</AccordionContent></AccordionItem></Accordion>;

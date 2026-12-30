@@ -1,9 +1,10 @@
-import { Cable, Camera, CircleHelp, Folder } from 'lucide-react';
+import { Cable, Camera, CircleHelp, Folder, Share2 } from 'lucide-react';
 
 /** Every page in the menu, in order. */
 export const PAGE = {
   connections: { name: 'Connections', Icon: Cable },
   files: { name: 'Files', Icon: Folder },
+  shared: { name: 'Shared', Icon: Share2 },
   captures: { name: 'Captures', Icon: Camera },
   help: { name: 'Help', Icon: CircleHelp },
 };

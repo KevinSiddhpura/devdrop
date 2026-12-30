@@ -75,6 +75,11 @@ test("a folder with a password: nothing is given away before, and nothing outsid
     assert.ok(!list.includes("<b>.txt") && !list.includes("private") && !list.includes("clients"));
     assert.match(await (await get(`${base}/in/0/Photos%20%26%20more`, cookie)).text(), /view\/0\/Photos%20%26%20more\/%C3%A9t%C3%A9\.png/);
 
+    // Everything can be looked at first. What the browser can't show by itself is only opened by the script, or downloaded
+    assert.match(list, /href="[^"]+\/view\/0\/offer\.pdf" data-look="pdf" data-name="offer\.pdf" data-bytes="9" data-about="PDF document, 9 bytes"/);
+    assert.match(list, /href="[^"]+\/get\/0\/page\.html" data-look="text"/);
+    assert.match(list, /data-view="list" aria-pressed="true".*data-view="grid" aria-pressed="false"/);
+
     const file = await get(`${base}/get/0/offer.pdf`, cookie);
     assert.deepEqual([await file.text(), file.headers.get("content-disposition"), file.headers.get("content-type")], ["the offer", "attachment; filename*=UTF-8''offer.pdf", "application/octet-stream"]);
     const page = await get(`${base}/view/0/page.html`, cookie);
@@ -98,6 +103,16 @@ test("a folder with a password: nothing is given away before, and nothing outsid
     await api("DELETE", `shares/${made.id}`);
     assert.equal((await get(base, cookie)).status, 404);
     assert.equal((await get(usual)).status, 200);
+});
+
+test("what shows documents in the browser is there, and is the same version as in the app", async () => {
+    for (const [name, type] of [["look.js", /javascript/], ["pdf.min.mjs", /javascript/], ["pdf.worker.min.mjs", /javascript/], ["docx-preview.min.js", /javascript/], ["jszip.min.js", /javascript/]]) {
+        const res = await get(`/assets/look/${name}`);
+        assert.equal(res.status, 200, name);
+        assert.match(res.headers.get("content-type"), type);
+    }
+    const version = /pdfjsVersion = ([\d.]+)/.exec(fs.readFileSync("public/look/pdf.min.mjs", "utf8"))[1];
+    assert.equal(version, JSON.parse(fs.readFileSync("app/ui/package-lock.json", "utf8")).packages["node_modules/pdfjs-dist"].version, "copy the new one from app/ui/node_modules/pdfjs-dist, as public/look/README.md says");
 });
 
 test("everything comes as a ZIP file that is as long as announced", async () => {

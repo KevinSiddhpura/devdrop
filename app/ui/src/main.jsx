@@ -19,9 +19,10 @@ import { OpenPage } from '@/pages/open';
 import { SettingsPage } from '@/pages/settings';
 import { CapturePage } from '@/pages/capture';
 import { CapturesPage } from '@/pages/captures';
+import { SharedPage } from '@/pages/shared';
 import { TrashPage } from '@/pages/trash';
 
-const PAGES = { connections: [ConnectionsPage, 'Connections'], files: [FilesPage, 'Files'], trash: [TrashPage, 'Trash'], open: [OpenPage, 'Files'], captures: [CapturesPage, 'Captures'], capture: [CapturePage, 'Capture'], help: [Help, 'Help'], settings: [SettingsPage, 'Settings'] };
+const PAGES = { connections: [ConnectionsPage, 'Connections'], files: [FilesPage, 'Files'], shared: [SharedPage, 'Shared'], trash: [TrashPage, 'Trash'], open: [OpenPage, 'Files'], captures: [CapturesPage, 'Captures'], capture: [CapturePage, 'Capture'], help: [Help, 'Help'], settings: [SettingsPage, 'Settings'] };
 
 function App() {
   const { route, place, loaded, closed, message } = useApp();
@@ -34,7 +35,7 @@ function App() {
   if (closed) return <main className="title-bar grid min-h-screen place-content-center gap-4 p-8 text-center"><h1 className="display text-4xl">Closing DevDrop…</h1></main>;
   return (
     <div className="app" onContextMenu={right.open}>
-      <button type="button" onClick={() => document.getElementById('main').focus()} className="caps fixed top-2 left-2 z-50 -translate-y-24 bg-primary px-5 py-3 text-primary-foreground focus:translate-y-0">Skip to the page</button>
+      <button type="button" onClick={() => document.getElementById('main').focus()} className="label fixed top-2 left-2 z-50 -translate-y-24 bg-primary px-5 py-3 text-primary-foreground focus:translate-y-0">Skip to the page</button>
       <TopNav />
       <Flakes />
       <div className="frame flex flex-1 flex-col">

@@ -5,32 +5,102 @@ for (const time of document.querySelectorAll("time")) {
     time.textContent = ends.toLocaleString(undefined, soon ? { weekday: "long", hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "long", year: "numeric" });
 }
 
-const pictures = [...document.querySelectorAll("[data-picture]")];
-if (pictures.length) {
-    const viewer = document.createElement("dialog");
-    viewer.className = "viewer";
-    const make = (tag, text, about) => {
-        const one = document.createElement(tag);
-        one.textContent = text;
-        if (about) one.setAttribute("aria-label", about);
-        return one;
+function make(tag, className, text = "") {
+    const one = document.createElement(tag);
+    if (className) one.className = className;
+    one.textContent = text;
+    return one;
+}
+
+// ---------- list or grid ----------
+const list = document.querySelector(".files");
+const tools = document.querySelector(".tools");
+if (tools && list.children.length > 1) {
+    const buttons = [...tools.querySelectorAll("[data-view]")];
+    const use = (view) => {
+        list.classList.toggle("grid", view === "grid");
+        for (const one of buttons) one.setAttribute("aria-pressed", String(one.dataset.view === view));
+        // A list leaves out large pictures, because it only shows them small
+        if (view === "grid") for (const one of list.querySelectorAll("[data-picture]")) {
+            const picture = make("img");
+            Object.assign(picture, { loading: "lazy", decoding: "async", alt: "", src: one.dataset.picture });
+            one.replaceWith(picture);
+        }
     };
-    const [bar, name, get, close, picture, back, on] = [make("div", ""), make("p", ""), make("a", "Download"), make("button", "Close"), make("img", ""), make("button", "", "Picture before"), make("button", "", "Next picture")];
-    [back.className, on.className, get.className] = ["back", "on", "get"];
-    bar.append(name, get, close);
-    viewer.append(bar, picture, back, on);
+    const KEY = "devdrop-view"; // The same for every link, as somebody likes it
+    try { if (localStorage.getItem(KEY)) use(localStorage.getItem(KEY)); } catch { /* Storage may be off */ }
+    for (const one of buttons) one.addEventListener("click", () => {
+        use(one.dataset.view);
+        try { localStorage.setItem(KEY, one.dataset.view); } catch { /* Then it's only for now */ }
+    });
+    tools.hidden = false;
+}
+
+// ---------- looking at files, one after another ----------
+const files = [...document.querySelectorAll("[data-look]")];
+for (const one of files) one.hidden = false;
+if (files.length) {
+    const viewer = make("dialog", "viewer");
+    viewer.setAttribute("aria-label", "Preview");
+    const [bar, name, steps, get, close, box] = [make("div", "bar"), make("p", "title"), make("div", "steps"), make("a", "get", "Download"), make("button", "close", "Close"), make("div", "box")];
+    const [back, count, on] = [make("button", "back"), make("span"), make("button", "on")];
+    back.setAttribute("aria-label", "File before");
+    on.setAttribute("aria-label", "Next file");
+    count.setAttribute("aria-live", "polite");
+    steps.append(back, count, on);
+    steps.hidden = files.length < 2;
+    bar.append(name, steps, get, close);
+    viewer.append(bar, box);
     document.body.append(viewer);
 
     let now = 0;
-    const show = (i) => {
-        now = (i + pictures.length) % pictures.length;
-        const link = pictures[now];
-        picture.src = link.href;
-        picture.alt = name.textContent = link.dataset.picture;
-        get.href = link.href.replace("/view/", "/get/");
-        back.hidden = on.hidden = pictures.length < 2;
+    let going = new AbortController();
+    const say = (text, about) => {
+        const note = make("div", "none");
+        const download = make("a", "button", "Download");
+        download.href = get.href;
+        note.append(make("p", "", text), make("p", "soft", about), download);
+        box.replaceChildren(note);
     };
-    pictures.forEach((link, i) => link.addEventListener("click", (e) => {
+    const show = async (i) => {
+        now = Math.min(files.length - 1, Math.max(0, i));
+        going.abort();
+        going = new AbortController();
+        const { signal } = going;
+        const { look: kind, name: called, bytes, about } = files[now].dataset;
+        const path = files[now].getAttribute("href").replace(/^(\/s\/[^/]+)\/(view|get)\//, "$1/view/");
+        name.textContent = called;
+        name.title = called;
+        get.href = path.replace("/view/", "/get/");
+        count.textContent = `${now + 1} of ${files.length}`;
+        back.disabled = now === 0;
+        on.disabled = now === files.length - 1;
+        box.className = `box ${kind}`;
+        if (kind === "none") return say("There’s no preview for this kind of file.", about);
+        if (["picture", "video", "audio"].includes(kind)) {
+            const one = make({ picture: "img", video: "video", audio: "audio" }[kind]);
+            if (kind === "picture") one.alt = called;
+            else Object.assign(one, { controls: true, autoplay: true, playsInline: true });
+            one.addEventListener("error", () => { if (!signal.aborted) say("Your browser can’t show this file.", about); });
+            // Taking the address away ends its download
+            signal.addEventListener("abort", () => one.removeAttribute("src"), { once: true });
+            one.src = path;
+            return box.replaceChildren(one);
+        }
+        box.replaceChildren(make("p", "wait", "Opening…"));
+        try {
+            const { look } = await import("/assets/look/look.js");
+            const inside = make("div", "inside");
+            box.append(inside);
+            await look(kind, { url: path, bytes: Number(bytes), box: inside, signal });
+            if (!signal.aborted) box.querySelector(".wait")?.remove();
+        } catch (err) {
+            if (signal.aborted) return;
+            if (!err.said) console.error(err);
+            say(err.said ?? "This file can’t be shown here. It may be damaged.", about);
+        }
+    };
+    files.forEach((link, i) => link.addEventListener("click", (e) => {
         if (e.ctrlKey || e.metaKey || e.shiftKey) return;
         e.preventDefault();
         show(i);
@@ -39,16 +109,18 @@ if (pictures.length) {
     back.addEventListener("click", () => show(now - 1));
     on.addEventListener("click", () => show(now + 1));
     close.addEventListener("click", () => viewer.close());
-    viewer.addEventListener("click", (e) => { if (e.target === viewer) viewer.close(); });
-    viewer.addEventListener("close", () => { picture.removeAttribute("src"); pictures[now].focus(); });
+    viewer.addEventListener("close", () => { going.abort(); box.replaceChildren(); });
     viewer.addEventListener("keydown", (e) => {
-        if (e.key === "ArrowLeft") show(now - 1);
-        if (e.key === "ArrowRight") show(now + 1);
+        if (e.target.closest("video, audio, .cells")) return;
+        if (e.key === "ArrowLeft" && now > 0) show(now - 1);
+        if (e.key === "ArrowRight" && now < files.length - 1) show(now + 1);
     });
+    // A picture can be wiped away on a phone
     let from = null;
-    picture.addEventListener("touchstart", (e) => { from = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
-    picture.addEventListener("touchend", (e) => {
-        const far = from === null ? 0 : e.changedTouches[0].clientX - from;
-        if (Math.abs(far) > 50) show(now - Math.sign(far));
+    box.addEventListener("touchstart", (e) => { from = e.touches.length === 1 && box.classList.contains("picture") ? e.touches[0].clientX : null; }, { passive: true });
+    box.addEventListener("touchend", (e) => {
+        const far = from === null || (globalThis.visualViewport?.scale ?? 1) > 1 ? 0 : e.changedTouches[0].clientX - from;
+        const next = now - Math.sign(far);
+        if (Math.abs(far) > 50 && files[next]) show(next);
     });
 }

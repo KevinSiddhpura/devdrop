@@ -15,7 +15,7 @@
   --destructive: #b3261e; --good: #0f6b39; --warn: #7d4e00; --from: #8f4700; --to: #1659c4; --on-badge: #ffffff;
   --violet: #6636cf; --rose: #b01c5c; --teal: #0a6172;
   --body-font: 'Inter Variable', system-ui, sans-serif; --label-font: 'Geist Mono Variable', ui-monospace, monospace; --display-font: 'Archivo Variable', system-ui, sans-serif;
-  --caps: uppercase; --caps-spacing: .09em; --control: 2.75rem; --focus: 2px;
+  --control: 2.75rem; --focus: 2px;
 }
 .dark {
   color-scheme: dark;
@@ -33,7 +33,6 @@
   --ring: #ffe14d; --destructive: #ffb3aa; --good: #9dffc0; --warn: #ffe08a; --from: #ffcf9a; --to: #a9c9ff; --violet: #d9c8ff; --rose: #ffc2d8; --teal: #a6f1f5;
 }
 [data-font='readable'] { --body-font: 'Atkinson Hyperlegible', system-ui, sans-serif; --label-font: var(--body-font); --display-font: var(--body-font); }
-[data-caps='off'] { --caps: none; --caps-spacing: 0; }
 [data-targets='large'] { --control: 3.75rem; }
 
 @theme inline {
@@ -63,7 +62,8 @@
   [data-links='underline'] :is(a, .linkish) { text-decoration: underline; text-underline-offset: .25em; }
 }
 
-@utility caps { font-family: var(--label-font); text-transform: var(--caps); letter-spacing: var(--caps-spacing); font-size: .75rem; line-height: 1.4; font-weight: 600; }
+/* Buttons and small headings, written like those of the website and the download page. */
+@utility label { font-family: var(--label-font); font-size: .8125rem; line-height: 1.4; font-weight: 600; }
 @utility display { font-family: var(--display-font); font-stretch: 116%; font-weight: 630; letter-spacing: -.032em; line-height: 1.04; text-wrap: balance; }
 @utility tile { display: grid; flex-shrink: 0; place-items: center; border-radius: 22%; color: var(--on-badge); }
 @utility cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1px; & > * { box-shadow: 0 0 0 1px var(--border), var(--mark, 0 0 #0000); } }

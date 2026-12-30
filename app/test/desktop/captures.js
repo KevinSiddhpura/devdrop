@@ -38,7 +38,13 @@ after(async () => {
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 });
 
-const begin = async (name) => { await page.evaluate(() => { window.location.hash = '#/captures'; }); await page.getByRole('button', { name, exact: true }).click(); };
+/** The four that are used most have a button, and the others are in the menu next to them. */
+const begin = async (name) => {
+  await page.evaluate(() => { window.location.hash = '#/captures'; });
+  if (['Area', 'Window', 'Whole screen', 'Record'].includes(name)) return page.getByRole('button', { name, exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  return page.getByRole('menuitem', { name }).click();
+};
 /** The picture that's open for editing: its size, and the share of it that's green. */
 async function taken() {
   await page.waitForURL(/#\/capture\/[0-9a-f]{32}$/, { timeout: 20_000 });
@@ -54,7 +60,7 @@ async function taken() {
 const display = () => app.evaluate(({ screen }) => { const d = screen.getPrimaryDisplay(); return { scale: d.scaleFactor, width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) }; });
 
 test('the whole screen is captured in its real size', { timeout: 60_000 }, async () => {
-  await begin('The whole screen');
+  await begin('Whole screen');
   const { width, height, green } = await taken();
   const real = await display();
   assert.deepEqual([width, height], [real.width, real.height]);
@@ -77,7 +83,7 @@ test('the whole screen can be chosen where an area is, and sharing by itself upl
   if (process.env.SCREENS) await page.screenshot({ path: path.join(process.env.SCREENS, 'desktop-share.png') });
   await app.evaluate(({ clipboard }) => clipboard.writeText('before'));
   const coming = app.waitForEvent('window');
-  await begin('An area');
+  await begin('Area');
   const over = await coming;
   await over.locator('#area').waitFor();
   if (process.env.SCREENS) await over.screenshot({ path: path.join(process.env.SCREENS, 'desktop-area.png') });
@@ -94,15 +100,15 @@ test('the whole screen can be chosen where an area is, and sharing by itself upl
 test('an area is chosen by dragging, and Esc cancels', { timeout: 60_000 }, async () => {
   const { scale } = await display();
   let coming = app.waitForEvent('window');
-  await begin('An area');
+  await begin('Area');
   let over = await coming;
   await over.locator('#area').waitFor();
   const gone = over.waitForEvent('close');
   await over.keyboard.press('Escape').catch(() => {}); // It closes at that moment.
   await gone;
-  await page.getByRole('button', { name: 'An area', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Area', exact: true }).waitFor();
   coming = app.waitForEvent('window');
-  await begin('An area');
+  await begin('Area');
   over = await coming;
   await over.locator('#area').waitFor();
   await over.mouse.move(150, 150);
@@ -117,7 +123,7 @@ test('an area is chosen by dragging, and Esc cancels', { timeout: 60_000 }, asyn
 /** Chooses the window with this name in the picker, and says why if no picture comes of it. */
 async function pick(name) {
   const coming = app.waitForEvent('window');
-  await begin('A window');
+  await begin('Window');
   const over = await coming;
   await over.getByRole('button', { name }).click();
   return taken().catch((err) => { throw new Error(`${err.message}\n${fs.readFileSync(path.join(home, 'data/devdrop.log'), 'utf8')}`); });
@@ -150,7 +156,7 @@ test('a part of the screen is recorded, until it\'s stopped', { timeout: 90_000 
   /** Chooses 300 x 200 of the green window, and gives the bar that records it. */
   const start = async () => {
     let coming = app.waitForEvent('window');
-    await begin('Record the screen');
+    await begin('Record');
     const over = await coming;
     await over.locator('#area').waitFor();
     const bar = app.waitForEvent('window', { predicate: (w) => w.url().endsWith('recorder.html') || w.waitForURL(/recorder\.html$/, { timeout: 5000 }).then(() => true, () => false) });
@@ -166,7 +172,7 @@ test('a part of the screen is recorded, until it\'s stopped', { timeout: 90_000 
   const thrown = bar.waitForEvent('close');
   await bar.getByRole('button', { name: 'Throw away' }).click().catch(() => {});
   await thrown;
-  await page.getByRole('button', { name: 'Record the screen', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Record', exact: true }).waitFor();
   await waitFor(() => !film().length, 'the recording to be gone');
 
   bar = await start();

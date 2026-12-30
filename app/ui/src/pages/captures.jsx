@@ -1,19 +1,20 @@
 // Pictures and films of the screen: how to take one, where they go, and the links of those that were sent.
 import { useCallback, useEffect, useState } from 'react';
-import { AppWindow, ClipboardPaste, Copy, Crop, Film, ImageOff, Monitor, Pencil, Pin, Pipette, Play, QrCode, ScanText, Trash2, Video, X } from 'lucide-react';
+import { AppWindow, ChevronDown, ClipboardPaste, Copy, Crop, Film, ImageOff, Monitor, Pencil, Pin, Pipette, Play, QrCode, ScanText, Trash2, Video, X } from 'lucide-react';
 import { api, ask, at, showError, tell, useApp, visit } from '@/lib/store';
 import { copyLink, openCapture, pressed, shown, takeOne, WAYS } from '@/lib/captures';
 import { when } from '@/lib/format';
 import { isCloud } from '@/lib/kinds';
 import { ENDS } from '@/lib/links';
-import { Act, Field, Intro, Note, Panes, Screen, Section, Segments } from '@/components/common/bits';
-import { offer } from '@/components/common/right-click';
+import { Act, Field, Fold, Intro, Note, Panes, Screen, Section, Segments } from '@/components/common/bits';
+import { MenuItems, offer } from '@/components/common/right-click';
 import { Setting, SwitchSetting } from '@/components/common/setting';
 import { PlaceDialog } from '@/components/files/dialogs';
 import { QrDialog } from '@/components/files/qr-dialog';
 import { Thumb } from '@/components/files/items';
 import { FormDialog } from '@/components/connections/dialogs';
 import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 const ICONS = { area: Crop, window: AppWindow, screen: Monitor, record: Video, text: ScanText, pin: Pin, color: Pipette, paste: ClipboardPaste };
 
@@ -30,7 +31,8 @@ export function CapturesPage() {
   const target = saved.find((c) => c.id === all?.id);
   return (
     <Screen>
-      <Intro title={<>Capture and <span className="text-to">share</span></>} action={all?.can && <div className="grid gap-2">{[['area', 'window', 'screen', 'record'], ['text', 'pin', 'color']].map((row) => <div key={row[0]} className="flex flex-wrap gap-2">{row.map((way) => { const Icon = ICONS[way]; return <Button key={way} size="sm" variant={way === 'area' ? 'default' : 'outline'} onClick={() => takeOne(way)}><Icon aria-hidden="true" />{WAYS[way]}</Button>; })}</div>)}</div>}>Take a picture or a video of your screen and share it with a link.</Intro>
+      <Intro title={<>Capture and <span className="text-to">share</span></>} action={all?.can && <div className="flex flex-wrap gap-2">{[['area', 'Area'], ['window', 'Window'], ['screen', 'Whole screen'], ['record', 'Record']].map(([way, label]) => { const Icon = ICONS[way]; return <Button key={way} size="sm" variant={way === 'area' ? 'default' : 'outline'} onClick={() => takeOne(way)}><Icon aria-hidden="true" />{label}</Button>; })}
+        <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline">More<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={['text', 'pin', 'color'].map((way) => ({ label: WAYS[way], Icon: ICONS[way], run: () => takeOne(way) }))} /></DropdownMenuContent></DropdownMenu></div>}>Take a picture or a video of your screen and share it with a link.</Intro>
       {all && <Panes cols="1fr 1.2fr">
         <Section title="How it works" className="gap-0 py-2">
           <SwitchSetting title="Share automatically" text={all.after === 'send' && target ? 'Every capture is uploaded, and its link is copied.' : 'Off, so you can edit a capture before you send it.'} checked={all.after === 'send' && Boolean(target)} onChange={(on) => (on && !target ? setChoosing('send') : quietly({ after: on ? 'send' : 'edit' }))} />
@@ -38,7 +40,7 @@ export function CapturesPage() {
           {target && <p className="border-b py-3 text-sm text-muted-foreground">{isCloud(target) ? 'Only people who can already open the file in your drive can open these links.' : 'Anybody with the link can open the capture.'}</p>}
           {target?.does.links && <Setting title={<p className="font-medium">When their links end</p>} text="The capture itself stays on your server."><Segments label="When links of captures end" value={String(all.ends ?? 'never')} onChange={(v) => quietly({ ends: v === 'never' ? null : Number(v) })} options={ENDS} /></Setting>}
           <SwitchSetting title="Keyboard shortcuts" text="They work in every program while DevDrop is running." checked={all.on} onChange={(on) => quietly({ on })} />
-          {all.on && Object.entries(WAYS).map(([way, label]) => <Setting key={way} title={<p>{label}</p>} text={all.taken.includes(way) ? <span className="text-warn">Another program uses this shortcut. Choose a different one.</span> : undefined}><Button size="sm" variant="outline" aria-label={`Shortcut for ${label}: ${shown(all.keys[way])}`} onClick={() => setKeying(way)}>{shown(all.keys[way])}</Button></Setting>)}
+          {all.on && <div className="pt-4 pb-2"><Fold key={all.taken.length} open={all.taken.length > 0} title="See and change the shortcuts"><div>{Object.entries(WAYS).map(([way, label]) => <Setting key={way} title={<p>{label}</p>} text={all.taken.includes(way) ? <span className="text-warn">Another program uses this shortcut. Choose a different one.</span> : undefined}><Button size="sm" variant="outline" aria-label={`Shortcut for ${label}: ${shown(all.keys[way])}`} onClick={() => setKeying(way)}>{shown(all.keys[way])}</Button></Setting>)}</div></Fold></div>}
           {!all.can && <div className="py-4"><Note title="Captures are taken by the DevDrop app" detail="This page is open without it." /></div>}
         </Section>
         <div>

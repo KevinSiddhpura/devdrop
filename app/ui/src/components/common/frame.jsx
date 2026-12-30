@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Check, Menu, Moon, Power, Search, Settings, Sun, X } from 'lucide-react';
+import { ArrowUpRight, Check, Menu, Power, Search, Settings, X } from 'lucide-react';
 import { cn } from 'cn';
-import { change, inBar, isDark, isStill, useSettings } from '@/lib/settings';
+import { inBar, isStill, useSettings } from '@/lib/settings';
 import { allTransfers } from '@/lib/files';
 import { api, ask, checkUpdate, get, go, opens, openUpdate, set, showError, untell, useApp } from '@/lib/store';
 import { AUTHOR } from '@/lib/author';
@@ -17,15 +17,14 @@ const leave = async () => { set({ closed: true }); await api('quit', {}).catch((
 const HOME = { trash: 'files', open: 'files', capture: 'captures' };
 export function TopNav() {
   const { route } = useApp();
-  useSettings();
   // The links fold into a menu in a narrow window, or when the text is made much larger.
-  const wide = useWide(inBar ? 67 : 59);
+  const wide = useWide(inBar ? 70 : 62);
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [route, wide]);
   const cell = 'grid min-w-12 place-items-center border-l text-muted-foreground transition-colors hover:bg-muted hover:text-foreground';
   const link = (id) => (
     <a key={id} href={`#/${id}`} aria-current={route === id || HOME[route] === id ? 'page' : undefined} className={cn('group flex items-center text-muted-foreground transition-colors hover:text-foreground', wide ? 'px-2' : 'min-h-12 border-b px-5')}>
-      <span className={cn('caps px-1.5 py-0.5', (route === id || HOME[route] === id) && 'bg-primary text-primary-foreground')}>{PAGE[id].name}</span>
+      <span className={cn('label px-1.5 py-0.5', (route === id || HOME[route] === id) && 'bg-primary text-primary-foreground')}>{PAGE[id].name}</span>
     </a>
   );
   const links = MENU.map(link);
@@ -39,13 +38,12 @@ export function TopNav() {
         <div className="ml-auto flex items-stretch">
           <button type="button" className={cell} aria-label="Search everything" title="Search everything (Ctrl+K)" onClick={() => set({ quick: true })}><Search className="size-5" aria-hidden="true" /></button>
           <a href="#/settings" aria-label="Settings" title="Settings" aria-current={route === 'settings' ? 'page' : undefined} className={cn(cell, route === 'settings' && 'text-foreground')}><Settings className="size-5" aria-hidden="true" /></a>
-          <button type="button" className={cell} aria-label={isDark() ? 'Use light colours' : 'Use dark colours'} title={isDark() ? 'Use light colours' : 'Use dark colours'} onClick={() => change({ theme: isDark() ? 'light' : 'dark' })}>{isDark() ? <Sun className="size-5" aria-hidden="true" /> : <Moon className="size-5" aria-hidden="true" />}</button>
           {wide && <button type="button" className={cell} aria-label="Quit DevDrop" title="Quit" onClick={quit}><Power className="size-5" aria-hidden="true" /></button>}
           {!wide && <button type="button" className={cell} aria-expanded={open} aria-controls="menu" aria-label="Menu" onClick={() => setOpen(!open)}>{open ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}</button>}
-          <button type="button" onClick={() => { if (route !== 'connections') go('connections'); set({ adding: true }); }} className="caps flex items-center gap-2 bg-primary px-5 whitespace-nowrap text-primary-foreground transition-opacity hover:opacity-85">New connection</button>
+          <button type="button" onClick={() => { if (route !== 'connections') go('connections'); set({ adding: true }); }} className="label flex items-center gap-2 bg-primary px-5 whitespace-nowrap text-primary-foreground transition-opacity hover:opacity-85">New connection</button>
         </div>
       </div>
-      {!wide && open && <nav id="menu" aria-label="Main" className="enter grid max-h-[calc(100vh-4rem)] overflow-y-auto border-t">{links}<button type="button" onClick={quit} className="caps min-h-12 px-6.5 text-left text-muted-foreground">Quit</button></nav>}
+      {!wide && open && <nav id="menu" aria-label="Main" className="enter grid max-h-[calc(100vh-4rem)] overflow-y-auto border-t">{links}<button type="button" onClick={quit} className="label min-h-12 px-6.5 text-left text-muted-foreground">Quit</button></nav>}
     </header>
   );
 }
