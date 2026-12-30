@@ -16,12 +16,12 @@ export function iconFor(item) {
   if (item.online) return Cloud;
   return ICON[opensIn(item)] ?? File;
 }
-/** A small picture of a file where there is one, and its icon everywhere else. */
+/** A small picture of a file where there is one, and its icon everywhere else. The picture fills the room there is, whatever its shape, and never makes it larger. */
 export function Thumb({ id, item, cloud, className }) {
   const box = useRef(null);
   const url = useThumb(box, id, item, cloud);
   const Icon = iconFor(item);
-  return <span ref={box} className={cn('grid place-items-center overflow-hidden bg-muted', className)}>{url ? <img src={url} alt="" draggable={false} data-thumb="" className="size-full object-cover" /> : <Icon className={cn('size-10', item.type === 'folder' ? 'text-to' : 'text-muted-foreground')} strokeWidth={1.25} aria-hidden="true" />}</span>;
+  return <span ref={box} className={cn('relative grid place-items-center overflow-hidden bg-muted', className)}>{url ? <img src={url} alt="" draggable={false} data-thumb="" className={cn('absolute inset-0 size-full object-cover', opensIn(item) !== 'picture' && 'object-top')} /> : <Icon className={cn('size-10', item.type === 'folder' ? 'text-to' : 'text-muted-foreground')} strokeWidth={1.25} aria-hidden="true" />}</span>;
 }
 
 /** Next to the name of what's starred or shared. */
@@ -78,7 +78,7 @@ export function Grid({ rows, found, id, cloud, ...all }) {
         const { className, ...does } = behave(item, all);
         const folder = item.type === 'folder';
         return (
-          <li key={item.path} {...does} className={cn('group/tile relative grid min-w-0 content-start overflow-hidden rounded-md border transition-[translate,border-color] duration-200 hover:-translate-y-0.5 hover:border-input', picked.has(item.path) && 'border-to', className)}>
+          <li key={item.path} {...does} className={cn('group/tile relative grid min-w-0 grid-cols-[minmax(0,1fr)] content-start overflow-hidden rounded-md border transition-[translate,border-color] duration-200 hover:-translate-y-0.5 hover:border-input', picked.has(item.path) && 'border-to', className)}>
             {!folder && <Tick item={item} picked={picked} on={on} className={cn('absolute top-1 left-1 z-10 size-8 rounded-md bg-background/80', !picked.size && 'opacity-0 group-hover/tile:opacity-100 has-focus-visible:opacity-100')} />}
             {!folder && <Glance item={item} on={on} className="absolute top-1 right-1 z-10 size-8 rounded-md bg-background/80" />}
             {!folder && <Thumb id={id} item={item} cloud={cloud} className="aspect-4/3 w-full border-b" />}
