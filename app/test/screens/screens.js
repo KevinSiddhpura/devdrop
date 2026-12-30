@@ -1157,7 +1157,7 @@ inBrowser('a folder and a file are shared with one link, and the page for them w
       await shot(`visitor-${name.split('.')[1]}`);
       await button(view, 'Close').click();
     }
-    const [file] = await Promise.all([visit.waitForEvent('download'), visit.getByRole('link', { name: 'Download everything' }).click()]);
+    const [file] = await Promise.all([visit.waitForEvent('download'), visit.getByRole('link', { name: 'Download all' }).click()]);
     assert.equal(file.suggestedFilename(), 'For Anna.zip');
     const inside = unzipSync(fs.readFileSync(await file.path()));
     assert.ok(inside['Notes.md'].length > 0 && Object.keys(inside).some((name) => name.startsWith('Photos/')));
@@ -1234,10 +1234,28 @@ inBrowser('others put files into a folder with a link, without seeing what is in
     await button(visit, 'Open').click();
     await visit.getByRole('heading', { name: 'Your invoices, please' }).waitFor();
     assert.ok(!(await visit.content()).includes('2026-11.pdf'), 'what is there stays unknown');
-    await visit.locator('input[type=file]').setInputFiles([{ name: 'march.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(120_000, 1) }, { name: '2026-11.pdf', mimeType: 'application/pdf', buffer: Buffer.from('another one') }]);
+    const pdf = (name, buffer) => ({ name, mimeType: 'application/pdf', buffer });
+    await visit.locator('.drop input').setInputFiles([pdf('scan 1.pdf', Buffer.alloc(120_000, 1)), pdf('2026-11.pdf', Buffer.from('another one')), pdf('private.pdf', Buffer.from('not this one'))]);
+    // Nothing is sent before they checked it: a name can be changed, and a file taken out.
+    await visit.getByRole('heading', { name: 'Check your files' }).waitFor();
+    const name = visit.getByLabel('Name of scan 1.pdf');
+    await name.fill('a/b');
+    await visit.getByText('Leave out').waitFor();
+    assert.ok(await button(visit, 'Send 3 files').isDisabled());
+    await name.fill('march');
+    await button(visit, 'Take out private.pdf').click();
+    await shot('visitor-checks');
+    assert.ok(!s.has('Invoices/march.pdf') && !s.has('Invoices/2026-11(1).pdf'), 'nothing is sent yet');
+    // One that doesn't arrive can be sent again.
+    await visit.route(/\/put\?name=march/, (route) => route.abort(), { times: 1 });
+    await button(visit, 'Send 2 files').click();
+    await visit.getByText('It didn’t arrive. Try again').waitFor();
+    await button(visit, 'Try again').click();
+    await visit.getByRole('heading', { name: '2 files sent' }).waitFor();
     await soon(() => s.has('Invoices/march.pdf') && s.has('Invoices/2026-11(1).pdf'), 'both files');
     assert.equal(fs.statSync(path.join(s.files, 'Invoices/2026-11.pdf')).size, 184_000, 'nothing is replaced');
-    await visit.waitForTimeout(300);
+    assert.ok(!fs.readdirSync(path.join(s.files, 'Invoices')).some((one) => /private|scan/.test(one)));
+    await visit.waitForTimeout(1800); // Its blocks have landed
     await shot('visitor-sends');
   } finally { await guest.close(); }
   await page.keyboard.press('F5');

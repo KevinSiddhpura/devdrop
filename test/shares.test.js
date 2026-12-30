@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { ADMIN, UPLOADER, startApp } from "./helpers.js";
 
 const { request, uploads } = await startApp({ RATE_LIMIT_MAX: "60", AUTH_FAIL_MAX: "4" });
+const { PARTIAL_DIR } = await import("../src/services/storage.js");
 const api = async (method, url, json, token = ADMIN) => {
     const res = await request(`/api/${url}`, { method, token, ...(json && { body: JSON.stringify(json), headers: { "Content-Type": "application/json" } }) });
     return { status: res.status, body: await res.json().catch(() => null) };
@@ -251,11 +252,10 @@ test("only so many files can arrive with one link at the same time", async () =>
     const put = (name, body) => request(`${to}/put?name=${name}`, { method: "PUT", body, headers: { cookie }, duplex: "half" });
     const ends = [];
     const slow = Array.from({ length: 20 }, (_, i) => put(`${i}.txt`, new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("x")); ends.push(() => c.close()); } })));
-    let last;
-    for (let i = 0; i < 100 && last?.status !== 429; i++) {
-        await new Promise((done) => setTimeout(done, 50));
-        last = await put("more.txt", "x");
-    }
+    // Only once all of them have begun, or the next one takes the place of one of them
+    const arriving = () => fs.readdirSync(PARTIAL_DIR).length;
+    for (let i = 0; i < 100 && arriving() < 20; i++) await new Promise((done) => setTimeout(done, 50));
+    const last = await put("more.txt", "x");
     assert.deepEqual([last.status, (await last.json()).code], [429, "busy"]);
     for (const end of ends) end();
     assert.ok((await Promise.all(slow)).every((res) => res.status === 201));
