@@ -220,7 +220,9 @@ test("a link that asks for files takes them, and shows nothing of what is there"
     assert.deepEqual([fs.readFileSync(path.join(uploads, "inbox/plan.txt"), "utf8"), fs.readFileSync(path.join(uploads, "inbox/plan(1).txt"), "utf8")], ["ours", "theirs"]);
     for (const name of ["../out.txt", "a/b.txt", "", "..", "."]) assert.equal((await put(name, "x", cookie)).status, 400, name);
     assert.equal((await put(".htaccess", "x", cookie)).status, 201);
-    assert.ok(fs.existsSync(path.join(uploads, "inbox/htaccess")), "never a hidden file");
+    assert.ok(fs.existsSync(path.join(uploads, "inbox/.htaccess")), "the name stays as it is");
+    assert.equal((await request("/files/inbox/.htaccess")).status, 404, "but it has no usual link");
+    assert.equal((await put(".trash", "x", cookie)).status, 400);
     for (const way of ["in/0", "view/0", "get/0", "zip"]) assert.equal((await get(`${to}/${way}`, cookie)).status, 404, way);
     assert.equal((await request("/files/inbox/plan.txt")).status, 200, "asking for files doesn't share the folder");
 

@@ -276,7 +276,7 @@ export function opensIn({ name, type, bytes, online, saveAs }) {
   if (online && /\.(docx|xlsx|pptx)$/.test(saveAs)) return 'preview'; // Google's own documents can be had as a PDF.
   if (type === 'folder' || online) return null;
   const end = ending(name);
-  const kind = OFFICE[end] ?? (PICTURE[end] ? 'picture' : end === 'pdf' ? 'pdf' : VIDEO.has(end) ? 'video' : AUDIO.has(end) ? 'audio' : TEXT.has(end) ? 'text' : PAGES.has(end) ? 'pages' : null);
+  const kind = OFFICE[end] ?? (PICTURE[end] ? 'picture' : end === 'pdf' ? 'pdf' : VIDEO.has(end) ? 'video' : AUDIO.has(end) ? 'audio' : TEXT.has(end) || /^\.(env\..+|\w+rc)$/i.test(name) ? 'text' : PAGES.has(end) ? 'pages' : null);
   if (bytes > MOST[kind]) return OFFICE[end] && !(bytes > MOST.pages) ? 'pages' : null; // Too large to edit, but not to read.
   return kind;
 }

@@ -1,6 +1,7 @@
 // Who can open a file with a link. Usually that is everybody who knows its address. A file can also have a link that ends or
 // needs a password, or none at all. Its usual address does not work then, or it would be a way around the limit.
-import { ended, inside, key, newCode, readList, saveList, seal, toTime } from "./guard.js";
+import { ended, inside, key, markOf, newCode, readList, saveList, seal, toTime } from "./guard.js";
+import { isHidden } from "../utils/helpers.js";
 import { linkAddress } from "./link-address.js";
 import { hasShares, isShared } from "./shares.js";
 import { fileUrl } from "./storage.js";
@@ -22,14 +23,16 @@ const of = (value) => byPath.get(key(value));
 
 /** The link of a file as its owner sees it: `url` is what can be given away, and `limit` is null for the usual one. */
 export function linkOf(value) {
+    const hidden = isHidden(value) && { hidden: true }; // It has no usual link
     const link = of(value);
     if (link) {
         return {
             url: link.id && `${linkAddress()}/s/${link.id}`,
-            limit: { off: !link.id, expires: link.expires, ended: ended(link), password: link.password !== null }
+            limit: { off: !link.id, expires: link.expires, ended: ended(link), password: link.password !== null, passwordMark: markOf(link.password), ...hidden }
         };
     }
     if (isShared(value)) return { url: null, limit: { off: true, expires: null, ended: false, password: false, shared: true } };
+    if (hidden) return { url: null, limit: { off: true, expires: null, ended: false, password: false, ...hidden } };
     return { url: fileUrl(value), limit: null };
 }
 

@@ -144,11 +144,6 @@ export async function search(to, text, more) {
   const { files, more: rest } = await everything(to, `name contains ${quoted(wanted)} and trashed = false`, { pageSize: '200', most: 200 }, more);
   return { items: await located(to, files, more), more: rest };
 }
-/** The files of this person that were changed last. */
-export async function recent(to, more) {
-  const { files } = await everything(to, `'me' in owners and mimeType != ${quoted(FOLDER)} and mimeType != ${quoted(SHORTCUT)} and trashed = false`, { orderBy: 'modifiedTime desc', pageSize: '24', most: 24 }, more);
-  return { items: await located(to, files, more) };
-}
 /** Drive finds things in every folder, but doesn't say where they are, so the folders above are looked up. What isn't in "My Drive" is left out. */
 async function located(to, files, more) {
   to.memory.root ??= (await askJson(service, to, fileUrl('root', { fields: 'id' }), more)).id;

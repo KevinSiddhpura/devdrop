@@ -7,8 +7,8 @@ import { Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Captures, LARGEST } from './captures.js';
 import { Connections } from './connections/connections.js';
+import { LinkPasswords } from './connections/link-passwords.js';
 import { Media } from './files/media.js';
-import { recent } from './files/recent.js';
 import { Transfers } from './files/transfers.js';
 import { officeFile } from './office/files.js';
 import { DOWNLOADS, PUBLIC } from './paths.js';
@@ -43,6 +43,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
   const transfers = new Transfers({ links, dataDir, downloads, window, log });
   const media = new Media({ links, log });
   const captures = new Captures({ links, transfers, dataDir, window, log });
+  const passwords = new LinkPasswords({ vault: links.vault, log });
   const notices = new Notices({ links, desktop, dataDir, window, log });
   notices.watch();
   const expected = digest(session);
@@ -58,6 +59,13 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
   /** Something about the files of one connection. */
   const files = (run) => ({ id, ...body }) => links.use(id, (kind, to) => run(kind, to, body));
   const shares = (run) => files((kind, to, body) => { if (!kind.shares) throw new Problem('Only files on your own servers can be shared here'); return run(kind, to, body); });
+  /** The same for a link that may have got a new password, which is kept for copying it later. */
+  const locking = (run, wishOf = (body) => body) => async (body) => {
+    const made = await run(body);
+    const { password } = wishOf(body) ?? {};
+    if (made?.url && typeof password === 'string') await passwords.keep(body.id, made.url, password, (made.limit ?? made).passwordMark);
+    return made;
+  };
   const about = () => ({ ...desktop?.settings ?? { tray: true }, able: desktop?.able ?? false, busy: busy() });
   const routes = {
     'POST /api/files/list': files((kind, to, { path: at }) => kind.list(to, at ?? '')),
@@ -72,16 +80,21 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     // Own servers have none. The page makes them itself then.
     'POST /api/files/thumbnail': files(async (kind, to, { path: at }) => { const bytes = await kind.thumbnail?.(to, at ?? '').catch(() => null); return bytes ? { bytes } : {}; }),
     'POST /api/files/search': files((kind, to, { text }) => kind.search(to, text ?? '')),
-    'POST /api/files/recent': files((kind, to) => recent(kind, to)),
     'POST /api/files/folder': files((kind, to, { path: at }) => kind.createFolder(to, at ?? '')),
     'POST /api/files/move': files((kind, to, { from, into }) => kind.move(to, from, into)),
-    'POST /api/files/link': files((kind, to, { path: at, wish }) => { if (!kind.changeLink) throw new Problem('Only links of your own servers can be changed here'); return kind.changeLink(to, at ?? '', wish ?? null); }),
+    'POST /api/files/link': locking(files((kind, to, { path: at, wish }) => { if (!kind.changeLink) throw new Problem('Only links of your own servers can be changed here'); return kind.changeLink(to, at ?? '', wish ?? null); }), (body) => body.wish),
     'POST /api/files/versions': files((kind, to, { path: at }) => kind.versions(to, at ?? '')),
     'POST /api/files/use-version': files((kind, to, { path: at, old }) => { if (typeof old !== 'string' || !old) throw new Problem('Choose a version'); return kind.useVersion(to, at ?? '', old); }),
-    'POST /api/shares/list': shares((kind, to) => kind.shares(to)),
-    'POST /api/shares/add': shares((kind, to, { paths, name, expires, password }) => kind.addShare(to, { paths, name, expires, password })),
-    'POST /api/shares/ask': shares((kind, to, { path: at, name, expires, password }) => kind.addRequest(to, { path: at ?? '', name, expires, password })),
-    'POST /api/shares/change': shares((kind, to, { share, wish }) => kind.changeShare(to, share, wish)),
+    'POST /api/shares/list': async (body) => {
+      const asked = Date.now();
+      const all = await shares((kind, to) => kind.shares(to))(body);
+      passwords.tidy(body.id, [...all.items, ...all.requests, ...all.links].map((one) => one.url), asked);
+      return all;
+    },
+    'POST /api/shares/password': async ({ id, url, mark }) => ({ password: await passwords.get(id, url, mark) }),
+    'POST /api/shares/add': locking(shares((kind, to, { paths, name, expires, password }) => kind.addShare(to, { paths, name, expires, password }))),
+    'POST /api/shares/ask': locking(shares((kind, to, { path: at, name, expires, password }) => kind.addRequest(to, { path: at ?? '', name, expires, password }))),
+    'POST /api/shares/change': locking(shares((kind, to, { share, wish }) => kind.changeShare(to, share, wish)), (body) => body.wish),
     'POST /api/shares/remove': shares((kind, to, { share }) => kind.removeShare(to, share)),
     'POST /api/files/remove': files(async (kind, to, { path: at }) => { const trashed = await kind.remove(to, at ?? ''); return typeof trashed === 'string' ? { trashed } : {}; }),
     'POST /api/files/trash': files((kind, to) => kind.trash(to)),
@@ -116,7 +129,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     'POST /api/connections/sign-in/cancel': ({ key }) => { links.cancelSignIn(key); return {}; },
     'POST /api/connections/edit': async (body) => { await links.edit(body); return {}; },
     'POST /api/connections/group': (body) => { links.renameGroup(body); return {}; },
-    'POST /api/connections/remove': async ({ id }) => { await links.remove(id); return {}; },
+    'POST /api/connections/remove': async ({ id }) => { await links.remove(id); await passwords.forget(id); return {}; },
     'POST /api/connections/check': async ({ id }) => { await (id ? links.check(id) : links.checkAll()); return links.list(); },
     'GET /api/update': () => updater?.view() ?? null,
     'POST /api/update/check': needUpdater(async () => { await updater.check(); return updater.view(); }),

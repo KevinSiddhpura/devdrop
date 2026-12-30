@@ -297,20 +297,23 @@ inBrowser('the home page leads to every place, and to what was opened and starre
   await links.add({ address: other.address, secret: TOKEN, name: 'Office server' });
   let answerNow;
   const slow = new Promise((r) => { answerNow = r; });
-  other.now.answer = async (req, res) => { if (req.url === '/api/recent') await slow; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ items: [], links: [], totalFiles: 3, totalSize: 5_452_595, maxFileSize: 52_428_800 })); };
+  other.now.answer = async (req, res) => { await slow; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ items: [], links: [], totalFiles: 3, totalSize: 5_452_595, maxFileSize: 52_428_800 })); };
   await open('#/files');
   await page.locator('[data-open]', { hasText: 'Notes.md' }).click();
   await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
   await page.getByRole('link', { name: 'DevDrop, home' }).click();
-  // The newest files are there although the other server hasn't answered yet, and nothing is said about what's empty.
-  const newest = page.getByRole('region', { name: 'Newest files' });
-  await newest.getByRole('button', { name: /logo\.fig/ }).waitFor();
-  await newest.getByText('Looking in Office server').waitFor();
-  assert.equal(await page.getByRole('region', { name: 'Starred' }).count(), 0);
-  answerNow();
-  await newest.getByText('Looking in Office server').waitFor({ state: 'detached' });
-  await page.getByRole('region', { name: 'Space used' }).getByText('3 files, 5.2 MB').waitFor();
+  // Everything is in its place although the other server hasn't answered yet, and nothing moves when it does.
+  const start = page.getByRole('region', { name: 'Start' });
   const lately = page.getByRole('region', { name: 'Opened lately' });
+  await lately.getByRole('button', { name: /Notes\.md/ }).waitFor();
+  assert.equal(await start.getByRole('listitem').count(), 6);
+  assert.equal(await page.getByRole('region', { name: 'Starred' }).count(), 0);
+  const places = () => page.locator('main section li').evaluateAll((all) => all.map((e) => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].join()));
+  const before = await places();
+  await page.getByRole('region', { name: 'Space used' }).getByText('3 files, 5.2 MB').waitFor();
+  answerNow();
+  await page.waitForLoadState('networkidle');
+  assert.deepEqual(await places(), before);
   assert.equal(await page.getByRole('link', { name: 'Open Office server' }).getAttribute('title'), 'Office server, 3 files, 5.2 MB');
   await picture('home');
   // A file goes right into the connection that's chosen.
@@ -318,12 +321,18 @@ inBrowser('the home page leads to every place, and to what was opened and starre
   const picking = page.waitForEvent('filechooser');
   await page.getByRole('menuitem', { name: 'Home server' }).click();
   await (await picking).setFiles({ name: 'fresh.txt', mimeType: 'text/plain', buffer: Buffer.from('new') });
-  await newest.getByRole('button', { name: /fresh\.txt/ }).waitFor();
-  assert.ok(s.has('fresh.txt'));
+  await soon(() => s.has('fresh.txt'), 'the upload');
+  // The large button does the same, and what others send can go to a folder that's chosen here.
+  await start.getByRole('button', { name: /Upload files/ }).click();
+  const again = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: 'Home server' }).click();
+  await (await again).setFiles({ name: 'second.txt', mimeType: 'text/plain', buffer: Buffer.from('new') });
+  await soon(() => s.has('second.txt'), 'the second upload');
+  await start.getByRole('button', { name: /Ask for files/ }).click();
+  await page.getByRole('dialog', { name: 'Where should the files go?' }).getByRole('button', { name: 'Choose this folder' }).click();
+  await page.getByRole('dialog', { name: 'Ask for files' }).getByText('the top folder').waitFor();
+  await page.keyboard.press('Escape');
   await lately.getByRole('button', { name: /Notes\.md/ }).click();
-  await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
-  await page.goBack();
-  await newest.getByRole('button', { name: /Notes\.md/ }).click();
   await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
   await page.goBack();
   await page.getByRole('link', { name: 'Open Home server' }).click();
@@ -349,11 +358,6 @@ inBrowser('cards are all the same size, whatever shape a picture has and however
   }));
   const seen = (place) => soon(async () => await place.locator('img[data-thumb]').count() >= 3, 'the pictures');
   await open('#/home');
-  const newest = page.getByRole('region', { name: 'Newest files' });
-  await seen(newest);
-  await picture('home-shapes');
-  const home = await look(newest.getByRole('listitem'));
-  assert.deepEqual([home.sizes.length, home.out], [1, []], JSON.stringify(home));
   await open(`#/files/${s.id}`);
   await page.getByRole('radio', { name: 'Grid', exact: true }).click();
   const files = page.getByRole('region', { name: 'Files', exact: true });
@@ -361,6 +365,16 @@ inBrowser('cards are all the same size, whatever shape a picture has and however
   await picture('files-shapes');
   const grid = await look(files.getByRole('listitem'));
   assert.deepEqual([grid.sizes.length, grid.out], [1, []], JSON.stringify(grid));
+  await files.locator('[data-open]').filter({ hasText: '1600x200' }).click();
+  await page.getByRole('heading', { name: /1600x200/ }).waitFor();
+  await open('#/files');
+  await page.locator('[data-open]', { hasText: 'Notes.md' }).click();
+  await page.getByRole('heading', { name: 'Notes.md' }).waitFor();
+  await page.getByRole('link', { name: 'DevDrop, home' }).click();
+  await page.getByRole('region', { name: 'Opened lately' }).getByRole('listitem').nth(1).waitFor();
+  await picture('home-shapes');
+  const home = await look(page.getByRole('region', { name: 'Opened lately' }).getByRole('listitem'));
+  assert.deepEqual([home.sizes.length, home.out], [1, []], JSON.stringify(home));
 }, { skip: skipReal });
 
 inBrowser('a menu is as wide as its longest name, and never wider than the window', async (page, { open, picture, links }) => {
@@ -1069,7 +1083,7 @@ inBrowser('a link gets an end and a password, and is turned off', async (page, {
   await button(form, 'Save and copy link').click();
   await page.getByText('Link copied. Send the password in another message').first().waitFor();
   const done = page.getByRole('dialog', { name: 'Notes.md is shared' });
-  await done.getByText(password).waitFor(); // It can't be shown again.
+  await done.getByText(password).waitFor(); 
   await button(done, 'Done').click();
   const own = await copied();
   assert.match(own, /\/s\/[\w-]{22}$/);
@@ -1119,6 +1133,9 @@ inBrowser('a folder and a file are shared with one link, and the page for them w
   const form = page.getByRole('dialog', { name: 'Share 5 things' });
   await form.getByLabel('Title of the page').fill('For Anna');
   const password = await form.getByLabel('Password', { exact: true }).inputValue();
+  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  await button(form, 'Copy the password').click();
+  await soon(async () => await copied() === password, 'the password');
   await picture('share-dialog');
   await button(form, 'Share').click();
   const done = page.getByRole('dialog', { name: 'For Anna is shared' });
@@ -1179,6 +1196,18 @@ inBrowser('a folder and a file are shared with one link, and the page for them w
   await one.getByText('1 time, 1 download').waitFor();
   await list.getByRole('listitem', { name: 'server.js' }).waitFor();
   await picture('shared');
+  // The password can be copied again later: in the list, in its menu and where it's changed.
+  await button(one, 'Copy password of For Anna').click();
+  await soon(async () => await copied() === password, 'the password from the list');
+  await button(one, 'Copy link of For Anna').click();
+  await soon(async () => await copied() === own, 'the link again');
+  await menu(page, 'More for For Anna', 'Copy password');
+  await soon(async () => await copied() === password, 'the password from the menu');
+  await menu(page, 'More for For Anna', 'Change…');
+  await page.getByRole('dialog', { name: 'For Anna' }).getByText(password).waitFor();
+  await picture('shared-change');
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'For Anna' }).waitFor({ state: 'detached' });
   await page.setViewportSize({ width: 480, height: 700 });
   await one.getByText('1 time, 1 download').waitFor();
   await fits(page);
@@ -1235,23 +1264,25 @@ inBrowser('others put files into a folder with a link, without seeing what is in
     await visit.getByRole('heading', { name: 'Your invoices, please' }).waitFor();
     assert.ok(!(await visit.content()).includes('2026-11.pdf'), 'what is there stays unknown');
     const pdf = (name, buffer) => ({ name, mimeType: 'application/pdf', buffer });
-    await visit.locator('.drop input').setInputFiles([pdf('scan 1.pdf', Buffer.alloc(120_000, 1)), pdf('2026-11.pdf', Buffer.from('another one')), pdf('private.pdf', Buffer.from('not this one'))]);
+    await visit.locator('.drop input').setInputFiles([pdf('scan 1.pdf', Buffer.alloc(120_000, 1)), pdf('2026-11.pdf', Buffer.from('another one')), pdf('private.pdf', Buffer.from('not this one')), { name: '.env', mimeType: '', buffer: Buffer.from('A=1') }]);
     // Nothing is sent before they checked it: a name can be changed, and a file taken out.
     await visit.getByRole('heading', { name: 'Check your files' }).waitFor();
     const name = visit.getByLabel('Name of scan 1.pdf');
     await name.fill('a/b');
     await visit.getByText('Leave out').waitFor();
-    assert.ok(await button(visit, 'Send 3 files').isDisabled());
+    assert.ok(await button(visit, 'Send 4 files').isDisabled());
     await name.fill('march');
+    await visit.getByLabel('Name of .env').waitFor();
     await button(visit, 'Take out private.pdf').click();
     await shot('visitor-checks');
     assert.ok(!s.has('Invoices/march.pdf') && !s.has('Invoices/2026-11(1).pdf'), 'nothing is sent yet');
     // One that doesn't arrive can be sent again.
     await visit.route(/\/put\?name=march/, (route) => route.abort(), { times: 1 });
-    await button(visit, 'Send 2 files').click();
+    await button(visit, 'Send 3 files').click();
     await visit.getByText('It didn’t arrive. Try again').waitFor();
     await button(visit, 'Try again').click();
-    await visit.getByRole('heading', { name: '2 files sent' }).waitFor();
+    await visit.getByRole('heading', { name: '3 files sent' }).waitFor();
+    assert.equal(s.text('Invoices/.env'), 'A=1');
     await soon(() => s.has('Invoices/march.pdf') && s.has('Invoices/2026-11(1).pdf'), 'both files');
     assert.equal(fs.statSync(path.join(s.files, 'Invoices/2026-11.pdf')).size, 184_000, 'nothing is replaced');
     assert.ok(!fs.readdirSync(path.join(s.files, 'Invoices')).some((one) => /private|scan/.test(one)));
@@ -1259,7 +1290,7 @@ inBrowser('others put files into a folder with a link, without seeing what is in
     await shot('visitor-sends');
   } finally { await guest.close(); }
   await page.keyboard.press('F5');
-  await one.getByText('2 files, 120 KB').or(one.getByText('2 files, 117 KB')).first().waitFor();
+  await one.getByText('3 files, 120 KB').or(one.getByText('3 files, 117 KB')).first().waitFor();
   await page.getByRole('radio', { name: 'Asked for 1' }).click();
   await picture('shared-asked');
   await menu(page, 'More for Your invoices, please', 'Turn off');
@@ -1267,6 +1298,12 @@ inBrowser('others put files into a folder with a link, without seeing what is in
   assert.equal((await fetch(link)).status, 404);
   await menu(page, 'More for Your invoices, please', 'Show the folder');
   await row(page, 'march.pdf').waitFor();
+  // A name can begin with a dot, and settings open as text.
+  await page.locator('.browser input[type=file]').setInputFiles(['.env.local', '.gitignore'].map((n) => ({ name: n, mimeType: '', buffer: Buffer.from('COLOR=blue\n') })));
+  for (const n of ['.env', '.env.local', '.gitignore']) await row(page, n).waitFor();
+  await picture('files-dot');
+  await openIt(page, '.env.local');
+  await page.locator('.cm-content').getByText('COLOR=blue').waitFor();
 }, { skip: skipReal });
 
 inBrowser('an older version is looked at, downloaded and put back', async (page, { open, picture, links, dataDir }) => {

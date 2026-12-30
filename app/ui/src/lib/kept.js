@@ -5,7 +5,7 @@ import { opensIn, parent } from '@/lib/files';
 
 const KEY = 'devdrop-kept';
 const [LATELY, STARS] = [20, 200];
-let kept = { starred: [], recent: [], folded: [] };
+let kept = { starred: [], recent: [], folded: [], held: {} };
 try { kept = { ...kept, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* storage may be off */ }
 const listeners = new Set();
 function keep(patch) {
@@ -28,6 +28,8 @@ export function star(id, items) {
 export const opened = (id, item) => { const one = entry(id, item); keep({ recent: [one, ...kept.recent.filter((r) => !same(r)(one))].slice(0, LATELY) }); };
 export const drop = (list, one) => keep({ [list]: kept[list].filter((k) => !same(k)(one)) });
 export const clearRecent = () => keep({ recent: [] });
+/** How much was in each connection when it was last checked, so Home can say it before the next check is over. */
+export function remember(held) { const next = { ...kept.held, ...held }; if (JSON.stringify(next) !== JSON.stringify(kept.held)) keep({ held: next }); }
 export const fold = (name) => keep({ folded: kept.folded.includes(name) ? kept.folded.filter((n) => n !== name) : [...kept.folded, name] });
 
 const inside = (k, id, path) => k.id === id && (k.path === path || k.path.startsWith(`${path}/`));
@@ -41,7 +43,7 @@ export function gone(id, path) {
   each((list) => list.filter((k) => !inside(k, id, path)));
   return () => keep({ starred: [...kept.starred, ...starred], recent: [...recent, ...kept.recent].slice(0, LATELY) });
 }
-export const forget = (id) => each((list) => list.filter((k) => k.id !== id));
+export function forget(id) { each((list) => list.filter((k) => k.id !== id)); const { [id]: _, ...held } = kept.held; keep({ held }); }
 
 /** Opens something from one of these lists. What can't be opened in here is shown in its folder. */
 export function openKept({ id, ...item }) {

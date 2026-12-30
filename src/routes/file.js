@@ -6,7 +6,7 @@ import { requireOwner } from "../middleware/auth.js";
 import { FileError, remove } from "../services/files.js";
 import { hasLimits, isLimited, linkOf } from "../services/links.js";
 import { listFiles } from "../services/storage.js";
-import { isPlainName } from "../utils/helpers.js";
+import { isHidden, isPlainName } from "../utils/helpers.js";
 import { PIECE } from "../utils/send.js";
 import { typeHeaders } from "../utils/type-headers.js";
 
@@ -42,10 +42,11 @@ async function realPlace(address) {
 
 /** The usual address of a file whose link is limited or off is not there. What counts is the place on the disk, however it is written in the address. */
 router.use("/files", async (req, res, next) => {
-    if (!hasLimits()) return next();
+    // On Windows, a file that begins with a dot has a short name without it
+    if (!hasLimits() && process.platform !== "win32") return next();
     const place = await realPlace(req.path);
     // What cannot be looked up is refused too, or an unusual way to write an address could get around the limit
-    if (place === null || isLimited(place)) return res.status(404).json({ error: "Not found" });
+    if (place === null || isHidden(place) || isLimited(place)) return res.status(404).json({ error: "Not found" });
     next();
 });
 

@@ -19,7 +19,7 @@ Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move 
 - Ctrl+K searches everywhere, or in one connection. In **Files**, Ctrl+F searches the folder you're in and everything below it.
 - The star next to a file or folder keeps it in the list on the left. **Add** in that list makes a new connection, and the menu of a connection changes or removes it.
 - **Older versions** in the menu of a file shows what it was before: look at it, download it or put it back. Your own server keeps them for 30 days, Google Drive and OneDrive decide for themselves.
-- The **Home** page has a block for each connection, and shows the newest files of all of them. Next to those is what you starred, opened lately and share now, and how much space is used.
+- The **Home** page has a block for each connection, and starts what you do most: uploading, capturing, copying text from the screen and asking for files. Below that is what you opened lately, and next to it what you starred, how much space is used and what you share now.
 - On your own server, **Share** puts folders or several files behind one link, with a password and an end date. Whoever gets it sees a page with everything, can look at the files and download them. The **Shared** page lists every link from all your servers: search it, filter it, see how often something was opened, change it or stop it.
 - On your own server, **New** and **Ask for files** make a link where others put files into a folder of yours. They can't see what's in it.
 - **Domain for links** uses your own domain. For all of this, the server has to be as new as the app.
@@ -62,7 +62,7 @@ Saving only changes what you changed. The version before goes to the trash of a 
 
 - **A connection link** works once and for an hour. The app trades it, or an `AUTH_TOKEN`, for a token of this computer's own. You can take that back under **Connected computers** if you lose the computer.
 - **Your Google or Microsoft password** never reaches DevDrop. You sign in in your own browser, and the answer comes back to an address on this computer that only exists meanwhile. PKCE makes that answer useless to other programs.
-- **Tokens and sign-ins** are encrypted with AES-256-GCM. The key is protected by your Windows account (DPAPI), and each token is tied to the address it was saved for.
+- **Tokens and sign-ins** are encrypted with AES-256-GCM. The key is protected by your Windows account (DPAPI), and each token is tied to the address it was saved for. The passwords of links you make are encrypted the same way, so you can copy them again. Your server only keeps them scrambled.
 - **Servers** need HTTPS, except on the same computer. Redirects aren't followed, so a token never goes anywhere else.
 - **The local service** only listens on `127.0.0.1`, and only answers the window, with a secret that's new at every start.
 - **Documents** never leave the app: the editors are part of it, and the page can't reach anything but the local service. Older documents are read by LibreOffice, which runs inside the page and only gets its own files, not your connections.

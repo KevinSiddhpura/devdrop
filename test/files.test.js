@@ -106,7 +106,7 @@ test("no path leads out of the upload directory or into its own folders", async 
     fs.symlinkSync(outside, path.join(uploads, "link"), "junction");
     await send("mine.txt", "x");
     assert.ok(!(await names()).includes("link"));
-    for (const bad of ["..", "../secret/s.txt", "photos/../../secret/s.txt", ".trash", ".devdrop/devices.json", "a\\..\\b", "a\0b", "link/s.txt", "link", `${"x/".repeat(40)}y`]) {
+    for (const bad of ["..", "../secret/s.txt", "photos/../../secret/s.txt", ".trash", ".Trash", ".devdrop/devices.json", ".DEVDROP/devices.json", ".partial/x", "photos/.trash", "a\\..\\b", "a\0b", "link/s.txt", "link", `${"x/".repeat(40)}y`]) {
         const statuses = [
             (await api("GET", `content?path=${q(bad)}`)).status, (await api("DELETE", `items?path=${q(bad)}`)).status, (await send(bad, "x")).status,
             (await api("POST", "move", { json: { from: bad, to: "stolen" } })).status, (await api("POST", "move", { json: { from: "mine.txt", to: bad === "link" ? "link/x" : bad } })).status,
@@ -129,12 +129,11 @@ test("the files that were changed last come first, wherever they are", async () 
     await send("one/two/newest.txt", "x");
     await send("older.txt", "x");
     fs.utimesSync(path.join(uploads, "one/two/newest.txt"), new Date(), new Date(Date.now() + 60_000));
-    fs.mkdirSync(path.join(uploads, ".hidden"), { recursive: true });
-    fs.writeFileSync(path.join(uploads, ".hidden", "secret.txt"), "x");
+    fs.writeFileSync(path.join(uploads, ".partial", "half.txt"), "x");
     const { items } = (await api("GET", "recent")).body;
     assert.equal(items[0].path, "one/two/newest.txt");
     assert.ok(items.length <= 24 && items.some((item) => item.path === "older.txt"));
-    assert.ok(items.every((item) => item.type === "file" && !item.path.includes("hidden")));
+    assert.ok(items.every((item) => item.type === "file" && !item.path.includes(".partial")));
     assert.equal((await api("GET", "recent", { token: UPLOADER })).status, 403);
 });
 

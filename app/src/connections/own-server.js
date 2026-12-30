@@ -116,7 +116,7 @@ const REFUSED = {
   changed: () => ['This file was changed meanwhile', 'Somebody else saved it, or it was moved or deleted.', 'Save yours under another name, or open the file again.'],
   no_folder: () => ['This folder isn\'t there any more', 'It may have been moved or deleted meanwhile.', 'Go back and open it again.'],
   not_found: () => ['This isn\'t there any more', 'It may have been moved or deleted meanwhile.', ''],
-  bad_name: () => ['This name can\'t be used', 'It can\'t start with a dot, end with a dot or a space, or have any of these in it: \\ / : * ? " < > |', 'Choose another name.'],
+  bad_name: () => ['This name can\'t be used', 'It can\'t end with a dot or a space, or have any of these in it: \\ / : * ? " < > |', 'Choose another name.'],
   bad_path: () => ['This name can\'t be used', '', 'Choose another name.'],
   into_itself: () => ['A folder can\'t be moved into itself', '', 'Choose another folder.'],
   bad_limit: () => ['This link can\'t be made', '', 'Choose another end or password.'],
@@ -204,7 +204,6 @@ export const removeDevice = (to, id, more) => manage(to, 'DELETE', `devices/${q(
 export const list = (to, path, more) => manage(to, 'GET', `items?path=${q(path)}`, more);
 export const search = (to, text, more) => manage(to, 'GET', `search?q=${q(text)}`, more);
 /** The files that were changed last. */
-export const recent = (to, more) => manage(to, 'GET', 'recent', more);
 export const createFolder = (to, path, more) => manage(to, 'POST', 'folders', { ...more, body: { path } });
 export const move = (to, from, into, more) => manage(to, 'POST', 'move', { ...more, body: { from, to: into } });
 export const remove = (to, path, more) => manage(to, 'DELETE', `items?path=${q(path)}`, more);

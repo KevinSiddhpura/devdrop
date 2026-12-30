@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sanitizeFilename } from "../src/utils/helpers.js";
+import { cleanName, sanitizeFilename } from "../src/utils/helpers.js";
 
 process.env.AUTH_TOKEN = "a".repeat(64);
 const { loadConfig } = await import("../src/config/index.js");
@@ -39,6 +39,7 @@ test("DevDrop does HTTPS itself only when nothing in front does", () => {
 test("file names are cleaned", () => {
     assert.equal(sanitizeFilename("C:\\Users\\me\\shot.png"), "shot.png");
     assert.equal(sanitizeFilename(".env"), "env");
+    assert.deepEqual([".env", " .env", "\u0001.git", "a.", "..", ".trash", ".DevDrop", ".par\u200btial", "x/y"].map(cleanName), [".env", ".env", ".git", "a", null, null, null, null, null]);
     assert.equal(sanitizeFilename("a<b>\u202e:c.txt"), "a_b__c.txt");
     assert.equal(sanitizeFilename("../"), null);
     const long = sanitizeFilename("ગ".repeat(300) + ".png");

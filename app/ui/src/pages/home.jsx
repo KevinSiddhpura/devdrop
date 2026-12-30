@@ -1,22 +1,25 @@
-import { Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Camera, ClipboardPaste, Inbox, Plus, ScanText, Search, Upload, Video } from 'lucide-react';
 import { cn } from 'cn';
+import { takeOne } from '@/lib/captures';
 import { at, set, useApp } from '@/lib/store';
 import { parent } from '@/lib/files';
-import { listed, num, plural, when } from '@/lib/format';
-import { openKept, useKept } from '@/lib/kept';
-import { iconOf, isCloud, kindOf } from '@/lib/kinds';
-import { useNewest } from '@/lib/newest';
+import { num, plural, when } from '@/lib/format';
+import { openKept, remember, useKept } from '@/lib/kept';
+import { iconOf, kindOf } from '@/lib/kinds';
 import { stateOf, usedOf, useShares } from '@/lib/shares';
 import { Panes, Screen, Section, useWide } from '@/components/common/bits';
-import { Dots, Empty } from '@/components/common/pixels';
+import { UploadButton } from '@/components/common/main-buttons';
 import { FirstSteps } from '@/components/connections/dialogs';
 import { held } from '@/components/connections/list';
-import { iconFor, Thumb } from '@/components/files/items';
+import { PlaceDialog } from '@/components/files/dialogs';
+import { iconFor } from '@/components/files/items';
+import { ShareDialog } from '@/components/files/share-dialog';
 
 const PLACES = [[0, 33.333], [36.364, 33.333], [72.727, 33.333], [36.364, 0]]; // Where the blocks of the logo are, in percent.
 const COLORS = ['#ffc42e', '#74aaff', '#ffc42e', '#74aaff'];
 const bad = (c) => ['locked', 'problem'].includes(c.status);
-const about = (c) => (bad(c) ? c.problem?.title ?? 'Not connected' : held(c));
+const about = (c, before) => (bad(c) ? c.problem?.title ?? 'Not connected' : held(c) || before?.text);
 
 /** Your connections, as the blocks of the logo in a row. */
 function Shelf({ saved }) {
@@ -40,40 +43,53 @@ const LINE = 'flex min-h-12 w-full items-center gap-3 border-b px-6 py-1.5 text-
 const Two = ({ first, second }) => <span className="min-w-0 flex-1"><span className="block truncate">{first}</span><span className="block truncate text-sm text-muted-foreground">{second}</span></span>;
 const More = ({ to, children }) => <a href={`#/${to}`} className="hover:text-foreground">{children}</a>;
 
-/** What was changed last, wherever it is. */
-function Newest({ saved }) {
-  const { files, waiting } = useNewest(saved, 18);
-  const names = listed(waiting.map((c) => c.name));
+const TILE = 'start flex min-h-34 w-full flex-col items-start justify-between gap-4 border p-5 text-left transition-colors hover:border-input hover:bg-raised disabled:opacity-50';
+const Face = ({ Icon, title, text, color }) => <><span className="start-block" style={{ background: color }}><Icon aria-hidden="true" /></span><span className="grid gap-0.5"><span className="font-semibold">{title}</span><span className="text-sm text-muted-foreground">{text}</span></span></>;
+
+/** What can be done from here. Nothing in it has to be asked for first, so it's there at once. Alone on the page, it's as tall as the page. */
+function Start({ servers, alone }) {
+  const [asking, setAsking] = useState(null); // 'where', and then the connection and the folder.
+  const tiles = [
+    ['Take a screenshot', 'Mark it, then share its link', Camera, () => takeOne('area')],
+    ['Record the screen', 'As a video or a GIF', Video, () => takeOne('record')],
+    ['Copy text from the screen', 'Also reads QR codes', ScanText, () => takeOne('text')],
+    ['Upload what\'s copied', 'A picture or a text', ClipboardPaste, () => takeOne('paste')],
+    servers.length ? ['Ask for files', 'Others send them with a link', Inbox, () => setAsking('where')] : ['Find a file', 'In all your connections', Search, () => set({ quick: true })],
+  ];
   return (
-    <Section title="Newest files" bare meta={files.length > 0 && waiting.length > 0 && <span className="flex items-center gap-2">Looking in {names}<Dots /></span>}>
-      {files.length ? <ul className="rows grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3 p-6">{files.map(({ item, from }) => (
-        <li key={`${from.id}/${item.path}`} className="min-w-0">
-          <button type="button" title={item.path} onClick={() => openKept({ id: from.id, ...item })} className="grid w-full grid-cols-[minmax(0,1fr)] overflow-hidden rounded-md border text-left transition-[translate,border-color] duration-200 hover:-translate-y-0.5 hover:border-input hover:bg-raised">
-            <Thumb id={from.id} item={item} cloud={isCloud(from)} className="aspect-4/3 w-full border-b" />
-            <span className="px-3 py-2 text-sm"><Two first={item.name} second={saved.length > 1 ? from.name : when(item.modified)} /></span>
-          </button>
-        </li>))}</ul>
-        : waiting.length ? <p role="status" className="flex items-center gap-3 p-6 text-muted-foreground">Looking in {names}<Dots /></p>
-          : <Empty title="No files yet" text="Upload the first ones, and they're shown here." />}
-    </Section>
+    <section aria-label="Start" className={cn('p-6', alone && 'flex h-full flex-col')}>
+      <ul className={cn('rows grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3', alone && 'max-h-[34rem] flex-1 auto-rows-fr')}>
+        <li><UploadButton button={{ className: cn(TILE, 'h-full') }}><Face Icon={Upload} title="Upload files" text="Or drop them into a folder" color={COLORS[0]} /></UploadButton></li>
+        {tiles.map(([title, text, Icon, run], i) => <li key={title}><button type="button" className={cn(TILE, 'h-full')} onClick={run}><Face {...{ Icon, title, text }} color={COLORS[(i + 1) % 2]} /></button></li>)}
+      </ul>
+      {asking === 'where' && <PlaceDialog title="Where should the files go?" yes="Choose this folder" fits={(c) => c.does?.shares && c.status === 'ok'} onChoose={(id, into) => setAsking({ id, into })} onClose={() => setAsking(null)} />}
+      {asking?.id && <ShareDialog {...asking} onClose={() => setAsking(null)} />}
+    </section>
   );
 }
 
-/** Things that were opened or starred, from every connection. Nothing is shown while there are none. */
-function Kept({ title, items, most }) {
-  const { saved } = useApp();
-  const known = items.filter((one) => saved.some((c) => c.id === one.id)).slice(0, most);
-  return known.length > 0 && (
-    <Section title={title} bare>
-      <ul className="rows">{known.map((one) => {
+/** What was opened last, to go on with it. This is known on this computer, so it's there at once too. */
+function Lately({ items }) {
+  return (
+    <Section title="Opened lately" bare>
+      <ul className="rows grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3 p-6">{items.map(({ one, from }) => {
         const Icon = iconFor(one);
-        const from = [saved.find((c) => c.id === one.id).name, parent(one.path)].filter(Boolean).join('/');
-        return <li key={`${one.id}/${one.path}`}><button type="button" className={LINE} title={one.name} onClick={() => openKept(one)}><Icon className={cn('size-4 shrink-0', one.type === 'folder' ? 'text-to' : 'text-muted-foreground')} aria-hidden="true" /><Two first={one.name} second={from} /></button></li>;
+        return <li key={`${one.id}/${one.path}`} className="min-w-0"><button type="button" title={one.name} onClick={() => openKept(one)} className="flex w-full items-center gap-3 border p-3 text-left transition-colors hover:border-input hover:bg-raised"><span className="grid size-10 shrink-0 place-items-center bg-muted"><Icon className="size-5 text-to" aria-hidden="true" /></span><Two first={one.name} second={from} /></button></li>;
       })}</ul>
     </Section>
   );
 }
 
+const Starred = ({ items }) => (
+  <Section title="Starred" bare>
+    <ul className="rows">{items.map(({ one, from }) => {
+      const Icon = iconFor(one);
+      return <li key={`${one.id}/${one.path}`}><button type="button" className={LINE} title={one.name} onClick={() => openKept(one)}><Icon className={cn('size-4 shrink-0', one.type === 'folder' ? 'text-to' : 'text-muted-foreground')} aria-hidden="true" /><Two first={one.name} second={from} /></button></li>;
+    })}</ul>
+  </Section>
+);
+
+/** These have to be asked for, so they're the last thing in their column and push nothing away when they come. */
 function Shared({ servers }) {
   const { list } = useShares(servers);
   const open = list?.filter((s) => stateOf(s) === 'open') ?? [];
@@ -84,22 +100,30 @@ function Shared({ servers }) {
   );
 }
 
-/** How much is in each connection, and how much still fits where that's known. */
-const Space = ({ saved }) => (
-  <Section title="Space used" bare meta={saved.length > 6 && <More to="files">See all</More>}>
-    <ul className="rows">{saved.slice(0, 6).map((c) => {
-      const Icon = iconOf(c);
-      const part = c.about?.limit ? Math.min(1, c.about.size / c.about.limit) : null;
-      return <li key={c.id}><a href={at('files', c.id)} title={c.name} className={LINE}><Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /><span className="min-w-0 flex-1"><Two first={c.name} second={about(c) || 'Not checked yet'} />{part !== null && !bad(c) && <span aria-hidden="true" className="mt-1 block h-1 bg-muted"><span className={cn('block h-full', part > 0.9 ? 'bg-warn' : 'bg-to')} style={{ width: `${Math.max(1, part * 100)}%` }} /></span>}</span></a></li>;
-    })}</ul>
-  </Section>
-);
+/** How much is in each connection, and how much still fits where that's known. Until it's checked again, it says what was there the last time. */
+function Space({ saved }) {
+  const { held: before } = useKept();
+  const now = Object.fromEntries(saved.filter((c) => c.about).map((c) => [c.id, { text: held(c), part: c.about.limit ? Math.min(1, c.about.size / c.about.limit) : null }]));
+  useEffect(() => remember(now));
+  return (
+    <Section title="Space used" bare meta={saved.length > 6 && <More to="files">See all</More>}>
+      <ul className="rows">{saved.slice(0, 6).map((c) => {
+        const Icon = iconOf(c);
+        const part = (now[c.id] ?? before[c.id])?.part ?? null;
+        return <li key={c.id}><a href={at('files', c.id)} title={c.name} className={LINE}><Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /><span className="min-w-0 flex-1"><Two first={c.name} second={about(c, before[c.id]) || kindOf(c).name} />{part !== null && !bad(c) && <span aria-hidden="true" className="mt-1 block h-1 bg-muted"><span className={cn('block h-full', part > 0.9 ? 'bg-warn' : 'bg-to')} style={{ width: `${Math.max(1, part * 100)}%` }} /></span>}</span></a></li>;
+      })}</ul>
+    </Section>
+  );
+}
 
 export function HomePage() {
   const { saved } = useApp();
   const { starred, recent } = useKept();
   const wide = useWide(62);
   const servers = saved.filter((c) => c.does?.shares);
+  /** The first few that are still connected, with where they are. */
+  const known = (items, most) => items.flatMap((one) => { const c = saved.find((x) => x.id === one.id); return c ? [{ one, from: [c.name, parent(one.path)].filter(Boolean).join('/') }] : []; }).slice(0, most);
+  const [lately, stars] = [known(recent, 9), known([...starred].reverse(), 5)];
   return (
     <Screen>
       {saved.length ? (
@@ -118,12 +142,14 @@ export function HomePage() {
       )}
       {saved.length ? (
         <Panes cols="2.4fr 1fr">
-          <Newest saved={saved} />
           <div>
-            <Kept title="Starred" items={[...starred].reverse()} most={5} />
-            <Kept title="Opened lately" items={recent} most={5} />
-            {servers.length > 0 && <Shared servers={servers} />}
+            <Start servers={servers} alone={!lately.length} />
+            {lately.length > 0 && <Lately items={lately} />}
+          </div>
+          <div>
+            {stars.length > 0 && <Starred items={stars} />}
             <Space saved={saved} />
+            {servers.length > 0 && <Shared servers={servers} />}
           </div>
         </Panes>
       ) : <div className="p-6"><FirstSteps /></div>}

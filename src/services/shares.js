@@ -2,7 +2,7 @@
 // its usual address does not work, or it would be a way around the password.
 // A request is the other way around: `into` is the folder that visitors can put files in, without seeing what is there.
 import { randomUUID } from "node:crypto";
-import { ended, inside, key, newCode, readList, saveList, seal, toTime } from "./guard.js";
+import { ended, inside, key, markOf, newCode, readList, saveList, seal, toTime } from "./guard.js";
 import { linkAddress } from "./link-address.js";
 
 const FILE = "shares.json";
@@ -42,6 +42,7 @@ const forOwner = (one) => ({
     expires: one.expires,
     ended: ended(one),
     password: one.password !== null,
+    passwordMark: markOf(one.password),
     created: one.created,
     opened: one.opened,
     lastOpened: one.lastOpened,

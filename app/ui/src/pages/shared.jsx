@@ -1,11 +1,11 @@
 // Everything that others can open with a link, from every server of your own, and what can be done with it.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Copy, Ellipsis, File, Files, FolderOpen, Globe, Inbox, Lock, Power, QrCode, SquarePen, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, Copy, Ellipsis, File, Files, FolderOpen, Globe, Inbox, KeyRound, Lock, Power, QrCode, SquarePen, Trash2, X } from 'lucide-react';
 import { cn } from 'cn';
-import { api, at, go, tell, useApp, visit } from '@/lib/store';
+import { api, at, go, showError, tell, useApp, visit } from '@/lib/store';
 import { base, parent, touch } from '@/lib/files';
 import { num, when } from '@/lib/format';
-import { aboutLink, changeLink, saidOfCopy } from '@/lib/links';
+import { aboutLink, changeLink, copyPassword, saidOfCopy } from '@/lib/links';
 import { endsSoon, stateOf, stopSharing, usedOf, useShares } from '@/lib/shares';
 import { useTicks } from '@/lib/ticks';
 import { findKeys } from '@/lib/page-keys';
@@ -52,19 +52,20 @@ export function SharedPage() {
   useEffect(() => { clear(); setShown(SHOWN); }, [text, show, place.id]);
   const menu = (s) => [
     s.url && { ...copyItem('Copy link', s.url, saidOfCopy(s)), keys: 'Ctrl+C' },
+    s.url && s.password && { label: 'Copy password', Icon: KeyRound, run: () => copyPassword(s.from, s) },
     s.url && { label: 'Show as a QR code', Icon: QrCode, run: () => setOpen(['code', s]) },
     s.url && { label: 'Open link in browser', Icon: ArrowUpRight, run: () => window.open(s.url) },
     null,
     s.url && { label: 'Change…', Icon: SquarePen, run: () => setOpen([s.kind, s]) },
     s.kind === 'request' ? s.folder !== null && { label: 'Show the folder', Icon: FolderOpen, run: () => visit(at('files', s.from, s.folder)) } : s.paths.length > 0 && { label: 'Show in Files', Icon: FolderOpen, run: () => visit(at('files', s.from, parent(s.paths[0]))) },
-    s.kind === 'file' ? { label: 'Take the limits away', Icon: Globe, run: () => changeLink(s.from, s.paths[0], null) } : s.off ? { label: 'Turn on with a new link', Icon: Power, run: () => turn(s, false) } : { label: 'Turn off', Icon: Power, run: () => turn(s, true) },
+    s.kind === 'file' ? !s.hidden && { label: 'Take the limits away', Icon: Globe, run: () => changeLink(s.from, s.paths[0], null) } : s.off ? { label: 'Turn on with a new link', Icon: Power, run: () => turn(s, false) } : { label: 'Turn off', Icon: Power, run: () => turn(s, true) },
     null,
     { label: 'Stop sharing', keys: 'Del', Icon: Trash2, danger: true, run: () => stop([s]) },
   ];
 
   const [kind, about] = open ?? [];
   const close = () => setOpen(null);
-  const cols = wide ? 'grid-cols-[2.75rem_minmax(0,1fr)_12rem_13rem_11rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_auto]';
+  const cols = wide ? 'grid-cols-[2.75rem_minmax(0,1fr)_12rem_13rem_13.5rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_auto]';
   return (
     <Screen>
       <Intro title={<>Shared <span className="text-to">with a link</span></>} art="share" action={servers.length > 0 && <Button size="sm" variant="outline" onClick={() => setOpen(['address', only ?? servers[0]])}><Globe aria-hidden="true" />Domain for links</Button>}>What others can open, how often they did, and a way to stop it.</Intro>
@@ -96,7 +97,7 @@ export function SharedPage() {
                     <div className="flex min-w-0 items-center gap-3"><Kind className={cn('size-5 shrink-0', closed ? 'text-muted-foreground' : 'text-to')} aria-hidden="true" /><div className="min-w-0"><p className="truncate font-medium" title={s.name}>{s.name}</p><p className="truncate text-sm text-muted-foreground" title={s.paths.join('\n')}>{contents(s)}{servers.length > 1 && !only && `, on ${s.server}`}</p>{!wide && <div className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">{link}{seen && <span>{seen}</span>}</div>}</div></div>
                     {wide && <div className="text-sm text-muted-foreground">{link}</div>}
                     {wide && <div className="text-sm text-muted-foreground tabular-nums">{seen}{last && <span className="block">Last: {when(last)}</span>}</div>}
-                    <div className="flex items-center justify-end gap-1">{wide && <Button size="sm" variant="outline" disabled={!s.url} aria-label={`Copy link of ${s.name}`} onClick={() => copy(s)}><Copy aria-hidden="true" />Copy link</Button>}<DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-10" aria-label={`More for ${s.name}`} title="More"><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={menu(s)} /></DropdownMenuContent></DropdownMenu></div>
+                    <div className="flex items-center justify-end gap-1">{s.url && s.password && <Button size="icon" variant="ghost" className="size-10" aria-label={`Copy password of ${s.name}`} title="Copy password" onClick={() => copyPassword(s.from, s).catch(showError)}><KeyRound aria-hidden="true" /></Button>}{wide && <Button size="sm" variant="outline" disabled={!s.url} aria-label={`Copy link of ${s.name}`} onClick={() => copy(s)}><Copy aria-hidden="true" />Copy link</Button>}<DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-10" aria-label={`More for ${s.name}`} title="More"><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={menu(s)} /></DropdownMenuContent></DropdownMenu></div>
                   </li>);
               })}</ul>
               {rows.length > shown && <div className="p-6"><Button variant="outline" onClick={() => setShown(shown + 500)}>Show more, {num(rows.length - shown)} left</Button></div>}
@@ -105,7 +106,7 @@ export function SharedPage() {
         </section>
       )}
       {['page', 'request'].includes(kind) && <ShareDialog id={about.from} share={about} onClose={close} />}
-      {kind === 'file' && <LinkDialog id={about.from} item={{ name: about.name, path: about.paths[0], url: about.url, limit: { off: about.off, expires: about.expires, ended: about.ended, password: about.password } }} onClose={close} />}
+      {kind === 'file' && <LinkDialog id={about.from} item={{ name: about.name, path: about.paths[0], url: about.url, limit: { off: about.off, expires: about.expires, ended: about.ended, password: about.password, passwordMark: about.passwordMark, hidden: about.hidden } }} onClose={close} />}
       {kind === 'code' && <QrDialog name={about.name} url={about.url} about={`${aboutLink(about)}.`} onClose={close} />}
       {kind === 'address' && <AddressDialog id={about.id} name={about.name} onClose={close} />}
     </Screen>
