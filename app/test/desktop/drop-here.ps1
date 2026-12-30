@@ -10,7 +10,7 @@ using System.Windows.Forms;
 public class Target : Form {
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);
-  static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(40); }
+  static void Go(int x, int y) { SetCursorPos(x, y); mouse_event(1, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(40); }
   public Target(int fromX, int fromY) {
     Text = "Drop here"; TopMost = true; AllowDrop = true; StartPosition = FormStartPosition.Manual;
     var screen = Screen.PrimaryScreen.WorkingArea;
@@ -26,10 +26,10 @@ public class Target : Form {
     Shown += (s, e) => new Thread(() => {
       int x = Left + 120, y = Top + 110;
       Thread.Sleep(800);
-      Move(fromX, fromY);
+      Go(fromX, fromY);
       mouse_event(2, 0, 0, 0, UIntPtr.Zero);
       Thread.Sleep(150);
-      for (int i = 1; i <= 25; i++) Move(fromX + (x - fromX) * i / 25, fromY + (y - fromY) * i / 25);
+      for (int i = 1; i <= 25; i++) Go(fromX + (x - fromX) * i / 25, fromY + (y - fromY) * i / 25);
       Thread.Sleep(600);
       mouse_event(4, 0, 0, 0, UIntPtr.Zero);
       Thread.Sleep(20000);
