@@ -380,6 +380,149 @@ inBrowser('a menu is as wide as its longest name, and never wider than the windo
   assert.deepEqual([small.inside, small.cut], [true, false]);
 }, { skip: skipReal });
 
+inBrowser('the usual keys work on every page, and never take away what is being typed', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const key = (k) => page.keyboard.press(k);
+  const face = (name) => page.locator('[data-open]', { hasText: name });
+  const at = (name) => soon(() => face(name).evaluate((el) => el === document.activeElement), `the keys to be on ${name}`);
+  const ticked = () => page.getByRole('main').locator('li input[type=checkbox]:checked').count();
+  const selected = () => page.evaluate(() => window.getSelection().toString());
+  const route = (hash) => soon(() => page.evaluate((h) => window.location.hash.startsWith(h), hash), hash);
+
+  // Pages.
+  await open('#/home');
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await key('Control+a');
+  assert.equal(await selected(), '', 'the page itself isn\'t selected');
+  await key('Control+5'); await route('#/captures');
+  await key('Control+,'); await route('#/settings');
+  await key('F1'); await route('#/help');
+  await page.getByText('Ctrl+Shift+N').waitFor();
+  await picture('keys-help');
+  await key('Alt+ArrowLeft'); await route('#/settings');
+  await key('Alt+ArrowRight'); await route('#/help');
+  await key('Control+f');
+  await page.getByRole('combobox', { name: 'Search everything' }).waitFor();
+  await key('Escape');
+
+  // Files.
+  await key('Control+3'); await route('#/files');
+  await face('server.js').waitFor();
+  await page.getByRole('link', { name: /Home server/ }).first().focus(); // Also from the list on the left.
+  await key('Control+a');
+  assert.equal(await ticked(), 8);
+  await key('Delete');
+  await page.getByRole('alertdialog').getByText('Delete 8 things?').waitFor();
+  await key('Escape');
+  await page.getByRole('alertdialog').waitFor({ state: 'detached' });
+  await key('Escape');
+  assert.equal(await ticked(), 0);
+  await key('End'); await at('server.js');
+  await key('Home'); await at('Designs');
+  await key('n'); await at('Notes.md');
+  await page.waitForTimeout(850);
+  await page.keyboard.type('bu'); await at('budget.xlsx');
+  await page.waitForTimeout(850);
+  await page.keyboard.type('dd'); await at('Designs');
+  await page.waitForTimeout(850);
+  await key('n'); await at('Notes.md');
+  await key('Shift+Enter');
+  const look = page.getByRole('dialog');
+  await look.getByText('Ship').waitFor();
+  await key('Control+a');
+  assert.match(await selected(), /^Plans[^]*guide/, 'only the document is selected');
+  assert.equal(await ticked(), 0, 'nothing behind it is ticked');
+  await key('Escape');
+  await look.waitFor({ state: 'detached' });
+  fs.writeFileSync(path.join(s.files, 'letter.docx'), sample('document.docx'));
+  await key('F5');
+  for (const [name, there, text] of [['server.js', '.cm-content', /^const port[^]*Hello/], ['letter.docx', '.layout-page', /^\s*Yearly report[^]*Second page/]]) {
+    await face(name).focus();
+    await key('Shift+Enter');
+    await look.locator(there).first().waitFor();
+    await soon(async () => { await key('Control+a'); return text.test(await selected()); }, `all of ${name}`);
+    await key('Escape');
+    await look.waitFor({ state: 'detached' });
+  }
+  await key('Control+f');
+  await page.keyboard.type('beach');
+  await key('Control+a');
+  assert.equal(await selected(), 'beach', 'in a text box it is about the text');
+  await face('beach.jpg').waitFor();
+  await key('ArrowDown'); await at('beach.jpg');
+  await key('Control+f');
+  await key('Escape');
+  await face('server.js').waitFor();
+  await key('Escape');
+  await key('p'); await at('Photos');
+  await key('Enter');
+  await face('Summer').waitFor();
+  await key('Backspace');
+  await face('Photos').waitFor();
+  await key('Control+Shift+N');
+  await look.getByLabel('Name').fill('Made with keys');
+  await key('Enter');
+  await face('Made with keys').waitFor();
+  const picking = page.waitForEvent('filechooser');
+  await key('Control+u');
+  await (await picking).setFiles({ name: 'by-key.txt', mimeType: 'text/plain', buffer: Buffer.from('new') });
+  await face('by-key.txt').waitFor();
+  fs.writeFileSync(path.join(s.files, 'from-elsewhere.txt'), 'x');
+  await key('F5');
+  await face('from-elsewhere.txt').waitFor();
+  await face('by-key.txt').click({ button: 'right' });
+  await picture('keys-menu');
+  await key('Escape');
+
+  // What was deleted comes back with Ctrl+Z, and the trash can be ticked too.
+  const erase = async () => { for (const name of ['by-key.txt', 'from-elsewhere.txt']) await page.getByRole('checkbox', { name: `Choose ${name}`, exact: true }).check(); await key('Delete'); await button(page.getByRole('alertdialog'), 'Delete').click(); await soon(() => !s.has('by-key.txt') && !s.has('from-elsewhere.txt'), 'the delete'); await button(page, 'Undo').waitFor(); };
+  await erase();
+  await key('Control+z');
+  await soon(() => s.has('by-key.txt') && s.has('from-elsewhere.txt'), 'both to come back');
+  await face('by-key.txt').waitFor();
+  await erase();
+  await page.getByRole('link', { name: 'Trash' }).click();
+  await page.getByRole('listitem').getByText('by-key.txt', { exact: true }).click();
+  assert.equal(await ticked(), 1, 'a click on the row ticks it');
+  await key('Control+a');
+  await page.getByText('2 chosen').waitFor();
+  await picture('keys-trash');
+  await button(page, 'Put back').click();
+  await soon(() => s.has('by-key.txt') && s.has('from-elsewhere.txt'), 'both to come back');
+
+  // Text that isn't saved stays, whatever is pressed.
+  await open(`#/open/${s.id}/server.js`);
+  await page.locator('.cm-content').click();
+  await page.keyboard.type('mine ');
+  for (const k of ['F5', 'Control+r', 'Control+2']) await key(k);
+  await page.waitForTimeout(300);
+  assert.match(await page.locator('.cm-content').textContent(), /mine /);
+  await key('Control+a');
+  await page.keyboard.type('all of it');
+  await key('Control+s');
+  await soon(() => s.text('server.js') === 'all of it', 'the save');
+
+  // What's shared.
+  await page.evaluate(async (id) => { for (const paths of [['Notes.md'], ['Photos']]) await fetch('/api/shares/add', { method: 'POST', headers: { 'x-devdrop': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ id, paths }) }); }, s.id);
+  await open('#/shared');
+  await page.getByRole('listitem', { name: 'Photos' }).waitFor();
+  await key('Control+a');
+  await page.getByText('2 chosen').waitFor();
+  await picture('keys-shared');
+  await key('Escape');
+  assert.equal(await ticked(), 0);
+  await key('Control+f');
+  await page.keyboard.type('photos');
+  await page.getByRole('listitem', { name: 'Notes.md' }).waitFor({ state: 'detached' });
+  await key('ArrowDown');
+  await key('Space');
+  await page.getByText('1 chosen').waitFor();
+  await key('Delete');
+  await page.getByRole('alertdialog').getByText('Stop sharing Photos?').waitFor();
+  await button(page.getByRole('alertdialog'), 'Stop sharing').click();
+  await page.getByText('Nothing here fits').waitFor();
+}, { skip: skipReal });
+
 inBrowser('a click opens, or ticks once something is ticked, and folders remember how they are shown', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   const drawn = await page.evaluate(async () => { const c = new OffscreenCanvas(1600, 1000); const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#f7b267'); g.addColorStop(0.6, '#f25c54'); g.addColorStop(1, '#355070'); x.fillStyle = g; x.fillRect(0, 0, 1600, 1000); return [...new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())]; });
@@ -1082,6 +1225,13 @@ inBrowser('PDFs, pictures and sounds open in the app, one after another', async 
   await page.getByText('of 5', { exact: true }).waitFor();
   await page.locator('.textLayer').getByText('Chapter 1').waitFor();
   await page.getByText('2 of 4').waitFor(); // The folder and the picture of nothing that can be opened are left out.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  // Everything means every page, also those that aren't drawn yet, and nothing around the document.
+  await page.locator('h1').click();
+  await page.keyboard.press('Control+a');
+  assert.match(await page.evaluate(() => window.getSelection().toString().trim()), /^Chapter 1/);
+  await page.keyboard.press('Control+c');
+  await soon(async () => { const text = await page.evaluate(() => navigator.clipboard.readText()); return /Chapter 1/.test(text) && /Chapter 5/.test(text); }, 'the text of all pages');
   // Search goes through every page.
   await page.keyboard.press('Control+f');
   await page.keyboard.type('chapter 4');

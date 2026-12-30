@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import MarkdownIt from 'markdown-it';
+import { selectText, useAll } from '@/lib/keys';
 
 // HTML in the text is shown as it's written, so a file from somebody else can't put anything into the page.
 const md = new MarkdownIt({ html: false, linkify: true });
@@ -11,5 +12,7 @@ md.renderer.rules.image = (tokens, i) => `<em>[Picture: ${md.utils.escapeHtml(to
 
 export function Markdown({ text }) {
   const html = useMemo(() => md.render(text), [text]);
-  return <article className="prose-view p-6" dangerouslySetInnerHTML={{ __html: html }} />;
+  const box = useRef(null);
+  useAll(box, () => selectText(box.current));
+  return <article ref={box} className="prose-view p-6" dangerouslySetInnerHTML={{ __html: html }} />;
 }

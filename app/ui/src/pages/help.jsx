@@ -28,8 +28,10 @@ const QUESTIONS = [
 ];
 
 const KEYS = [
-  ['Ctrl+K', 'Search every connection'], ['Arrow keys', 'Go from one file to the next'], ['Enter', 'Open'], ['Space', 'Tick or untick'], ['Ctrl+A', 'Tick everything'],
-  ['F2', 'Rename'], ['Delete', 'Delete'], ['Ctrl+X, Ctrl+C, Ctrl+V', 'Cut, copy and paste files'], ['Ctrl+S', 'Save an open document'], ['Ctrl+F', 'Search in an open PDF'], ['Esc', 'Close an open file or a window'],
+  ['Everywhere', [['Ctrl+K', 'Search every connection'], ['Ctrl+F', 'Search on this page or in a PDF'], ['Ctrl+A', 'Choose everything'], ['Ctrl+1 to Ctrl+6', 'Go to a page in the menu'], ['Ctrl+,', 'Settings'], ['Alt+Left, Alt+Right', 'Back and forward'], ['Ctrl+Z', 'Undo deleting, while Undo is shown'], ['F5', 'Refresh'], ['F1', 'Help']]],
+  ['In a list', [['Arrow keys', 'Go from one to the next'], ['A letter', 'Go to the next name that starts with it'], ['Space', 'Tick or untick'], ['Shift+Arrow keys', 'Tick several'], ['Delete', 'Delete, or stop sharing'], ['Esc', 'Untick everything']]],
+  ['In Files', [['Enter', 'Open'], ['Shift+Enter', 'Preview'], ['F2', 'Rename'], ['Ctrl+X, Ctrl+C, Ctrl+V', 'Cut, copy and paste'], ['Ctrl+Shift+N', 'New folder'], ['Ctrl+U', 'Upload'], ['Backspace', 'One folder up']]],
+  ['In an open file', [['Ctrl+S', 'Save'], ['Left, Right', 'File before and next file'], ['Esc', 'Close']]],
 ];
 
 export function Help() {
@@ -37,12 +39,12 @@ export function Help() {
     <Screen>
       <Intro title={<>How it <span className="text-to">works</span></>} art="help">DevDrop talks to your clouds and servers directly. Nothing goes through anyone else.</Intro>
       <Panes cols="1fr 1fr">
-        <Section title="Set up your own server">
+        <div><Section title="Set up your own server">
           <ServerSetup />
           <div><Button asChild variant="outline"><a href={`${AUTHOR.project}#readme`} target="_blank" rel="noreferrer" aria-label={`Read the guide, ${opens()}`}>Read the guide<ArrowUpRight aria-hidden="true" /></a></Button></div>
         </Section>
-        <div><Section title="Questions"><div>{QUESTIONS.map(([q, a]) => <div key={q} className="-mt-px"><Fold title={q}><p>{a}</p></Fold></div>)}</div></Section>
-        <Section title="Keyboard shortcuts"><dl className="divide-y">{KEYS.map(([keys, what]) => <div key={keys} className="flex flex-wrap items-baseline justify-between gap-x-6 py-2"><dt>{what}</dt><dd className="font-mono text-sm text-muted-foreground">{keys}</dd></div>)}</dl></Section></div>
+        <Section title="Keyboard shortcuts"><div className="grid gap-6">{KEYS.map(([where, keys]) => <div key={where}><h3 className="font-semibold">{where}</h3><dl className="divide-y">{keys.map(([key, what]) => <div key={key} className="flex flex-wrap items-baseline justify-between gap-x-6 py-2"><dt>{what}</dt><dd className="font-mono text-sm text-muted-foreground">{key}</dd></div>)}</dl></div>)}</div></Section></div>
+        <div><Section title="Questions"><div>{QUESTIONS.map(([q, a]) => <div key={q} className="-mt-px"><Fold title={q}><p>{a}</p></Fold></div>)}</div></Section></div>
       </Panes>
     </Screen>
   );

@@ -13,9 +13,9 @@ const tidy = (items) => items.filter(Boolean).length ? items.filter((x, i) => x 
 export function MenuItems({ items }) {
   const pictures = items.some((x) => x?.Icon || x?.svg);
   return tidy(items).map((x, i) => (x?.items ? <DropdownMenuMore key={i} label={<>{x.Icon && <x.Icon aria-hidden="true" />}{x.label}</>}><MenuItems items={x.items} /></DropdownMenuMore> : x ? (
-    <DropdownMenuItem key={i} className={x.danger ? 'text-destructive data-highlighted:text-destructive' : undefined} onSelect={() => setTimeout(() => Promise.resolve().then(x.run).catch(showError))}>
+    <DropdownMenuItem key={i} aria-keyshortcuts={x.keys?.replace('Ctrl', 'Control').replace(/^Del$/, 'Delete')} className={x.danger ? 'text-destructive data-highlighted:text-destructive' : undefined} onSelect={() => setTimeout(() => Promise.resolve().then(x.run).catch(showError))}>
       {x.Icon ? <x.Icon aria-hidden="true" /> : x.svg ? <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: x.svg }} /> : pictures && <span aria-hidden="true" className="w-4 shrink-0" />}
-      <span className="min-w-0 break-words">{x.label}{x.hint && <span className="block text-sm text-muted-foreground">{x.hint}</span>}</span>
+      <span className="min-w-0 break-words">{x.label}</span>{x.keys && <kbd aria-hidden="true" className="ml-auto pl-6 font-mono text-xs whitespace-nowrap text-muted-foreground">{x.keys}</kbd>}
     </DropdownMenuItem>) : <DropdownMenuSeparator key={i} />));
 }
 

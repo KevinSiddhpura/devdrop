@@ -6,6 +6,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { tags } from '@lezer/highlight';
 import { basicSetup } from 'codemirror';
+import { useAll } from '@/lib/keys';
 
 // The colours are the ones of the app, so they change along with light, dark and high contrast.
 const theme = EditorView.theme({
@@ -31,6 +32,8 @@ const colours = HighlightStyle.define([
 export function Code({ name, text, separator, onReady, onChange, onSave, readOnly }) {
   const place = useRef(null);
   const now = useRef({});
+  const editor = useRef(null);
+  useAll(place, () => { const view = editor.current; view.focus(); view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } }); });
   now.current = { onChange, onSave };
   useEffect(() => {
     const language = new Compartment();
@@ -42,9 +45,10 @@ export function Code({ name, text, separator, onReady, onChange, onSave, readOnl
         keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => { now.current.onSave?.(); return true; } }, indentWithTab]),
         EditorView.contentAttributes.of({ 'aria-label': `The text of ${name}. Press Escape, then Tab, to leave it.` }),
         EditorView.updateListener.of((u) => { if (u.docChanged) now.current.onChange?.(); }),
-        ...(readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []),
+        ...(readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.contentAttributes.of({ tabindex: '0' })] : []),
       ] }),
     });
+    editor.current = view;
     let here = true;
     LanguageDescription.matchFilename(languages, name)?.load().then((support) => { if (here) view.dispatch({ effects: language.reconfigure(support) }); }, () => {});
     if (!readOnly) { onReady(() => view.state.sliceDoc()); view.focus(); }
