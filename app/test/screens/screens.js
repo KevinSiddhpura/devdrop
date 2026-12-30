@@ -105,10 +105,10 @@ inBrowser('a connection link is pasted, and nothing else is asked', async (page,
 for (const scheme of ['dark', 'light']) inBrowser(`every page and layout can be used, ${scheme}`, async (page, { open, picture, links }) => {
   const some = [['Home server', '', 1284], ['Photos', 'Work', 90], ['Client files', 'Work', 7], ['Old backup box', 'Work', 3]];
   for (const [name, group, files] of some) { const s = await backend({ files }); await links.add({ address: s.address, secret: TOKEN, name, group }); if (name.startsWith('Old')) await s.stop(); }
-  await open();
+  await open('#/connections');
   await page.getByText('Nothing answers at this address').first().waitFor();
   await page.getByText('4 saved, 3 connected').waitFor();
-  if (scheme === 'light') { await open('#/settings'); await page.getByRole('radio', { name: 'Light', exact: true }).click(); await open(); }
+  if (scheme === 'light') { await open('#/settings'); await page.getByRole('radio', { name: 'Light', exact: true }).click(); await open('#/connections'); }
   for (const layout of ['List', 'Grid']) { await page.getByRole('radio', { name: layout, exact: true }).click(); await picture(`${scheme}-${layout.toLowerCase()}`); }
   await menu(page, 'More for Old backup box', 'Details');
   await page.getByRole('dialog', { name: 'Old backup box' }).getByText('Last checked').waitFor();
