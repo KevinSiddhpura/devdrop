@@ -17,7 +17,7 @@ const names = async (folder = "") => (await api("GET", `items?path=${q(folder)}`
 const read = async (name) => (await request(`/api/content?path=${q(name)}`, { token: ADMIN })).text();
 
 test("every action needs a token with full access", async () => {
-    for (const [method, url] of [["GET", "items"], ["DELETE", "items?path=a"], ["GET", "search?q=a"], ["POST", "folders"], ["POST", "move"], ["GET", "content?path=a"], ["PUT", "content?path=a"], ["GET", "trash"], ["DELETE", "trash"], ["DELETE", "trash/x"], ["POST", "trash/x/restore"], ["GET", "devices"], ["POST", "devices"], ["DELETE", "devices/x"]]) {
+    for (const [method, url] of [["GET", "items"], ["DELETE", "items?path=a"], ["GET", "search?q=a"], ["GET", "recent"], ["POST", "folders"], ["POST", "move"], ["GET", "content?path=a"], ["PUT", "content?path=a"], ["GET", "trash"], ["DELETE", "trash"], ["DELETE", "trash/x"], ["POST", "trash/x/restore"], ["GET", "devices"], ["POST", "devices"], ["DELETE", "devices/x"]]) {
         assert.equal((await api(method, url, { token: null })).status, 401, `${method} ${url}`);
         assert.equal((await api(method, url, { token: UPLOADER })).status, 403, `${method} ${url}`);
     }
@@ -121,6 +121,21 @@ test("no path leads out of the upload directory or into its own folders", async 
     assert.equal((await api("DELETE", "items")).status, 400);
     assert.equal((await api("POST", "move", { json: { from: "photos", to: "photos/in" } })).body.code, "into_itself");
     for (const name of [" a", "a.", "a:b", "a?", "x".repeat(200)]) assert.equal((await send(name, "x")).body.code, "bad_name", name);
+});
+
+test("the files that were changed last come first, wherever they are", async () => {
+    await api("POST", "folders", { json: { path: "one" } });
+    await api("POST", "folders", { json: { path: "one/two" } });
+    await send("one/two/newest.txt", "x");
+    await send("older.txt", "x");
+    fs.utimesSync(path.join(uploads, "one/two/newest.txt"), new Date(), new Date(Date.now() + 60_000));
+    fs.mkdirSync(path.join(uploads, ".hidden"), { recursive: true });
+    fs.writeFileSync(path.join(uploads, ".hidden", "secret.txt"), "x");
+    const { items } = (await api("GET", "recent")).body;
+    assert.equal(items[0].path, "one/two/newest.txt");
+    assert.ok(items.length <= 24 && items.some((item) => item.path === "older.txt"));
+    assert.ok(items.every((item) => item.type === "file" && !item.path.includes("hidden")));
+    assert.equal((await api("GET", "recent", { token: UPLOADER })).status, 403);
 });
 
 test("search looks in every folder", async () => {

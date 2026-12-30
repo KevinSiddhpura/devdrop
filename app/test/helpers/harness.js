@@ -38,6 +38,7 @@ export async function backend({ token = TOKEN, files = 12, answer } = {}) {
     res.setHeader('Content-Type', 'application/json');
     if (req.headers.authorization !== `Bearer ${now.token}`) { res.statusCode = 401; return res.end('{"error":"Unauthorized"}'); }
     if (req.url === '/api/shares') return res.end('{"items":[],"links":[]}');
+    if (req.url === '/api/recent') return res.end('{"items":[]}');
     return res.end(JSON.stringify({ totalFiles: now.files, totalSize: 5_452_595, maxFileSize: 52_428_800 }));
   });
   const port = await listen(server);

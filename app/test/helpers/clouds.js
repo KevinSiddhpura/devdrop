@@ -121,6 +121,7 @@ function google(asked) {
     const STR = '((?:[^\'\\\\]|\\\\.)*)';
     const inside = new RegExp(`^'${STR}' in parents(?: and name = '${STR}')? and trashed = false$`).exec(q);
     const has = new RegExp(`^name contains '${STR}' and trashed = false$`).exec(q);
+    if (q === `'me' in owners and mimeType != '${FOLDER}' and mimeType != 'application/vnd.google-apps.shortcut' and trashed = false` && url.searchParams.get('orderBy') === 'modifiedTime desc') return json({ files: list.filter((f) => !f.folder && !f.trashed).map(googleFile).sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime)).slice(0, Number(url.searchParams.get('pageSize'))) });
     if (!inside && !has && q !== 'trashed = true and \'me\' in owners') return no(400, 'invalid', `Invalid query ${q}`);
     const found = list.filter((f) => (inside ? !f.trashed && f.parent === at(text(inside[1]))?.id && (inside[2] === undefined || f.name.toLowerCase() === text(inside[2]).toLowerCase()) : has ? !f.trashed && f.name.toLowerCase().includes(text(has[1]).toLowerCase()) : f.trashed));
     const from = Number(url.searchParams.get('pageToken') ?? 0);

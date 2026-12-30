@@ -3,7 +3,7 @@ import express from "express";
 import { config } from "../config/index.js";
 import { requireAdmin, requireInvited, requireOwner } from "../middleware/auth.js";
 import { addDevice, invite, listDevices, removeDevice, useUpInvite } from "../services/devices.js";
-import { changeLink, createFolder, editShare, FileError, list, listTrash, move, openFile, purge, remove, restore, search, share, unshare, upload } from "../services/files.js";
+import { changeLink, createFolder, editShare, FileError, list, listTrash, move, openFile, purge, recent, remove, restore, search, share, unshare, upload } from "../services/files.js";
 import { certificateState, forgetCertificate, startCertificate } from "../services/domain-certificate.js";
 import { domainOf, linkAddress, ownAddress, tryAddress, useAddress } from "../services/link-address.js";
 import { listLinks } from "../services/links.js";
@@ -46,6 +46,7 @@ router.delete("/items", async (req, res) => {
     res.json({});
 });
 router.get("/search", async (req, res) => res.json(await search(req.query.q)));
+router.get("/recent", async (_, res) => res.json(await recent()));
 router.post("/folders", json, async (req, res) => res.status(201).json(await createFolder(req.body?.path)));
 router.post("/move", json, async (req, res) => res.json(await move(req.body?.from, req.body?.to)));
 

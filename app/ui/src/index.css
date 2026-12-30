@@ -154,7 +154,7 @@ html:has(.screen) { scrollbar-gutter: auto; }
 .rows > :nth-child(n + 40) { animation: none; }
 
 /* The places on the home page: DevDrop's logo, with your own connections as its blocks. The sizes are the logo's, 44 by 48 in blocks of 12. */
-.stack-room { width: min(100%, 22rem, 46svh); }
+.stack-room { width: min(100%, 17rem, 34svh); }
 .stack-low { margin-top: -27%; } /* Without a block at the top, its room isn't kept. */
 .stack { container-type: inline-size; position: relative; width: 100%; aspect-ratio: 44 / 48; isolation: isolate; }
 .stack-block { position: absolute; width: 27.273%; height: 25%; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; padding: 2.6cqw; color: #0b0b0c; font-size: max(.75rem, 3.6cqw); font-weight: 600; line-height: 1.2; text-align: left; transition: translate .25s var(--ease-settle), filter .2s; }

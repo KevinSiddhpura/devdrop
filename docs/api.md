@@ -28,6 +28,7 @@ The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected 
 | Request | Result |
 |---|---|
 | `GET /api/items?path=` | What is in a folder |
+| `GET /api/recent` | The 24 files that were changed last, in all folders |
 | `GET /api/search?q=` | Everything with `q` in its name, in all folders |
 | `POST /api/folders` | Makes the folder in `{"path"}` |
 | `POST /api/move` | Moves or renames `{"from", "to"}`. It never overwrites |
