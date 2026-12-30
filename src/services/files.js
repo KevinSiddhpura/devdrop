@@ -52,7 +52,10 @@ async function find(parts) {
         if (!stats.isDirectory() && !stats.isFile()) return null;
     }
     // Windows also knows a short name for everything, such as DEVDRO~1. What counts is the real one.
-    if (process.platform === "win32" && key(path.relative(await fs.realpath(ROOT), await fs.realpath(place))) !== key(path.join(...parts))) return null;
+    if (process.platform === "win32") {
+        const [root, real] = await Promise.all([ROOT, place].map((one) => fs.realpath(one).catch(() => null)));
+        if (real === null || key(path.relative(root, real)) !== key(parts.join(path.sep))) return null;
+    }
     return { place, stats };
 }
 async function folder(parts) {
