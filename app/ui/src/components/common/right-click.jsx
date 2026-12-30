@@ -77,7 +77,7 @@ export function useRightClick() {
     // Over a dialog it has to be modal too, or the dialog would close as soon as something in the menu is pressed.
     <DropdownMenu key={at.key} open modal={at.over} onOpenChange={(o) => { if (!o) setAt((now) => (now === at ? null : now)); }}>
       <DropdownMenuTrigger asChild><span aria-hidden="true" tabIndex={-1} className="pointer-events-none fixed size-0" style={{ left: at.x, top: at.y }} /></DropdownMenuTrigger>
-      <DropdownMenuContent sideOffset={2} aria-label="What you can do with this" className="w-auto min-w-52" onCloseAutoFocus={(e) => {
+      <DropdownMenuContent sideOffset={2} aria-label="What you can do with this" onCloseAutoFocus={(e) => {
         e.preventDefault();
         if (showing.current) return; // The next menu is open already, and would close if it lost the focus.
         if (before.current?.isConnected) before.current.focus({ preventScroll: true });

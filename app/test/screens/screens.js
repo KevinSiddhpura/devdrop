@@ -355,6 +355,31 @@ inBrowser('cards are all the same size, whatever shape a picture has and however
   assert.deepEqual([grid.sizes.length, grid.out], [1, []], JSON.stringify(grid));
 }, { skip: skipReal });
 
+inBrowser('a menu is as wide as its longest name, and never wider than the window', async (page, { open, picture, links }) => {
+  const long = 'a-very-long-account-name@some-organisation.example.com';
+  await withFiles(links, long);
+  await withFiles(links, 'Office');
+  const line = page.getByRole('menuitem', { name: long });
+  /** How many lines the name takes, and whether the menu stays inside the window. */
+  const look = () => line.evaluate((el) => {
+    const text = document.createRange();
+    text.selectNodeContents(el.querySelector('span:last-child').lastChild);
+    const box = el.closest('[role=menu]').getBoundingClientRect();
+    return { lines: text.getClientRects().length, inside: box.left >= 0 && box.right <= innerWidth, cut: el.scrollWidth > el.clientWidth };
+  });
+  await open('#/home');
+  await button(page, 'Upload').click();
+  await line.waitFor();
+  await picture('menu-long-name');
+  assert.deepEqual(await look(), { lines: 1, inside: true, cut: false });
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 340, height: 700 });
+  await button(page, 'Upload').click();
+  await line.waitFor();
+  const small = await look();
+  assert.deepEqual([small.inside, small.cut], [true, false]);
+}, { skip: skipReal });
+
 inBrowser('a click opens, or ticks once something is ticked, and folders remember how they are shown', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   const drawn = await page.evaluate(async () => { const c = new OffscreenCanvas(1600, 1000); const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, '#f7b267'); g.addColorStop(0.6, '#f25c54'); g.addColorStop(1, '#355070'); x.fillStyle = g; x.fillRect(0, 0, 1600, 1000); return [...new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())]; });
