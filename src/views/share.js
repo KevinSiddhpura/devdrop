@@ -29,7 +29,7 @@ const lookOf = (name) => LOOKS[endingOf(name)] ?? "none";
 const SMALL = 2 * 1024 * 1024; // The most that is loaded for a little picture in a list
 const MEDIUM = 12 * 1024 * 1024; // And for a larger one, or a preview that nobody asked for
 
-const page = (title, body, { ends, kind = "" } = {}) => `<!doctype html>
+const page = (title, body, { ends, script, style, tools = "" } = {}) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -38,11 +38,11 @@ const page = (title, body, { ends, kind = "" } = {}) => `<!doctype html>
 <meta name="theme-color" content="#121316">
 <title>${escape(title)}</title>
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/share.css">
-<script src="/assets/share.js" defer></script>
+<link rel="stylesheet" href="/assets/share.css">${style ? `\n<link rel="stylesheet" href="/assets/${style}">` : ""}
+<script src="/assets/share.js" defer></script>${script ? `\n<script src="/assets/${script}" type="module"></script>` : ""}
 </head>
-<body class="${kind}">
-<header class="side"><a class="brand" href="https://devdrop.kevinsidd.dev" rel="noreferrer"><img src="/assets/icon.svg" alt="" width="28" height="28">DevDrop</a>${ends ? `<p class="soft">Open until <time datetime="${ends}">${new Date(ends).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</time></p>` : ""}</header>
+<body>
+<header class="side"><a class="brand" href="https://devdrop.kevinsidd.dev" rel="noreferrer"><img src="/assets/icon.svg" alt="" width="28" height="28">DevDrop</a>${tools}${ends ? `<p class="soft">Open until <time datetime="${ends}">${new Date(ends).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</time></p>` : ""}</header>
 ${body}
 </body>
 </html>
@@ -73,11 +73,10 @@ const upTo = (rule) => { const what = inWords(rule); return `${escape(what[0].to
 const picker = (rule, text, look = "button") => `<label class="${look}"><input type="file" multiple${rule.types ? ` accept="${endingsOf(rule).join(",")}"` : ""}><span>${text}</span></label>`;
 const NO_SCRIPT = '<noscript><p class="wrong">Sending files needs JavaScript. Turn it on in your browser, then load this page again.</p></noscript>';
 const ONLY = "Only the person who sent you this link sees your files.";
-const sending = '<div class="tray bar side" hidden><progress max="1" value="0" aria-label="Sent" hidden></progress><p class="facts" role="status"></p><button type="button" class="button">Send</button></div>';
 
 /** For somebody who was asked for files. It says nothing about what is in the folder. They check their files before anything is sent. */
 export function askPage(share) {
-    if (share.folders?.length) return postPage(share);
+    if (share.folders?.length) return mailPage(share);
     return page(share.name, `<div class="ask" data-to="/s/${share.id}/put">
 ${drop("hanging", `${heading(share.name)}<p class="about" role="status">${share.types ? `${upTo(share)}. ${ONLY}` : `${ONLY} Each can have up to ${size(mostOf(share))}.`}</p>
 ${NO_SCRIPT}
@@ -87,27 +86,38 @@ ${NO_SCRIPT}
 <div class="place" ${rules(share)}><ul class="chosen" aria-label="Your files"></ul></div>
 <p class="more side">${picker(share, "Add more files", "button second")}</p>
 </main>
-${sending}
-</div>`, { ends: share.expires });
+<div class="tray bar side" hidden><progress max="1" value="0" aria-label="Sent" hidden></progress><p class="facts" role="status"></p><button type="button" class="button">Send</button></div>
+</div>`, { ends: share.expires, script: "ask.js" });
 }
 
-/** The same with several folders, like a mail program: they are on the left, and the open one is on the right. */
-function postPage(share) {
+const icon = (path) => `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="${path}"/></svg>`;
+const FOLDER = icon("M2.5 16V4h5l2 2.5h8V16z");
+const SENT = icon("M2.5 3.5 18 10 2.5 16.5 4.5 10zM4.5 10H11");
+/** The same with several folders, as a mail program: they are on the left, and the open one is on the right. mail.js does the rest. */
+function mailPage(share) {
     const folders = share.folders.filter((one) => one.into !== null).map((one, i) => ({ ...one, name: one.into.split("/").at(-1), at: `folder-${i + 1}` }));
-    return page(share.name, `<div class="ask post" data-to="/s/${share.id}/put">
-<main class="drop landed" hidden><div class="blocks" aria-hidden="true">${["file", "left", "middle", "right"].map((one) => `<span class="block ${one}"></span>`).join("")}</div>
-<div class="tray"><h1></h1><p class="about" role="status"></p><p class="actions"><button type="button" class="button again">Back to the folders</button></p></div></main>
-<main class="check">
-<nav aria-label="Folders"><div class="intro">${heading(share.name)}<p class="soft">${ONLY} Put your files into the folders, then send them all at once.</p>${NO_SCRIPT}</div>
-<ul>${folders.map((one) => `<li class="folder"><a href="#${one.at}"><span class="mark"><b></b></span><span class="name">${escape(one.name)}</span><span class="size">${one.needed ? "Needed" : "If you have any"}</span></a></li>`).join("\n")}</ul></nav>
-<div class="opened">${folders.map((one) => `<section id="${one.at}" class="place" tabindex="-1" aria-label="${escape(one.name)}" data-folder="${one.key}" data-name="${escape(one.name)}"${one.needed ? " data-needed" : ""} ${rules(one)}>
-<div class="head"><div><a class="back" href="#">All folders</a><h2>${escape(one.name)}</h2>${one.note ? `<p class="wish">${escape(one.note)}</p>` : ""}<p class="soft">${upTo(one)}</p></div></div>
-<ul class="chosen" aria-label="Your files for ${escape(one.name)}"></ul>
-<div class="put">${picker(one, "Choose files")}<span class="mouse">or drop them here</span></div>
-</section>`).join("\n")}</div>
-</main>
-${sending}
-</div>`, { ends: share.expires, kind: "posting" });
+    return page(share.name, `<main class="mail" data-to="/s/${share.id}/put">
+<nav aria-label="Folders">
+<div class="intro">${heading(share.name)}<p>${ONLY}</p>${NO_SCRIPT}</div>
+<label class="button compose"><input type="file" multiple>${icon("M10 3.5v13M3.5 10h13")}<span>Add files</span></label>
+<ul>${folders.map((one) => `<li><a href="#${one.at}">${FOLDER}<span class="folder">${escape(one.name)}</span> <span class="count">${one.needed ? "Needed" : ""}</span></a></li>`).join("\n")}
+<li class="last"><a href="#sent">${SENT}<span class="folder">Sent</span> <span class="count"></span></a></li></ul>
+</nav>
+<section class="inbox" tabindex="-1">
+${folders.map((one) => `<div id="${one.at}" class="place" data-folder="${one.key}" data-name="${escape(one.name)}"${one.needed ? " data-needed" : ""} ${rules(one)}><a class="back" href="#">All folders</a><h2>${escape(one.name)}</h2>${one.note ? `<p class="wish">${escape(one.note)}</p>` : ""}<p class="soft">${one.needed ? "Needed. " : ""}${upTo(one)}</p></div>`).join("\n")}
+<div id="sent" class="place"><a class="back" href="#">All folders</a><h2>Sent</h2><p role="status"></p></div>
+<div class="toolbar" hidden><label class="tickbox"><input type="checkbox" class="all" aria-label="Tick all"></label><div class="chosen" hidden><span></span><select class="move" aria-label="Move to another folder"></select><button type="button" class="out">Take out</button></div><span class="range"></span></div>
+<ul class="mails" aria-label="Your files" hidden></ul>
+<div class="put"><label class="button"><input type="file" multiple><span>Choose files</span></label><span class="mouse">or drop them here</span></div>
+<p class="nothing soft" hidden></p>
+</section>
+<section class="panel" aria-label="Send" hidden>
+<h2><button type="button" class="fold" aria-expanded="true">Ready to send?</button></h2><progress max="1" value="0" aria-label="Sent" hidden></progress>
+<ul></ul>
+<div class="end"><button type="button" class="button send">Send</button><p class="facts" role="status"></p></div>
+</section>
+<div class="toast" role="status"></div>
+</main>`, { ends: share.expires, script: "mail.js", style: "mail.css", tools: '<input type="search" class="search" placeholder="Search your files" aria-label="Search your files" hidden>' });
 }
 
 /** What a link needs for looking at the file behind it. Without scripts, it opens what the browser knows and downloads the rest. */

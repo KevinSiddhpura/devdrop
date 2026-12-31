@@ -1,0 +1,173 @@
+/* A link that asks for files in several folders looks and works like a mail program. */
+body:has(.mail) { height: 100vh; height: 100dvh; }
+header.side { flex-shrink: 0; padding-inline: 1.25rem 1.5rem; border: 0; }
+header .brand { width: 15.25rem; flex-shrink: 0; }
+header > .soft { flex-shrink: 0; margin-left: auto; }
+.search { flex: 0 1 44rem; min-height: 2.75rem; padding-inline: 1rem; border: 1px solid transparent; border-radius: 0; background: #232429; color: var(--ink); font: 1rem Inter, sans-serif; }
+.search:hover { background: #2a2b31; }
+.search:focus-visible { border-color: var(--blue); outline: 0; background: var(--stage); }
+.search::placeholder { color: var(--soft); }
+
+.mail { position: relative; display: grid; grid-template: minmax(0, 1fr) / 16.5rem minmax(0, 1fr); min-height: 0; }
+nav { display: flex; flex-direction: column; overflow-y: auto; padding: 0.75rem 0.75rem 1.5rem 0; }
+.intro { display: grid; gap: 0.35rem; padding: 0 0.5rem 1.25rem 1.25rem; }
+.intro h1 { font-size: 1.25rem; line-height: 1.2; }
+.intro p { color: var(--soft); font-size: 0.875rem; }
+.compose { flex-shrink: 0; align-self: start; gap: 0.75rem; min-height: 3.5rem; margin: 0 0 1rem 1.25rem; padding-inline: 1.25rem 1.6rem; }
+.live:not(.sending) .compose { background: var(--yellow); }
+.live:not(.sending) .compose:hover { background: #ffd567; }
+nav ul { list-style: none; margin: 0; padding: 0; }
+nav a { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; align-items: center; gap: 1rem; min-height: 2.5rem; padding: 0.3rem 0.9rem 0.3rem 1.25rem; text-decoration: none; }
+nav a:hover { background: #232429; color: inherit; }
+nav a:focus-visible { outline-offset: -2px; }
+nav .last { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+nav .folder { overflow-wrap: anywhere; line-height: 1.3; }
+.count { color: var(--soft); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+nav .has, nav .has .count { font-weight: 700; color: var(--ink); }
+nav .has svg, nav .got svg { fill: var(--yellow); stroke: var(--yellow); }
+nav .bad .count { color: var(--wrong); }
+nav .got:not(.has) .count { color: #8fd694; }
+@media (min-width: 820px) {
+    nav [aria-current], nav [aria-current]:hover { background: var(--blue); color: var(--dark); font-weight: 650; }
+    nav [aria-current] :is(.count, svg), nav [aria-current]:is(.has, .got, .bad) .count { color: var(--dark); stroke: var(--dark); }
+    nav [aria-current]:is(.has, .got) svg { fill: var(--dark); }
+}
+nav .over, nav .over:hover { outline: 2px solid var(--ink); outline-offset: -2px; background: #2f3037; color: var(--ink); }
+
+.inbox { position: relative; display: flex; flex-direction: column; overflow-y: auto; margin: 0 1rem 1rem 0; background: var(--stage); }
+.inbox:focus-visible { outline: 0; }
+.place { display: none; padding: 1.25rem 1.5rem 1rem; }
+.place.shown { display: block; }
+.searching .place { display: none; }
+.place h2 { font-size: 1.5rem; }
+.place h2 + p { margin-top: 0.35rem; }
+.wish { max-width: 44rem; white-space: pre-line; overflow-wrap: anywhere; }
+.back { display: none; }
+.toolbar .tickbox { width: 3.5rem; }
+.toolbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; min-height: 3rem; padding-right: 1.5rem; border-bottom: 1px solid var(--line); background: var(--stage); font-size: 0.9375rem; }
+.tickbox { display: grid; place-items: center; align-self: stretch; cursor: pointer; }
+.tickbox input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--blue); cursor: inherit; }
+.chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0; border: 0; font-variant-numeric: tabular-nums; }
+.chosen :is(button, select) { min-height: 2.25rem; padding-inline: 0.75rem; border: 1px solid #6d6e75; border-radius: 0; background: var(--bg); color: var(--ink); font: 500 0.9375rem Inter, sans-serif; cursor: pointer; }
+.chosen :is(button, select):hover { border-color: var(--ink); }
+.chosen select { max-width: 14rem; }
+.range { margin-left: auto; color: var(--soft); font-size: 0.875rem; }
+
+.mails { list-style: none; margin: 0; padding: 0; }
+.toolbar[hidden] + .mails { border-top: 1px solid var(--line); }
+.mails li { position: relative; display: grid; grid-template-columns: 3.5rem 2rem minmax(0, 1fr) auto; align-items: center; min-height: 3rem; padding-right: 1.5rem; border-bottom: 1px solid var(--line); background: #111216; }
+.mixed .mails li { grid-template-columns: 3.5rem 2rem auto minmax(0, 1fr) auto; }
+.mails li:hover { z-index: 1; background: var(--raised); box-shadow: inset 3px 0 0 var(--blue), 0 2px 8px #000; }
+.mails .ticked, .mails .ticked:hover { background: #1d2a40; }
+.mails .sent { background: none; }
+.mails .mark, .mails .mark b { width: 2rem; height: 2rem; }
+.mails .mark b { align-items: center; justify-content: center; padding: 0; font-size: 0.6875rem; }
+.label { display: none; max-width: 11rem; margin-left: 1rem; padding: 0.1rem 0.5rem; overflow: hidden; background: #33343b; font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
+.mixed .label { display: block; }
+.mails .naming { margin-left: 0.5rem; min-height: 2.25rem; border-color: transparent; background: none; font-weight: 600; }
+.mails .naming input { flex: 0 1 auto; max-width: 100%; field-sizing: content; padding-left: 0.5rem; }
+.mails .ending { padding-right: 0.5rem; }
+.mails .naming:focus-within { border-color: var(--blue); background: var(--stage); }
+.mails .naming:has([aria-invalid="true"]) { border-color: var(--wrong); }
+.mails .sent .naming { font-weight: 400; }
+.mails .refused .naming { color: var(--soft); opacity: 1; }
+.mails .size { padding-left: 1rem; font-size: 0.875rem; text-align: right; }
+.mails .wrong { color: var(--wrong); }
+.does { position: absolute; right: 0.75rem; display: flex; padding-left: 0.5rem; background: inherit; opacity: 0; }
+.mails li:is(:hover, :focus-within) .does { opacity: 1; }
+.sending .does, .sent .does, .sending .mails .tickbox input, .sent .tickbox input { visibility: hidden; }
+.mails .refused .rename { display: none; }
+/* What's wrong stays readable next to the buttons */
+.mails li:is(:hover, :focus-within) .size.wrong { padding-right: 5rem; }
+.mails .refused:is(:hover, :focus-within) .size.wrong { padding-right: 2.75rem; }
+.rename { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink); cursor: pointer; }
+.rename:hover { background: var(--ink); color: var(--dark); }
+.rename::before { content: ""; width: 1.05rem; height: 1.05rem; background: currentColor; clip-path: polygon(0 100%, 0 74%, 68% 6%, 94% 32%, 26% 100%); }
+
+.put { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; min-height: 14rem; margin: 0.25rem 1.5rem 1.5rem; border: 2px dashed #4a4b52; color: var(--soft); }
+.put.small { flex: none; flex-direction: row; min-height: 0; margin-block: 1rem 15rem; padding: 0.75rem; border-width: 1px; }
+.put.small .button { min-height: 2.5rem; background: none; box-shadow: inset 0 0 0 1px #6d6e75; color: var(--ink); }
+.put.small .button:hover { box-shadow: inset 0 0 0 1px var(--ink); }
+.mail.over .put { border: 2px solid var(--blue); background: var(--raised); }
+.sending .put { visibility: hidden; }
+.sending .compose { opacity: 0.4; }
+.mail:not(.live) :is(.compose, .put) { display: none; }
+.nothing { padding: 1.5rem; }
+
+/* What is about to be sent, as a new mail in the corner */
+.panel { position: absolute; right: 2.5rem; bottom: 0; z-index: 3; width: min(24rem, 100% - 2rem); background: var(--ink); color: var(--dark); box-shadow: 0 6px 28px #000c; }
+.panel h2 { font: 600 1rem/1.4 Inter, sans-serif; font-stretch: normal; letter-spacing: 0; }
+.fold { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 2.75rem; padding-inline: 1.1rem; border: 0; border-radius: 0; background: #34363d; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.fold:hover { background: #44464e; }
+.fold::after { content: ""; width: 0.55rem; height: 0.55rem; margin-top: -0.3rem; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; }
+.folded .fold::after { margin-top: 0.3rem; rotate: 225deg; }
+.folded :is(ul, .end) { display: none; }
+.panel ul { list-style: none; max-height: 30vh; margin: 0; padding: 0.5rem 1.1rem; overflow-y: auto; }
+.panel li { display: flex; justify-content: space-between; gap: 1rem; padding-block: 0.4rem; border-bottom: 1px solid #d5d4cf; font-size: 0.9375rem; }
+.panel li a { overflow-wrap: anywhere; font-weight: 600; text-decoration: none; }
+.panel li a:hover { color: #0b57d0; text-decoration: underline; }
+.panel li span { flex-shrink: 0; }
+.panel .wrong { color: #b3261e; }
+.end { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 1.1rem 1.1rem; }
+.send { flex-shrink: 0; background: #0b57d0; color: #fff; }
+.send:hover { background: var(--dark); color: #fff; }
+.send:disabled { background: #c9c8c4; color: #5c5b59; cursor: default; }
+.send.second { background: none; box-shadow: inset 0 0 0 1px var(--dark); color: var(--dark); }
+.send.second:hover { background: var(--dark); color: #fff; }
+.facts { font-size: 0.9375rem; font-weight: 400; }
+.panel :focus-visible { outline-color: #0b57d0; }
+.panel .fold:focus-visible { outline-color: var(--blue); outline-offset: -2px; }
+.panel progress { display: block; width: 100%; height: 5px; border: 0; appearance: none; background: #c9c8c4; }
+.panel progress::-webkit-progress-bar { background: #c9c8c4; }
+.panel progress::-webkit-progress-value { background: #0b57d0; }
+.panel progress::-moz-progress-bar { background: #0b57d0; }
+
+.toast { position: absolute; left: 1.25rem; bottom: 1.25rem; z-index: 4; display: flex; align-items: center; gap: 1rem; max-width: min(28rem, 100% - 2.5rem); background: var(--ink); color: var(--dark); font-size: 0.9375rem; box-shadow: 0 6px 28px #000c; }
+.toast span { padding: 0.75rem 0 0.75rem 1.1rem; overflow-wrap: anywhere; }
+.toast span:last-child { padding-right: 1.1rem; }
+.toast button { flex-shrink: 0; min-height: 2.75rem; padding-inline: 1.1rem; border: 0; background: none; color: #0b57d0; font: 600 0.9375rem Inter, sans-serif; cursor: pointer; }
+.toast button:hover { background: #dddcd7; }
+
+@media (hover: none) {
+    .does { position: static; opacity: 1; }
+    .rename { display: none; }
+    .mails li:is(:hover, :focus-within) .size.wrong, .mails .refused:is(:hover, :focus-within) .size.wrong { padding-right: 0; }
+}
+/* On a phone, the folders and the open one are pages of their own, and the button stays in the corner */
+@media (max-width: 819px) {
+    body:has(.mail) { height: auto; }
+    header.side { flex-wrap: wrap; padding: 0.5rem 1.25rem; }
+    header .brand { width: auto; }
+    .search { order: 1; flex: 1 0 100%; }
+    .mail { display: block; }
+    nav { padding: 0.75rem 0 6rem; }
+    .intro { padding-inline: 1.25rem; }
+    nav a { min-height: 3.25rem; }
+    .compose { display: none; }
+    .mail:not(.deep, .searching) .inbox, :is(.deep, .searching) nav { display: none; }
+    .inbox { min-height: calc(100dvh - 7.5rem); margin: 0; padding-bottom: 14rem; }
+    .place { padding-inline: 1.25rem; }
+    .back { display: inline-flex; align-items: center; min-height: 2.75rem; margin: -0.75rem 0 0.25rem; }
+    .toolbar { padding-block: 0.4rem; }
+    .toolbar .tickbox { width: 3.25rem; }
+    .chosen select { max-width: 8.5rem; }
+    .mails li, .mixed .mails li { grid-template: auto auto / 3.25rem 2.5rem minmax(0, 1fr) auto auto; min-height: 4.25rem; padding: 0.5rem 0.5rem 0.5rem 0; }
+    .mails :is(.tickbox, .mark) { grid-row: 1 / 3; }
+    .mails .mark, .mails .mark b { width: 2.5rem; height: 2.5rem; }
+    .mails .naming { grid-area: 1 / 3 / 2 / 5; }
+    .mails .size { grid-area: 2 / 3; padding-left: 1.05rem; text-align: left; }
+    .label { grid-area: 2 / 4; margin: 0 0.5rem; }
+    .mails .does { position: static; grid-area: 1 / 5 / 3; opacity: 1; background: none; padding: 0; }
+    .rename, .sent .does { display: none; }
+    .mails li:is(:hover, :focus-within) .size.wrong, .mails .refused:is(:hover, :focus-within) .size.wrong { padding-right: 0; }
+    .put { margin-inline: 1.25rem; }
+    .put.small { margin-bottom: 1.5rem; }
+    .panel { position: fixed; right: 0; bottom: 0; left: 0; width: auto; padding-bottom: env(safe-area-inset-bottom); }
+    .folded .end { display: flex; }
+    .toast { position: fixed; top: 0.75rem; bottom: auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .panel { animation: rise 0.2s ease-out; }
+    .toast > * { animation: show 0.2s; }
+}
+@keyframes rise { from { transform: translateY(1.5rem); opacity: 0; } }
