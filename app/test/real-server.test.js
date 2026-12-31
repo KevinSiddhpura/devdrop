@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Connections } from '../src/connections/connections.js';
-import { addShare, changeLink, changeShare, connect, createFolder, inspect, list, parseLink, removeShare, shares } from '../src/connections/own-server.js';
+import { addRequest, addShare, changeLink, changeShare, connect, createFolder, inspect, list, parseLink, removeShare, shares } from '../src/connections/own-server.js';
 import { FULL, realBackend, skipReal, tempDir, vault } from './helpers/harness.js';
 
 test('the real backend is understood, and gives this computer its own token', { skip: skipReal }, async () => {
@@ -38,6 +38,16 @@ test('a connection link is all it takes, and it works once', { skip: skipReal },
   await assert.rejects(links.add({ address: link }), { title: /link doesn't work any more/ });
   assert.equal(parseLink('https://files.example.com'), null);
   assert.deepEqual(parseLink('https://files.example.com/#connect=ddc_a-b'), { address: 'https://files.example.com/', secret: 'ddc_a-b' });
+});
+
+test('files are asked for, with folders and rules', { skip: skipReal }, async () => {
+  const to = { address: (await realBackend()).address, secret: FULL };
+  const { id, folders: [one] } = await addRequest(to, { path: '', name: 'Papers', folders: [{ name: 'Passport', types: ['pdf', '.psd'], most: 5, note: 'Both sides', needed: true }] });
+  assert.deepEqual(one, { id: one.id, path: 'Passport', types: ['pdf', '.psd'], most: 5, note: 'Both sides', needed: true, received: 0 });
+  assert.deepEqual((await list(to, '')).items.map((i) => i.name), ['Passport']);
+  await assert.rejects(changeShare(to, id, { folders: [one, { name: 'Passport' }] }), { title: 'Two folders have the same name' });
+  await assert.rejects(changeShare(to, id, { types: ['nonsense'] }), { title: 'These rules can\'t be used' });
+  assert.deepEqual((await changeShare(to, id, { folders: [], most: 9 })).most, 9);
 });
 
 test('files are shared together, and what is shared can be changed and taken back', { skip: skipReal }, async () => {

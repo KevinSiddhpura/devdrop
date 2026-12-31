@@ -21,7 +21,7 @@ Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move 
 - **Older versions** in the menu of a file shows what it was before: look at it, download it or put it back. Your own server keeps them for 30 days, Google Drive and OneDrive decide for themselves.
 - The **Home** page has a block for each connection, and starts what you do most: uploading, capturing, copying text from the screen and asking for files. Below that is what you opened lately, and next to it what you starred, how much space is used and what you share now.
 - On your own server, **Share** puts folders or several files behind one link, with a password and an end date. Whoever gets it sees a page with everything, can look at the files and download them. The **Shared** page lists every link from all your servers: search it, filter it, see how often something was opened, change it or stop it.
-- On your own server, **New** and **Ask for files** make a link where others put files into a folder of yours. They can't see what's in it.
+- On your own server, **New** and **Ask for files** make a link where others put files into a folder of yours. They can't see what's in it. You can choose which kinds of files fit and how large they can be, and ask for several folders, each with rules and a note of its own.
 - **Domain for links** uses your own domain. For all of this, the server has to be as new as the app.
 - Windows tells you when somebody uses one of your links, or when a long upload is done while you do something else. **Settings** turns that off, and starts DevDrop with Windows if you like.
 - What you delete goes to the trash, on your own server for 30 days.

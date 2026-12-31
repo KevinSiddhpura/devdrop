@@ -1,5 +1,7 @@
 // The pages that people see who get a link. Each one is built like DevDrop's logo: what it's about is on top, and the white tray under it
 // holds what to do next. They work without scripts too, except for sending files.
+import { endingsOf, inWords, mostOf } from "../services/rules.js";
+
 const escape = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const address = (at) => at.split("/").map(encodeURIComponent).join("/");
 function size(bytes) {
@@ -65,19 +67,47 @@ export function passwordPage({ id = "", key, into }, wrong) {
 </form>`));
 }
 
+/** What a place takes, for the script that checks files before they are sent. */
+const rules = (rule) => `data-most="${mostOf(rule)}" data-limit="${size(mostOf(rule))}" data-what="${escape(inWords(rule))}"${rule.types ? ` data-endings="${endingsOf(rule).join(" ")}"` : ""}`;
+const upTo = (rule) => { const what = inWords(rule); return `${escape(what[0].toUpperCase() + what.slice(1))}, up to ${size(mostOf(rule))} each`; };
+const picker = (rule, text, look = "button") => `<label class="${look}"><input type="file" multiple${rule.types ? ` accept="${endingsOf(rule).join(",")}"` : ""}><span>${text}</span></label>`;
+const NO_SCRIPT = '<noscript><p class="wrong">Sending files needs JavaScript. Turn it on in your browser, then load this page again.</p></noscript>';
+const ONLY = "Only the person who sent you this link sees your files.";
+const sending = '<div class="tray bar side" hidden><progress max="1" value="0" aria-label="Sent" hidden></progress><p class="facts" role="status"></p><button type="button" class="button">Send</button></div>';
+
 /** For somebody who was asked for files. It says nothing about what is in the folder. They check their files before anything is sent. */
-export function askPage(share, most) {
-    return page(share.name, `<div class="ask" data-to="/s/${share.id}/put" data-most="${most}" data-limit="${size(most)}">
-${drop("hanging", `${heading(share.name)}<p class="about" role="status">Only the person who sent you this link sees your files. Each can have up to ${size(most)}.</p>
-<noscript><p class="wrong">Sending files needs JavaScript. Turn it on in your browser, then load this page again.</p></noscript>
-<p class="actions" hidden><label class="button"><input type="file" multiple><span>Choose files</span></label><span class="mouse">or drop them here</span></p>`)}
+export function askPage(share) {
+    if (share.folders?.length) return postPage(share);
+    return page(share.name, `<div class="ask" data-to="/s/${share.id}/put">
+${drop("hanging", `${heading(share.name)}<p class="about" role="status">${share.types ? `${upTo(share)}. ${ONLY}` : `${ONLY} Each can have up to ${size(mostOf(share))}.`}</p>
+${NO_SCRIPT}
+<p class="actions" hidden>${picker(share, "Choose files")}<span class="mouse">or drop them here</span></p>`)}
 <main class="check" hidden>
 <div class="head side"><h1>Check your files</h1><p class="soft"></p></div>
-<ul class="chosen" aria-label="Your files"></ul>
-<p class="more side"><label class="button second"><input type="file" multiple><span>Add more files</span></label></p>
+<div class="place" ${rules(share)}><ul class="chosen" aria-label="Your files"></ul></div>
+<p class="more side">${picker(share, "Add more files", "button second")}</p>
 </main>
-<div class="tray bar side" hidden><progress max="1" value="0" aria-label="Sent" hidden></progress><p class="facts" role="status"></p><button type="button" class="button">Send</button></div>
+${sending}
 </div>`, { ends: share.expires });
+}
+
+/** The same with several folders, like a mail program: they are on the left, and the open one is on the right. */
+function postPage(share) {
+    const folders = share.folders.filter((one) => one.into !== null).map((one, i) => ({ ...one, name: one.into.split("/").at(-1), at: `folder-${i + 1}` }));
+    return page(share.name, `<div class="ask post" data-to="/s/${share.id}/put">
+<main class="drop landed" hidden><div class="blocks" aria-hidden="true">${["file", "left", "middle", "right"].map((one) => `<span class="block ${one}"></span>`).join("")}</div>
+<div class="tray"><h1></h1><p class="about" role="status"></p><p class="actions"><button type="button" class="button again">Back to the folders</button></p></div></main>
+<main class="check">
+<nav aria-label="Folders"><div class="intro">${heading(share.name)}<p class="soft">${ONLY} Put your files into the folders, then send them all at once.</p>${NO_SCRIPT}</div>
+<ul>${folders.map((one) => `<li class="folder"><a href="#${one.at}"><span class="mark"><b></b></span><span class="name">${escape(one.name)}</span><span class="size">${one.needed ? "Needed" : "If you have any"}</span></a></li>`).join("\n")}</ul></nav>
+<div class="opened">${folders.map((one) => `<section id="${one.at}" class="place" tabindex="-1" aria-label="${escape(one.name)}" data-folder="${one.key}" data-name="${escape(one.name)}"${one.needed ? " data-needed" : ""} ${rules(one)}>
+<div class="head"><div><a class="back" href="#">All folders</a><h2>${escape(one.name)}</h2>${one.note ? `<p class="wish">${escape(one.note)}</p>` : ""}<p class="soft">${upTo(one)}</p></div></div>
+<ul class="chosen" aria-label="Your files for ${escape(one.name)}"></ul>
+<div class="put">${picker(one, "Choose files")}<span class="mouse">or drop them here</span></div>
+</section>`).join("\n")}</div>
+</main>
+${sending}
+</div>`, { ends: share.expires, kind: "posting" });
 }
 
 /** What a link needs for looking at the file behind it. Without scripts, it opens what the browser knows and downloads the rest. */

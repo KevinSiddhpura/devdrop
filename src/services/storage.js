@@ -56,7 +56,7 @@ async function reserveName(wanted) {
 }
 
 /** Streams a request to disk, then lets `finish` put the file in its place. Incomplete uploads leave nothing behind. */
-export async function receivePartial(req, finish) {
+export async function receivePartial(req, finish, most = config.MAX_FILE_SIZE) {
     const partial = path.join(PARTIAL_DIR, randomUUID());
 
     try {
@@ -66,7 +66,7 @@ export async function receivePartial(req, finish) {
             // Keep the connection open on an early exit, so that the client gets the error
             for await (const chunk of req.iterator({ destroyOnReturn: false })) {
                 received += chunk.length;
-                if (received > config.MAX_FILE_SIZE) throw new FileTooLargeError();
+                if (received > most) throw new FileTooLargeError();
                 await file.appendFile(chunk);
             }
         } finally {

@@ -4,7 +4,7 @@ import { ArrowUpRight, Copy, Ellipsis, File, Files, FolderOpen, Globe, Inbox, Ke
 import { cn } from 'cn';
 import { api, at, go, showError, tell, useApp, visit } from '@/lib/store';
 import { base, parent, touch } from '@/lib/files';
-import { num, when } from '@/lib/format';
+import { num, plural, when } from '@/lib/format';
 import { aboutLink, changeLink, copyPassword, saidOfCopy } from '@/lib/links';
 import { endsSoon, stateOf, stopSharing, usedOf, useShares } from '@/lib/shares';
 import { useTicks } from '@/lib/ticks';
@@ -24,7 +24,9 @@ import { Input } from '@/components/ui/input';
 const SHOWN = 200; // How many are drawn at first.
 const SHOWS = { all: () => true, open: (s) => stateOf(s) === 'open', soon: endsSoon, closed: (s) => stateOf(s) === 'closed', asked: (s) => s.kind === 'request' };
 const KIND = { page: Files, file: File, request: Inbox };
-const contents = ({ kind, paths, folder }) => (kind === 'request' ? (folder === null ? 'Its folder is gone' : `Files go to ${folder || 'the top folder'}`) : !paths.length ? 'Its files are gone' : kind === 'file' ? (parent(paths[0]) ? `File in ${parent(paths[0])}` : 'File') : paths.length === 1 ? paths[0] : `${base(paths[0])} and ${paths.length - 1} more`);
+/** The folders that a link asks for, with how many files each one got. */
+const places = (s) => (s.folders ?? []).filter((one) => one.path !== null).map((one) => `${base(one.path)}: ${one.received ? plural(one.received, 'file') : one.needed ? 'nothing yet, needed' : 'nothing yet'}`);
+const contents = ({ kind, paths, folder, folders = [] }) => (kind === 'request' ? (folder === null ? 'Its folder is gone' : `Files go to ${folders.length ? `${plural(folders.length, 'folder')} in ` : ''}${folder || 'the top folder'}`) : !paths.length ? 'Its files are gone' : kind === 'file' ? (parent(paths[0]) ? `File in ${parent(paths[0])}` : 'File') : paths.length === 1 ? paths[0] : `${base(paths[0])} and ${paths.length - 1} more`);
 const access = (s) => (stateOf(s) === 'closed' ? (s.off ? 'Turned off' : 'Has ended') : s.expires ? aboutLink({ expires: s.expires }) : 'Doesn\'t end');
 
 export function SharedPage() {
@@ -40,7 +42,7 @@ export function SharedPage() {
 
   const wanted = text.trim().toLowerCase();
   const here = (list ?? []).filter((s) => !only || s.from === only.id);
-  const fitting = here.filter((s) => !wanted || [s.name, s.folder ?? '', ...s.paths].some((t) => t.toLowerCase().includes(wanted)));
+  const fitting = here.filter((s) => !wanted || [s.name, s.folder ?? '', ...(s.folders ?? []).map((one) => one.path ?? ''), ...s.paths].some((t) => t.toLowerCase().includes(wanted)));
   const rows = fitting.filter(SHOWS[show]);
   const count = (what) => num(fitting.filter(SHOWS[what]).length);
 
@@ -94,7 +96,7 @@ export function SharedPage() {
                 return (
                   <li key={s.key} aria-label={s.name} onClick={onRow(s)} onContextMenu={offer(() => menu(s))} className={cn('grid min-h-16 items-center gap-x-4 border-b select-none py-2 pr-3 pl-3', cols, picked.has(s.key) ? 'bg-accent' : 'hover:bg-raised')}>
                     <label className="grid size-11 place-items-center"><input {...tickbox(s)} /></label>
-                    <div className="flex min-w-0 items-center gap-3"><Kind className={cn('size-5 shrink-0', closed ? 'text-muted-foreground' : 'text-to')} aria-hidden="true" /><div className="min-w-0"><p className="truncate font-medium" title={s.name}>{s.name}</p><p className="truncate text-sm text-muted-foreground" title={s.paths.join('\n')}>{contents(s)}{servers.length > 1 && !only && `, on ${s.server}`}</p>{!wide && <div className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">{link}{seen && <span>{seen}</span>}</div>}</div></div>
+                    <div className="flex min-w-0 items-center gap-3"><Kind className={cn('size-5 shrink-0', closed ? 'text-muted-foreground' : 'text-to')} aria-hidden="true" /><div className="min-w-0"><p className="truncate font-medium" title={s.name}>{s.name}</p><p className="truncate text-sm text-muted-foreground" title={[...s.paths, ...places(s)].join('\n')}>{contents(s)}{servers.length > 1 && !only && `, on ${s.server}`}</p>{!wide && <div className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">{link}{seen && <span>{seen}</span>}</div>}</div></div>
                     {wide && <div className="text-sm text-muted-foreground">{link}</div>}
                     {wide && <div className="text-sm text-muted-foreground tabular-nums">{seen}{last && <span className="block">Last: {when(last)}</span>}</div>}
                     <div className="flex items-center justify-end gap-1">{s.url && s.password && <Button size="icon" variant="ghost" className="size-10" aria-label={`Copy password of ${s.name}`} title="Copy password" onClick={() => copyPassword(s.from, s).catch(showError)}><KeyRound aria-hidden="true" /></Button>}{wide && <Button size="sm" variant="outline" disabled={!s.url} aria-label={`Copy link of ${s.name}`} onClick={() => copy(s)}><Copy aria-hidden="true" />Copy link</Button>}<DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-10" aria-label={`More for ${s.name}`} title="More"><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={menu(s)} /></DropdownMenuContent></DropdownMenu></div>

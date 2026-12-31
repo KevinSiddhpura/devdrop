@@ -123,6 +123,8 @@ const REFUSED = {
   shared: () => ['This file is shared', 'Its usual link doesn\'t work meanwhile, or it would be a way around the password.', 'Stop sharing it under Shared first, or give it a link with a limit.'],
   too_many_shares: () => ['Too many things are shared on this server', '', 'Remove some that you don\'t need any more.'],
   bad_share: () => ['This can\'t be shared', '', 'Choose up to 200 files and folders.'],
+  bad_rules: () => ['These rules can\'t be used', '', 'Write endings such as .psd, and a size above 0. A link can ask for up to 40 folders.'],
+  same_folder: () => ['Two folders have the same name', '', 'Give one of them another name.'],
   bad_address: () => ['This domain can\'t be used', '', 'Type a domain or subdomain, such as files.example.com'],
   cloudflare_token: () => ['Cloudflare doesn\'t accept this token', '', 'Make a new one there with the template "Edit zone DNS", choose your domain in it, and copy all of it.'],
   duckdns_token: () => ['DuckDNS doesn\'t accept this name or token', '', 'At DuckDNS, check that the name is in your list of domains. Then copy the token from the top of that page.'],
@@ -221,7 +223,12 @@ const sharing = (work) => oldServer(work, 'files could be shared together');
 export const shares = async (to, more) => { const { items, links = [], requests = [] } = await sharing(manage(to, 'GET', 'shares', more)); return { items, links, requests }; };
 export const addShare = (to, { paths, name, expires, password }, more) => sharing(manage(to, 'POST', 'shares', { ...more, body: { paths, name, expires, password } }));
 /** A link that others can put files into a folder with. It's changed and removed like the ones above. */
-export const addRequest = (to, { path, name, expires, password }, more) => oldServer(manage(to, 'POST', 'requests', { ...more, body: { path, name, expires, password } }), 'links could ask for files');
+export async function addRequest(to, { path, name, expires, password, types, most, folders }, more) {
+  const made = await oldServer(manage(to, 'POST', 'requests', { ...more, body: { path, name, expires, password, types, most, folders } }), 'links could ask for files');
+  if (made.folders || !(types || most || folders?.length)) return made;
+  await removeShare(to, made.id, more); // It would take every file, and that isn't what was asked for.
+  return oldServer(Promise.reject(coded('old', new Error())), 'links could ask for folders and kinds of files');
+}
 /** What isn't mentioned stays: `name`, `expires`, `password` and `off`. */
 export const changeShare = (to, id, wish, more) => sharing(manage(to, 'PUT', `shares/${q(id)}`, { ...more, body: wish }));
 export const removeShare = (to, id, more) => sharing(manage(to, 'DELETE', `shares/${q(id)}`, more));

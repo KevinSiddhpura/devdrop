@@ -13,7 +13,7 @@ const QUESTIONS = [
   ['How do I capture or record my screen?', 'Choose Capture at the top. Recordings have no sound. On the Captures page, turn on Share automatically, and every link is copied for you. With Start with Windows in Settings, the shortcuts always work.'],
   ['Who can open my links?', 'On your own server, anyone with the link, unless you set an end date or a password under Share. On Google Drive and OneDrive, only people who can already open the file.'],
   ['How do I send several files at once?', 'On your own server, tick them and choose Share. The other person gets one link to a page with everything, and can look at the files before downloading them.'],
-  ['Can a client send files to me?', 'Yes, on your own server. In a folder, choose New, then Ask for files. The link lets others put files into it, and they don\'t see what\'s there.'],
+  ['Can a client send files to me?', 'Yes, on your own server. In a folder, choose New, then Ask for files. The link lets others put files into it, and they don\'t see what\'s there. You choose which files fit and how large they can be, and you can ask for several folders, such as Passport and Photos.'],
   ['Where do I see what I share?', 'On the Shared page. It lists every link, how often it was opened and when it ends. Change or stop it there. Files marks what is shared, and its filter can show only that.'],
   ['Can links use my own domain?', 'Yes, on your own server. Choose Domain for links on the Shared page. It shows what to do.'],
   ['How do I change a Google Doc or Sheet?', 'A click shows it. Choose Edit in Google Drive to change it, or right-click it to download it as an Office file.'],

@@ -22,20 +22,30 @@ function size(bytes) {
 const ask = document.querySelector(".ask");
 if (ask) {
     const $ = (what) => ask.querySelector(what);
-    const [start, check, chosen, bar] = [$(".drop"), $(".check"), $(".chosen"), $(".bar")];
+    const [start, check, bar] = [$(".drop"), $(".check"), $(".bar")];
+    // Several folders are one page like a mail program: `post`. Otherwise there is one place, which first asks for files.
+    const post = ask.classList.contains("post");
+    /** Where files can go, each with its own rules. `got` counts what has arrived there. */
+    const places = [...ask.querySelectorAll(".place")].map((box) => ({
+        box, chosen: box.querySelector(".chosen"), link: post && $(`nav [href="#${box.id}"]`), name: box.dataset.name, needed: "needed" in box.dataset, got: 0,
+        folder: box.dataset.folder, most: Number(box.dataset.most), limit: box.dataset.limit, what: box.dataset.what, endings: box.dataset.endings?.split(" ")
+    }));
+    let open = places[0];
     const [facts, button, meter] = [bar.querySelector(".facts"), bar.querySelector("button"), bar.querySelector("progress")];
-    const [heading, hint] = check.querySelectorAll(".head > *");
-    const [title, about, choose, blocks] = [start.querySelector("h1"), $(".about"), start.querySelector("label span"), [...start.querySelectorAll(".block")]];
-    const most = Number(ask.dataset.most);
+    const [heading, hint] = post ? [] : check.querySelectorAll(".head > *");
+    const [title, about, blocks] = [start.querySelector("h1"), $(".about"), [...start.querySelectorAll(".block")]];
     const WHY = {
-        too_large: `Too large. The most is ${ask.dataset.limit}`, full: "This link takes no more files. Ask for a new one", bad_name: "This name can’t be used",
-        busy: "Too many files are on their way. Try again in a moment", gone: "This link doesn’t work any more", pass: "Load this page again, then choose the file once more", failed: "It didn’t arrive. Try again"
+        full: "This link takes no more files. Ask for a new one", bad_name: "This name can’t be used",
+        busy: "Too many files are on their way. Try again in a moment", gone: "This link doesn’t work any more", changed: "This folder isn’t asked for any more. Load this page again", pass: "Load this page again, then choose the file once more", failed: "It didn’t arrive. Try again"
     };
-    // Each has a `state`: ready, large (can't be sent), waiting, going, sent or failed
+    const whyNot = { too_large: (place) => `Too large. The most is ${place.limit}`, bad_type: (place) => `Doesn’t fit here. This takes ${place.what}` };
+    // Each has a `state`: ready, refused (can't be sent), waiting, going, sent or failed
     let rows = [];
     let last = 0;
     const those = (...states) => rows.filter((one) => states.includes(one.state));
 
+    /** Why a file can't go to a place, or nothing. DevDrop checks it again when the file arrives. */
+    const problemOf = (file, place) => (place.endings && !place.endings.some((end) => file.name.length > end.length && file.name.toLowerCase().endsWith(end)) ? "bad_type" : file.size > place.most ? "too_large" : "");
     const nameOf = ({ field, ending }) => field.value.trim() + ending;
     const wrongName = ({ field }) => {
         const name = field.value.trim();
@@ -48,7 +58,7 @@ if (ask) {
         const free = state === "ready" || state === "failed";
         li.className = state;
         field.readOnly = !free;
-        remove.hidden = !free && state !== "large";
+        remove.hidden = !free && state !== "refused";
         const wrong = why || (free && wrongName(one));
         field.setAttribute("aria-invalid", String(Boolean(free && wrongName(one))));
         note.classList.toggle("wrong", Boolean(wrong));
@@ -58,30 +68,45 @@ if (ask) {
     function step() {
         const [free, busy, sent] = [those("ready", "failed"), those("waiting", "going"), those("sent")];
         const over = rows.length > 0 && sent.length === rows.length;
-        start.hidden = rows.length > 0 && !over;
-        check.hidden = bar.hidden = !start.hidden;
+        const missing = places.filter((place) => place.needed && !place.got && !rows.some((one) => one.place === place && ["ready", "failed", "waiting", "going"].includes(one.state)));
+        const still = missing.length ? ` Still empty: ${missing.map((place) => place.name).join(", ")}.` : "";
+        start.hidden = post ? !over : rows.length > 0 && !over;
+        check.hidden = !start.hidden;
+        bar.hidden = check.hidden || !rows.length;
         if (over) {
             title.textContent = `${count(sent.length)} sent`;
-            about.textContent = "Thank you! You can close this page now.";
-            choose.textContent = "Send more files";
+            about.textContent = still ? `Thank you!${still}` : "Thank you! You can close this page now.";
+            if (!post) start.querySelector("label span").textContent = "Send more files";
             blocks.forEach((block, i) => block.replaceChildren(make("b", "", sent[i] ? nameOf(sent[i]) : "")));
             start.className = "drop landed";
         }
         check.classList.toggle("sending", busy.length > 0);
-        heading.textContent = busy.length ? "Sending your files" : "Check your files";
-        hint.textContent = busy.length ? "Leave this page open until they’re all there." : `${sent.length ? "Some aren’t sent yet." : "Nothing is sent yet."} You can change a name or take a file out.`;
+        if (post) for (const place of places) tellPlace(place);
+        else heading.textContent = busy.length ? "Sending your files" : "Check your files";
+        if (!post) hint.textContent = busy.length ? "Leave this page open until they’re all there." : `${sent.length ? "Some aren’t sent yet." : "Nothing is sent yet."} You can change a name or take a file out.`;
         meter.hidden = !busy.length;
         button.className = busy.length ? "button second" : "button";
         button.disabled = !busy.length && (!free.length || free.some(wrongName));
         button.textContent = busy.length ? "Stop" : those("failed").length ? "Try again" : `Send ${count(free.length)}`;
-        const text = busy.length ? `Sending ${count(busy.length)}` : [free.length ? `${count(free.length)}, ${size(free.reduce((sum, one) => sum + one.file.size, 0))}` : "Nothing to send", sent.length && `${count(sent.length)} sent`].filter(Boolean).join(". ");
+        const text = busy.length ? `Sending ${count(busy.length)}. Leave this page open` : [free.length ? `${count(free.length)}, ${size(free.reduce((sum, one) => sum + one.file.size, 0))}` : "Nothing to send", sent.length && `${count(sent.length)} sent`].filter(Boolean).join(". ") + (still && `.${still}`);
         if (facts.textContent !== text) facts.textContent = text;
+    }
+
+    /** The line of a folder on the left says how far it is. */
+    function tellPlace(place) {
+        const mine = rows.filter((one) => one.place === place);
+        const [ready, wrong] = [mine.filter((one) => one.state !== "refused" && one.state !== "sent"), mine.filter((one) => one.state === "refused")];
+        const line = place.link.querySelector(".size");
+        line.textContent = [ready.length && count(ready.length), place.got && `${place.got.toLocaleString()} sent`, wrong.length && `${wrong.length.toLocaleString()} can’t be sent`].filter(Boolean).join(", ") || (place.needed ? "Needed" : "If you have any");
+        line.classList.toggle("wrong", wrong.length > 0);
+        place.link.classList.toggle("filled", ready.length > 0 || place.got > 0);
+        place.box.classList.toggle("some", mine.length > 0);
     }
 
     const send = (one) => new Promise((over) => {
         const way = one.way = new XMLHttpRequest(); // It says how much is sent already
         const end = (state, why) => { one.way = null; one.state = state; tell(one, why); over(); };
-        const failed = (code) => end(code === "too_large" ? "large" : "failed", WHY[code] ?? WHY.failed);
+        const failed = (code) => (whyNot[code] ? end("refused", whyNot[code](one.place)) : end("failed", WHY[code] ?? WHY.failed));
         way.upload.addEventListener("progress", (e) => {
             one.part = e.total ? e.loaded / e.total : 0;
             one.note.textContent = `${Math.floor(one.part * 100)}%`;
@@ -89,14 +114,14 @@ if (ask) {
             meter.value = batch.reduce((sum, each) => sum + each.part * each.file.size, 0) / (batch.reduce((sum, each) => sum + each.file.size, 0) || 1);
         });
         way.addEventListener("load", () => {
-            if (way.status === 201) { one.part = 1; return end("sent"); }
+            if (way.status === 201) { one.part = 1; one.place.got++; return end("sent"); }
             let code = "failed";
             try { code = JSON.parse(way.responseText).code ?? code; } catch { /* Something in front of DevDrop answered */ }
             failed(way.status === 413 ? "too_large" : code);
         });
         for (const name of ["error", "timeout"]) way.addEventListener(name, () => failed("failed"));
         way.addEventListener("abort", () => end("ready"));
-        way.open("PUT", `${ask.dataset.to}?name=${encodeURIComponent(nameOf(one))}`);
+        way.open("PUT", `${ask.dataset.to}?name=${encodeURIComponent(nameOf(one))}${one.place.folder ? `&to=${one.place.folder}` : ""}`);
         way.send(one.file);
     });
     async function next() {
@@ -127,11 +152,16 @@ if (ask) {
         step();
     });
 
-    function add(files) {
-        if (rows.length && those("sent").length === rows.length) { rows = []; chosen.replaceChildren(); }
+    /** After everything was sent, it begins again. */
+    function clear() {
+        rows = [];
+        for (const { chosen } of places) chosen.replaceChildren();
+    }
+    function add(files, place = open) {
+        if (rows.length && those("sent").length === rows.length) clear();
         for (const file of files) {
             // The same one, chosen twice
-            if (rows.some(({ file: had }) => had.name === file.name && had.size === file.size && had.lastModified === file.lastModified)) continue;
+            if (rows.some(({ file: had, place: its }) => its === place && had.name === file.name && had.size === file.size && had.lastModified === file.lastModified)) continue;
             const ending = /[^.](\.[a-z0-9]{1,8})$/i.exec(file.name)?.[1] ?? "";
             const [li, mark, box, field, note, remove] = [make("li"), make("span", "mark"), make("label", "naming"), make("input"), make("p", "size"), make("button", "remove")];
             mark.append(make("b", "", ending.slice(1).toLowerCase()));
@@ -150,8 +180,9 @@ if (ask) {
             Object.assign(remove, { type: "button", title: "Take it out" });
             remove.setAttribute("aria-label", `Take out ${file.name}`);
             li.append(mark, box, note, remove);
-            chosen.append(li);
-            const one = { file, ending, li, field, note, remove, part: 0, state: file.size > most ? "large" : "ready" };
+            place.chosen.append(li);
+            const problem = problemOf(file, place);
+            const one = { file, place, ending, li, field, note, remove, part: 0, state: problem ? "refused" : "ready" };
             rows.push(one);
             field.addEventListener("input", () => { tell(one); step(); });
             field.addEventListener("keydown", (e) => { if (e.key === "Enter") field.blur(); });
@@ -160,31 +191,53 @@ if (ask) {
                 rows = rows.filter((each) => each !== one);
                 li.remove();
                 step();
-                (after?.querySelector(".remove:not([hidden])") ?? ask.querySelector("main:not([hidden]) input[type=file]")).focus();
+                (after?.querySelector(".remove:not([hidden])") ?? (post ? place.box : ask).querySelector(post ? "input[type=file]" : "main:not([hidden]) input[type=file]")).focus();
             });
-            tell(one, one.state === "large" ? WHY.too_large : "");
+            tell(one, problem && whyNot[problem](place));
         }
         step();
     }
 
+    if (post) {
+        // The address says which folder is open, so going back works as everywhere. On a phone, the folders are a page of their own.
+        const show = (first) => {
+            const wanted = places.find((place) => `#${place.box.id}` === location.hash);
+            open = wanted ?? places[0];
+            check.classList.toggle("deep", Boolean(wanted));
+            for (const place of places) {
+                place.box.classList.toggle("shown", place === open);
+                if (place === open) place.link.setAttribute("aria-current", "true"); else place.link.removeAttribute("aria-current");
+            }
+            scrollTo(0, 0);
+            if (!first && wanted) open.box.focus({ preventScroll: true });
+        };
+        addEventListener("hashchange", () => show());
+        $(".again").addEventListener("click", () => { clear(); step(); (places.find((place) => place.needed && !place.got) ?? places[0]).link.click(); });
+        show(true);
+        step();
+    }
     $(".actions").hidden = false;
     for (const picker of ask.querySelectorAll("input[type=file]")) picker.addEventListener("change", () => {
         const first = !start.hidden;
-        add([...picker.files]);
+        add([...picker.files], places.find((place) => post && place.box.contains(picker)) ?? open);
         picker.value = "";
         if (first && !check.hidden) { scrollTo(0, 0); button.focus({ preventScroll: true }); }
     });
-    addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); ask.classList.add("over"); } });
-    addEventListener("dragleave", (e) => { if (!e.relatedTarget) ask.classList.remove("over"); });
+    /** Files can be dropped on a folder on the left too. Everywhere else, they go to the open one. */
+    const under = (e) => places.find((place) => post && place.link.contains(e.target)) ?? open;
+    const mark = (place) => { for (const one of places) { one.box.classList.toggle("over", one === place && one === open); if (post) one.link.classList.toggle("over", one === place); } ask.classList.toggle("over", Boolean(place)); };
+    addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); mark(under(e)); } });
+    addEventListener("dragleave", (e) => { if (!e.relatedTarget) mark(null); });
     addEventListener("drop", (e) => {
-        ask.classList.remove("over");
+        mark(null);
         if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         if (those("waiting", "going").length) return;
         // A folder looks like a file, but can't be read as one
         const items = [...e.dataTransfer.items].filter((one) => one.kind === "file");
         const files = items.filter((one) => !one.webkitGetAsEntry?.()?.isDirectory).map((one) => one.getAsFile());
-        if (files.length) add(files);
+        if (files.length) add(files, under(e));
+        if (files.length < items.length) bar.hidden = !start.hidden;
         if (files.length < items.length) (start.hidden ? facts : about).textContent = "Folders can’t be sent. Open the folder and choose the files in it.";
     });
     addEventListener("beforeunload", (e) => { if (those("ready", "failed", "waiting", "going").length) e.preventDefault(); });
