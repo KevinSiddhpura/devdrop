@@ -9,11 +9,9 @@ import { opens } from "../services/guard.js";
 import { countLink } from "../services/links.js";
 import * as shares from "../services/shares.js";
 import { FileTooLargeError } from "../services/storage.js";
-import { formatBytes } from "../utils/helpers.js";
 import { nameHeader, sendPlace } from "../utils/send.js";
 import { typeHeaders } from "../utils/type-headers.js";
 import { zip } from "../utils/zip.js";
-import { config } from "../config/index.js";
 import { askPage, busy, filesPage, gone, passwordPage } from "../views/share.js";
 
 const router = express.Router();
@@ -44,10 +42,12 @@ router.use("/s", (_, res, next) => {
     next();
 });
 
+/** One that asks for files, but has no folder left for them. */
+const isEmpty = (one) => one?.into === null || (one?.folders?.length > 0 && one.folders.every((each) => each.into === null));
 /** One that has ended looks like one that never was. */
 async function find(req, res, next) {
     if (req.link) req.file = await openFile(req.link.path).catch(() => null);
-    if ((!req.share && !req.file) || req.share?.into === null) return showGone(res);
+    if ((!req.share && !req.file) || isEmpty(req.share)) return showGone(res);
     // With a password, a file has a page too, so nobody gets something without knowing what it is
     if (req.link?.password) req.share = { ...req.link, name: req.file.name, items: [req.link.path] };
     next();
@@ -74,7 +74,7 @@ async function totalOf(share) {
 router.get("/s/:id", find, needsPass, async (req, res) => {
     if (req.share) {
         greet(req, res, req.share);
-        if (req.share.into !== undefined) return show(res, 200, askPage(req.share, config.MAX_FILE_SIZE));
+        if (req.share.into !== undefined) return show(res, 200, askPage(req.share));
         let { items } = await openShared(req.share);
         const missing = items.length === 0;
         // A folder that is alone is open already
@@ -110,10 +110,10 @@ router.put("/s/:id/put", async (req, res) => {
     if (typeof share?.into !== "string") return refuse(404, "gone");
     if (!hasPass) return refuse(401, "pass"); // The page gives one to everybody who may be here
     try {
-        res.status(201).json(await receive(share, req, req.query.name));
+        res.status(201).json(await receive(share, req, req.query.name, req.query.to));
     } catch (err) {
         if (res.headersSent || (req.destroyed && !req.complete)) return; // The visitor went away
-        if (err instanceof FileTooLargeError) return refuse(413, "too_large", { limit: formatBytes(config.MAX_FILE_SIZE) });
+        if (err instanceof FileTooLargeError) return refuse(413, "too_large");
         if (err instanceof FileError) return refuse(err.code === "no_folder" ? 404 : err.status, err.code === "no_folder" ? "gone" : err.code);
         if (err.code === "ENOSPC") return refuse(507, "full");
         console.error("Failed to store a file from a visitor:", err.message);

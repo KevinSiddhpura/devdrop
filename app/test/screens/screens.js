@@ -1240,6 +1240,107 @@ inBrowser('a folder and a file are shared with one link, and the page for them w
   await page.getByText('Nothing is shared yet').waitFor();
 });
 
+inBrowser('a link asks for several folders, each with its own rules, and they are filled like a mailbox', async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  await open(`#/files/${s.id}`);
+  await openIt(page, 'Invoices');
+  await row(page, '2026-11.pdf').waitFor();
+  await menu(page, 'New', 'Ask for files…');
+  const form = page.getByRole('dialog', { name: 'Ask for files' });
+  await form.getByLabel('Title of the page').fill('Your papers, please');
+  // One folder: anything, unless it's said otherwise.
+  await button(form, 'What can be sent: Any files').click();
+  await button(form, 'Photos').click();
+  await form.getByLabel('Largest file, in MB').fill('2,5');
+  await button(form, 'What can be sent: Photos, up to 2.5 MB each').waitFor();
+  await picture('ask-rules');
+  await form.getByRole('radio', { name: 'In several folders' }).click();
+  const send = button(form, 'Make the link');
+  assert.ok(await send.isDisabled(), 'the first folder has no name yet');
+  const at = (name) => form.getByRole('listitem', { name, exact: true });
+  await form.getByLabel('Name of the folder').fill('Passport');
+  await form.getByLabel('Note for them').fill('Both sides, in colour');
+  await button(at('Passport'), 'PDFs').click();
+  await button(at('Passport'), 'Photos').click();
+  await form.getByLabel('Largest file, in MB').fill('0,1');
+  await form.getByLabel('Needed').click();
+  await picture('ask-folder');
+  await button(form, 'Add a folder').click();
+  await form.getByLabel('Name of the folder').fill('passport');
+  assert.ok(await send.isDisabled(), 'the same name twice');
+  await form.getByLabel('Name of the folder').fill('Drawings');
+  await form.getByLabel('Other endings').fill('p/d');
+  assert.ok(await send.isDisabled(), 'no ending');
+  await form.getByLabel('Other endings').fill('dwg, *.PSD');
+  await button(at('Drawings'), /^Drawings/).click();
+  await at('Drawings').getByText('.dwg and .psd').waitFor();
+  await at('Passport').getByText('Needed. PDFs and photos, up to 102 KB each').waitFor();
+  await picture('ask-folders');
+  await form.getByRole('radio', { name: 'No', exact: true }).click();
+  await send.click();
+  const done = page.getByRole('dialog', { name: 'Your link is ready' });
+  const link = await done.locator('code').first().innerText();
+  assert.ok(s.has('Invoices/Passport') && s.has('Invoices/Drawings'));
+  await button(done, 'See everything shared').click();
+  const one = page.getByRole('listitem', { name: 'Your papers, please' });
+  await one.getByText('Files go to 2 folders in Invoices').waitFor();
+
+  const guest = await browser.newContext({ viewport: { width: 1200, height: 760 }, deviceScaleFactor: 2 });
+  try {
+    const visit = await guest.newPage();
+    const shot = async (name) => { if (process.env.SCREENS) await visit.screenshot({ path: path.join(process.env.SCREENS, `${name}.png`) }); };
+    await visit.goto(link);
+    assert.ok(!/Invoices|2026-11/.test(await visit.content()), 'where it is and what is there stays unknown');
+    const folders = visit.getByRole('navigation', { name: 'Folders' });
+    await folders.getByRole('link', { name: 'Passport' }).click();
+    const shown = visit.getByRole('region', { name: 'Passport' });
+    await shown.getByText('Both sides, in colour').waitFor();
+    const file = (name, bytes) => ({ name, mimeType: '', buffer: Buffer.alloc(bytes, 1) });
+    await shown.locator('input[type=file]').setInputFiles([file('front.pdf', 60_000), file('huge.pdf', 200_000), file('letter.docx', 10)]);
+    await button(visit, 'Send 1 file').waitFor();
+    await shot('visitor-folders');
+    await button(shown, 'Take out huge.pdf').click();
+    // Something in the wrong folder is moved, dragged, or taken out and put back.
+    await shown.locator('input[type=file]').setInputFiles([file('plan.DWG', 10), file('sketch.psd', 10)]);
+    await shown.getByLabel('Tick plan.DWG').check();
+    await shown.getByLabel('Move to another folder').selectOption('Drawings');
+    await button(visit, 'Send 2 files').waitFor();
+    await button(visit, 'Undo').click();
+    await button(visit, 'Send 1 file').waitFor();
+    await shown.getByLabel('Move to another folder').waitFor({ state: 'hidden' });
+    for (const name of ['plan.DWG', 'sketch.psd']) await shown.getByRole('listitem').filter({ has: visit.getByLabel(`Name of ${name}`) }).dragTo(folders.getByRole('link', { name: 'Drawings' }));
+    await button(visit, 'Send 3 files').waitFor();
+    await visit.getByLabel('Search your files').fill('SKETCH');
+    await visit.getByLabel('Name of sketch.psd').fill('first idea');
+    await visit.getByLabel('Search your files').fill('');
+    await visit.keyboard.press('Tab');
+    await shown.getByLabel('Tick letter.docx').check();
+    await visit.keyboard.press('Delete');
+    await visit.getByText('letter.docx taken out').waitFor();
+    assert.equal(fs.readdirSync(path.join(s.files, 'Invoices/Passport')).length, 0, 'nothing is sent yet');
+    // One that doesn't arrive can be sent again. What did is under Sent.
+    await visit.route(/\/put\?name=plan/, (route) => route.abort(), { times: 1 });
+    await button(visit, 'Send 3 files').click();
+    await button(visit, 'Try again').click();
+    await visit.getByRole('heading', { name: '3 files sent' }).waitFor();
+    await shot('visitor-folders-sent');
+    await folders.getByRole('link', { name: 'Drawings' }).click(); // It stays open, for more
+    await visit.getByRole('region', { name: 'Drawings' }).getByText('Choose files').waitFor();
+    assert.ok(s.has('Invoices/Drawings/first idea.psd') && !s.has('Invoices/Passport/letter.docx'));
+    assert.ok(s.has('Invoices/Passport/front.pdf') && s.has('Invoices/Drawings/plan.DWG') && !s.has('Invoices/Passport/huge.pdf'));
+  } finally { await guest.close(); }
+
+  // Changing it later: a folder keeps its place, and one that's taken out keeps its files.
+  await open('#/shared');
+  await one.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Change…' }).click();
+  const edit = page.getByRole('dialog', { name: 'Your papers, please' });
+  await button(edit, 'Don\'t ask for Passport').click();
+  await button(edit, 'Save').click();
+  await one.getByText('Files go to 1 folder in Invoices').waitFor();
+  assert.ok(s.has('Invoices/Passport/front.pdf'));
+});
+
 inBrowser('others put files into a folder with a link, without seeing what is in it', async (page, { open, picture, links }) => {
   const s = await withFiles(links);
   await open(`#/files/${s.id}`);
@@ -1320,6 +1421,7 @@ inBrowser('an older version is looked at, downloaded and put back', async (page,
     await page.keyboard.type(text);
     await button(page, 'Save').click();
     await soon(() => s.text('Notes.md').startsWith(text), 'the save');
+    await button(page, 'Save').and(page.locator(':disabled')).waitFor(); // The app has heard that it's there.
   }
   await open(`#/files/${s.id}`);
   await row(page, 'Notes.md').click({ button: 'right' });

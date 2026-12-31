@@ -223,6 +223,15 @@ test('an older server can be connected, and says what it needs for files', async
   await assert.rejects(links.use(id, (kind, to) => kind.changeLink(to, 'a.txt', { off: true })), { code: 'old', title: /too old for that/ });
   await assert.rejects(links.use(id, (kind, to) => kind.shares(to)), { code: 'old', title: /too old for that/ });
   await assert.rejects(links.use(id, (kind, to) => kind.address(to)), { code: 'old', title: /too old for that/ });
+  // One that takes files, but doesn't know kinds or folders yet, would take everything. So no such link stays.
+  const calls = [];
+  old.now.answer = (req, res) => { calls.push(`${req.method} ${req.url}`); res.end('{"id":"abc","url":"https://files.example.com/s/x"}'); };
+  assert.equal((await links.use(id, (kind, to) => kind.addRequest(to, { path: 'in', name: 'a', folders: [] }))).id, 'abc');
+  for (const wish of [{ types: ['pdf'] }, { most: 5 }, { folders: [{ name: 'b' }] }]) {
+    calls.length = 0;
+    await assert.rejects(links.use(id, (kind, to) => kind.addRequest(to, { path: 'in', ...wish })), { code: 'old', title: /too old for that/ });
+    assert.deepEqual(calls, ['POST /api/requests', 'DELETE /api/shares/abc']);
+  }
 });
 
 test('a folder for downloads can only be chosen in the window, and names are made safe', async () => {

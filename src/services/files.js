@@ -6,7 +6,8 @@ import { cleanName, isHidden, isOwn, splitExtension } from "../utils/helpers.js"
 import { inside as isInside, key, whatIsWrong } from "./guard.js";
 import { followMove, forget, isOff, limit, limitsIn, linkOf, remember, unlimit } from "./links.js";
 import { locked } from "./lock.js";
-import { addShare, changeShare, countReceived, forgetShares, isShared, movingShares, rememberShares, removeShare, sharesIn } from "./shares.js";
+import { addShare, changeShare, countReceived, foldersOf, forgetShares, isShared, movingShares, rememberShares, removeShare, sharesIn } from "./shares.js";
+import { mostOf, takes, whatIsWrongWith } from "./rules.js";
 import { FileTooLargeError, PARTIAL_DIR, randomized, receivePartial, removeOldLogs } from "./storage.js";
 
 const ROOT = config.UPLOAD_DIR;
@@ -199,9 +200,15 @@ export function share(paths, { name, expires, password }) {
         return made;
     });
 }
-export async function editShare(id, wish) {
+export async function editShare(id, { types, most, folders, ...wish }) {
     checkShare(wish);
-    const changed = await locked(() => changeShare(id, { ...wish, name: titleOf(wish.name) || undefined }));
+    checkRules({ types, most });
+    const changed = await locked(async () => {
+        const its = foldersOf(id);
+        if (its?.into == null && folders?.length) throw new FileError(404, "no_folder", "The folder of this link does not exist");
+        const rules = its && { types, most, ...(folders !== undefined && { folders: its.into === null ? [] : await makeFolders(parse(its.into), folders, its.folders) }) };
+        return changeShare(id, { ...wish, ...rules, name: titleOf(wish.name) || undefined });
+    });
     if (!changed) throw notFound();
     return changed;
 }
@@ -209,13 +216,42 @@ export async function unshare(id) {
     if (!await locked(async () => removeShare(id))) throw notFound();
 }
 
+function checkRules(rules) {
+    const problem = whatIsWrongWith(rules);
+    if (problem) throw new FileError(400, "bad_rules", problem);
+}
+const MOST_FOLDERS = 40;
+/** The folders that a link asks for, in the folder `parent`. One that is not there yet is made. Those in `before` are known by their id, and stay where they are. */
+async function makeFolders(parent, wishes, before = []) {
+    if (!Array.isArray(wishes) || wishes.length > MOST_FOLDERS) throw new FileError(400, "bad_rules", `Ask for up to ${MOST_FOLDERS} folders`);
+    const all = wishes.map((wish) => {
+        const { id, name, note = "", types = null, most = null, needed = false } = wish ?? {};
+        checkRules({ note, types, most, needed });
+        const had = before.find((one) => one.key === id);
+        const clean = had ? null : cleanName(name);
+        if (!had && (!clean || clean !== name)) throw new FileError(400, "bad_name", "This name cannot be used");
+        return { key: had?.key ?? randomUUID(), into: had ? had.into : [...parent, name].join("/"), note: note.trim(), types, most, needed, received: had?.received ?? 0 };
+    });
+    const there = all.filter((one) => one.into !== null).map((one) => key(one.into));
+    if (new Set(there).size < there.length) throw new FileError(400, "same_folder", "Two folders have the same name");
+    const missing = [];
+    for (const { into } of all.filter((one) => !before.some((had) => had.key === one.key))) {
+        const found = await find(parse(into));
+        if (found?.stats.isFile()) throw taken(into.split("/").at(-1));
+        if (!found) missing.push(into);
+    }
+    for (const into of missing) await fs.mkdir(path.join(ROOT, ...parse(into)));
+    return all;
+}
+
 /** Asks for files: whoever has the link can put some into a folder, and sees nothing of what is there. */
-export function request(value, { name, expires, password }) {
+export function request(value, { name, expires, password, types, most, folders = [] }) {
     checkShare({ expires, password });
+    checkRules({ types, most });
     return locked(async () => {
         const parts = parse(value);
         await folder(parts);
-        const made = await addShare({ name: titleOf(name) || "Send me your files", into: parts.join("/"), expires, password });
+        const made = await addShare({ name: titleOf(name) || "Send me your files", into: parts.join("/"), types, most, folders: await makeFolders(parts, folders), expires, password });
         if (!made) throw new FileError(409, "too_many_shares", "There are too many shares. Remove one first");
         return made;
     });
@@ -226,16 +262,20 @@ const MOST_RECEIVED_BYTES = 20 * 1024 ** 3;
 const MOST_ARRIVING = 20; // At the same time. What is not complete yet takes space too
 const arriving = new Map();
 /** Stores what a visitor sends. A name that is taken gets a number, so nobody learns what is there or replaces it. */
-export async function receive(one, req, wanted) {
+export async function receive(one, req, wanted, to) {
     const name = typeof wanted === "string" && cleanName(wanted);
     if (!name) throw new FileError(400, "bad_name", "This name cannot be used");
-    const parts = parse(one.into);
+    const asked = one.folders?.length ? one.folders.find((each) => each.key === to && each.into !== null) : one;
+    if (!asked) throw new FileError(409, "changed", "This folder is not asked for any more");
+    if (!takes(asked, name)) throw new FileError(415, "bad_type", "This kind of file is not asked for");
+    const most = mostOf(asked);
+    const parts = parse(asked.into);
     await folder(parts);
     const full = (bytes) => {
         if (one.received >= MOST_RECEIVED || one.receivedBytes + bytes > MOST_RECEIVED_BYTES) throw new FileError(409, "full", "This link has taken all the files it can");
     };
     const length = Number(req.headers["content-length"]) || 0;
-    if (length > config.MAX_FILE_SIZE) throw new FileTooLargeError();
+    if (length > most) throw new FileTooLargeError();
     full(length);
     const others = arriving.get(one.key) ?? 0;
     if (others >= MOST_ARRIVING) throw new FileError(429, "busy", "Too many files are arriving at once");
@@ -246,9 +286,9 @@ export async function receive(one, req, wanted) {
             const { size } = await fs.lstat(partial);
             full(size);
             await fs.rename(partial, path.join(place, await freeName(place, randomized(name))));
-            countReceived(one, size);
+            countReceived(one, size, asked);
             return { bytes: size };
-        }));
+        }), most);
     } finally {
         const left = arriving.get(one.key) - 1;
         if (left) arriving.set(one.key, left); else arriving.delete(one.key);

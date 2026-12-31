@@ -93,7 +93,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
     },
     'POST /api/shares/password': async ({ id, url, mark }) => ({ password: await passwords.get(id, url, mark) }),
     'POST /api/shares/add': locking(shares((kind, to, { paths, name, expires, password }) => kind.addShare(to, { paths, name, expires, password }))),
-    'POST /api/shares/ask': locking(shares((kind, to, { path: at, name, expires, password }) => kind.addRequest(to, { path: at ?? '', name, expires, password }))),
+    'POST /api/shares/ask': locking(shares((kind, to, { path: at, ...wish }) => kind.addRequest(to, { path: at ?? '', ...wish }))),
     'POST /api/shares/change': locking(shares((kind, to, { share, wish }) => kind.changeShare(to, share, wish)), (body) => body.wish),
     'POST /api/shares/remove': shares((kind, to, { share }) => kind.removeShare(to, share)),
     'POST /api/files/remove': files(async (kind, to, { path: at }) => { const trashed = await kind.remove(to, at ?? ''); return typeof trashed === 'string' ? { trashed } : {}; }),

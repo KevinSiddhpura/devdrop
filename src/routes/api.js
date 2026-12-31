@@ -60,13 +60,14 @@ router.post("/shares", express.json({ limit: "256kb" }), async (req, res) => {
     res.status(201).json(await share(paths, { name, expires, password }));
 });
 // The other way around: whoever has the link can put files into a folder. It is changed and removed like the others.
-router.post("/requests", json, async (req, res) => {
-    const { path, name, expires, password } = req.body ?? {};
-    res.status(201).json(await request(path, { name, expires, password }));
+const withFolders = express.json({ limit: "64kb" });
+router.post("/requests", withFolders, async (req, res) => {
+    const { path, name, expires, password, types, most, folders } = req.body ?? {};
+    res.status(201).json(await request(path, { name, expires, password, types, most, folders }));
 });
-router.put("/shares/:id", json, async (req, res) => {
-    const { name, off, expires, password } = req.body ?? {};
-    res.json(await editShare(req.params.id, { name, off, expires, password }));
+router.put("/shares/:id", withFolders, async (req, res) => {
+    const { name, off, expires, password, types, most, folders } = req.body ?? {};
+    res.json(await editShare(req.params.id, { name, off, expires, password, types, most, folders }));
 });
 router.delete("/shares/:id", async (req, res) => {
     await unshare(req.params.id);
