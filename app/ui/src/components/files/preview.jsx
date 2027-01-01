@@ -61,7 +61,7 @@ export function Preview({ id, items, first, picked, onTick, onOpen, onClose }) {
   useEffect(() => { const run = (e) => press.current(e); window.addEventListener('keydown', run); return () => window.removeEventListener('keydown', run); }, []);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent calm aria-describedby={undefined} className="flex h-[90vh] max-h-none w-[94vw] max-w-6xl flex-col gap-0 overflow-hidden p-0">
+      <DialogContent calm aria-describedby={undefined} className="h-[calc(100dvh-2rem)] max-w-none overflow-hidden">
         <header className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-1 border-b py-2 pr-16 pl-6">
           <DialogTitle className="min-w-0 flex-1 basis-40 truncate pr-0 text-lg" title={item.path}>{item.name}</DialogTitle>
           {items.length > 1 && <div className="flex items-center"><Tool label="File before" title={`File before (${arrow}left arrow)`} Icon={ChevronLeft} disabled={!here} onClick={() => step(-1)} /><span className="text-sm whitespace-nowrap text-muted-foreground tabular-nums">{num(here + 1)} of {num(items.length)}</span><Tool label="Next file" title={`Next file (${arrow}right arrow)`} Icon={ChevronRight} disabled={here === items.length - 1} onClick={() => step(1)} /></div>}

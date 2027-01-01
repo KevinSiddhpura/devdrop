@@ -7,7 +7,7 @@ import { forgetViews } from '@/lib/settings';
 import { api, ask, at, check, loadSaved, showError, tell, visit } from '@/lib/store';
 import { num, plural, size } from '@/lib/format';
 import { isCloud, kindOf, webOf } from '@/lib/kinds';
-import { Act, Note, Row } from '@/components/common/bits';
+import { Act, Note } from '@/components/common/bits';
 import { copyItem, MenuItems, offer } from '@/components/common/right-click';
 import { AddressDialog } from '@/components/files/address-dialog';
 import { ComputersDialog } from '@/components/files/dialogs';
@@ -15,7 +15,7 @@ import { EditDialog, GroupDialog, SignInDialog } from '@/components/connections/
 import { NewGroupDialog, ToGroupDialog } from '@/components/connections/groups';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const STATUS = { ok: ['Connected', 'text-good', 'border-good bg-good'], problem: ['Not connected', 'text-destructive', 'border-destructive'], locked: ['Needs its token', 'text-warn', 'border-warn'], unknown: ['Not checked yet', 'text-muted-foreground', 'border-input'] };
 /** How a connection is, as a small square. The words are always next to it. */
@@ -50,14 +50,14 @@ export const Fix = ({ c, on }) => (c.status !== 'locked' ? <Act busy="Checkingâ€
   : isCloud(c) ? <Button aria-label={`Sign in to ${c.name}`} onClick={() => on.signIn(c)}>Sign in</Button>
     : <Button aria-label={`Type the token of ${c.name}`} onClick={() => on.edit(c)}>Type token</Button>);
 
-const Fact = ({ name, children }) => <div className="grid gap-x-6 border-t py-2.5 first:border-t-0 @md:grid-cols-[9rem_minmax(0,1fr)]"><dt className="text-muted-foreground">{name}</dt><dd className="wrap-anywhere">{children}</dd></div>;
+const Fact = ({ name, children }) => <div className="grid gap-x-6 border-b py-2.5 @md:grid-cols-[9rem_minmax(0,1fr)]"><dt className="text-muted-foreground">{name}</dt><dd className="wrap-anywhere">{children}</dd></div>;
 /** Everything about one connection. */
 function AboutDialog({ c, on, onClose }) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent>
-      <DialogHeader><DialogTitle className="break-words">{c.name}</DialogTitle><DialogDescription className="flex items-center gap-2"><Mark c={c} /><Status c={c} /></DialogDescription></DialogHeader>
-      {c.problem && <Note kind="warn" title={c.problem.title} detail={c.problem.detail} fix={c.problem.fix} />}
-      <dl className="@container border-y">
+      <DialogHeader><DialogTitle>{c.name}</DialogTitle><DialogDescription className="flex items-center gap-2"><Mark c={c} /><Status c={c} /></DialogDescription></DialogHeader>
+      <DialogBody>{c.problem && <Note kind="warn" title={c.problem.title} detail={c.problem.detail} fix={c.problem.fix} />}
+      <dl className="grid gap-x-8 border-t @2xl:grid-cols-2">
         <Fact name={isCloud(c) ? 'Account' : 'Address'}><span className="select-all">{isCloud(c) ? c.account : c.address}</span></Fact>
         {c.about && !isCloud(c) && <Fact name="Files">{num(c.about.files)}</Fact>}
         {c.about && <Fact name="Space used">{isCloud(c) ? held(c) : size(c.about.size)}</Fact>}
@@ -65,8 +65,8 @@ function AboutDialog({ c, on, onClose }) {
         <Fact name={isCloud(c) ? 'Sign-in' : 'Token'}>{c.status === 'locked' ? (isCloud(c) ? 'Has to be done again' : 'Has to be typed again') : 'Encrypted on this computer'}</Fact>
         {c.group && <Fact name="Group">{c.group}</Fact>}
         <Fact name="Last checked">{c.at ? new Date(c.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not yet'}</Fact>
-      </dl>
-      <Row className="justify-end">{isCloud(c) ? copyButton('Copy account', c.account, 'Account copied') : copyButton('Copy address', c.address, 'Address copied')}<Button variant="outline" onClick={() => on.edit(c)}>Edit</Button><Button onClick={onClose}>Done</Button></Row>
+      </dl></DialogBody>
+      <DialogFooter>{isCloud(c) ? copyButton('Copy account', c.account, 'Account copied') : copyButton('Copy address', c.address, 'Address copied')}<Button variant="outline" onClick={() => on.edit(c)}>Edit</Button><Button onClick={onClose}>Done</Button></DialogFooter>
     </DialogContent></Dialog>
   );
 }

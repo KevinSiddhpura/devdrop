@@ -7,6 +7,7 @@ import { Act, ErrorNote, Field, Note, Segments, Todo } from '@/components/common
 import { Dots } from '@/components/common/pixels';
 import { FormDialog, Out } from '@/components/connections/dialogs';
 import { Button } from '@/components/ui/button';
+import { DialogColumns } from '@/components/ui/dialog';
 
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'long' });
 /** For a server that does HTTPS itself. It can only get a certificate that browsers know by changing the domain's records. */
@@ -47,7 +48,7 @@ function Entry({ type, name, value }) {
       <dt className="text-muted-foreground">Type</dt><dd>{type}</dd>
       {[['Name', name], ['Value', value]].map(([label, text]) => [
         <dt key={label} className="text-muted-foreground">{label}</dt>,
-        <dd key={`${label} itself`} className="flex flex-wrap items-center gap-3"><code className="select-all wrap-anywhere">{text}</code><Button type="button" size="sm" variant="outline" aria-label={`Copy the ${label.toLowerCase()} of the ${type} record`} onClick={() => copy(text)}><Copy aria-hidden="true" />Copy</Button></dd>,
+        <dd key={`${label} itself`} className="flex items-center gap-3"><code className="min-w-0 select-all wrap-anywhere">{text}</code><Button type="button" size="sm" variant="outline" aria-label={`Copy the ${label.toLowerCase()} of the ${type} record`} onClick={() => copy(text)}><Copy aria-hidden="true" />Copy</Button></dd>,
       ])}
     </dl>
   );
@@ -65,6 +66,7 @@ export function AddressDialog({ id, name, onClose }) {
   const certificate = now?.certificate;
   const host = domain.trim().toLowerCase().replace(/^https:\/\//, '').split(/[:/]/)[0];
   const has = Boolean(certificate?.host) && host === certificate.host;
+  const setup = !has || Boolean(certificate.problem); // Whether there's something to do for a certificate.
   const cloudflare = Boolean(certificate) && records === 'cloudflare';
   const any = records === 'other' && Boolean(certificate?.ways?.includes('duckdns'));
   const proof = cloudflare ? token.trim() && { token } : any && token.trim() && duck.trim() && { token, duck };
@@ -75,24 +77,25 @@ export function AddressDialog({ id, name, onClose }) {
   };
   const back = async () => { await api('address/use', { id, domain: null }); touch(); tell('Links use the server\'s address again'); onClose(); };
   return (
-    <FormDialog way={records} title={`Domain for links of ${name}`} about="Links can begin with a domain or subdomain of yours, such as files.example.com. Links you gave away before keep working." yes="Check and use it" busyText={proof ? 'Getting a certificate. This can take two minutes…' : 'Checking. This can take a minute…'} ready={Boolean(now && domain.trim() && (has || proof || (!cloudflare && !(any && (duck.trim() || token.trim())))))} onSave={save} onClose={onClose}>
+    <FormDialog size="lg" way={records} title={`Domain for links of ${name}`} about="Links can begin with a domain or subdomain of yours, such as files.example.com. Links you gave away before keep working." yes="Check and use it" busyText={proof ? 'Getting a certificate. This can take two minutes…' : 'Checking. This can take a minute…'} ready={Boolean(now && domain.trim() && (has || proof || (!cloudflare && !(any && (duck.trim() || token.trim())))))} onSave={save} onClose={onClose}>
       {!now && !error && <Dots />}
       <ErrorNote error={error} />
-      {now && <>
+      {now && <DialogColumns className={setup ? undefined : '@3xl:grid-cols-1'}><div>
         <p>Links begin with <strong className="wrap-anywhere">{now.url}</strong> now.{now.own && <> <Act type="button" size="sm" variant="outline" className="ml-2" onError={showError} onAct={back}>Use the server's address again</Act></>}</p>
         {now.near && <Note title="This server can only be reached from its own network" detail="Its links don't open anywhere else, and a domain doesn't change that." />}
         <Field label="Your domain or subdomain" placeholder="files.example.com" autoFocus value={domain} onChange={(e) => setDomain(e.target.value)} />
         {has && <Note title={`Its certificate is valid until ${day(certificate.until)}`} detail={certificate.problem ? `Renewing it didn't work: ${certificate.problem.detail || `${certificate.way === 'duckdns' ? 'DuckDNS' : 'Cloudflare'} doesn\'t accept the token any more, or the record is gone.`} Paste a new token below.` : 'It renews by itself.'} />}
-        {certificate && (!has || certificate.problem) && <div className="grid gap-2"><p>Where are the domain's DNS records?</p><Segments label="Where the domain's DNS records are" value={records} onChange={(next) => { setRecords(next); setToken(''); }} options={[['cloudflare', 'At Cloudflare'], ['other', 'Somewhere else']]} /></div>}
-        {cloudflare && (!has || certificate.problem) && <Cloudflare domain={domain} token={token} onToken={setToken} />}
+        {certificate && setup && <div className="grid gap-2"><p>Where are the domain's DNS records?</p><Segments label="Where the domain's DNS records are" value={records} onChange={(next) => { setRecords(next); setToken(''); }} options={[['cloudflare', 'At Cloudflare'], ['other', 'Somewhere else']]} /></div>}
+      </div>{setup && <div>
+        {cloudflare && <Cloudflare domain={domain} token={token} onToken={setToken} />}
         {certificate && !cloudflare && !any && <Note title="Browsers will show a warning first" detail="Update DevDrop on the server to get a certificate for a domain at any provider. Run sudo devdrop update there, or type upgrade in the console of its panel." />}
-        {any && (!has || certificate.problem) && <DuckDns name={duck} token={token} onName={setDuck} onToken={setToken} />}
-        {!cloudflare && (!has || certificate.problem || !certificate) && <div className="grid gap-3"><p className="font-medium">{any ? 'Where your domain\'s records are, add these two' : 'Where you bought the domain, add this DNS record first'}</p>
+        {any && <DuckDns name={duck} token={token} onName={setDuck} onToken={setToken} />}
+        {!cloudflare && <div className="grid gap-3"><p className="font-medium">{any ? 'Where your domain\'s records are, add these two' : 'Where you bought the domain, add this DNS record first'}</p>
           <Entry type={now.target.type} name={host || 'files.example.com'} value={now.target.value} />
           {any && <Entry type="CNAME" name={`_acme-challenge.${host || 'files.example.com'}`} value={`${duck.trim().toLowerCase().replace(/\.duckdns\.org$/, '') || 'my-files'}.duckdns.org`} />}
           <p className="text-sm text-muted-foreground">Many providers only want the part of the name in front of your domain, such as <code>files</code>{any && <> and <code>_acme-challenge.files</code></>}.{now.target.type === 'CNAME' && ' Some don\'t allow CNAME for the domain itself. Use a subdomain then.'}</p>
         </div>}
-      </>}
+      </div>}</DialogColumns>}
     </FormDialog>
   );
 }

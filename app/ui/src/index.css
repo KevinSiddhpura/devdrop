@@ -132,6 +132,9 @@ html:has(.screen) { scrollbar-gutter: auto; }
 @keyframes rise { from { transform: translateY(100%); } }
 .rise { animation: rise .3s var(--ease-settle); }
 
+/* Above a window, between the buttons of its footer. */
+body:has([data-slot='dialog-content'], [data-slot='alert-dialog-content']) .toast { right: 50%; bottom: 1.25rem; z-index: 60; translate: 50% 0; }
+
 /* A page comes up, and the things in a list follow each other. In a folder they come from the side you went to. */
 @keyframes page { from { opacity: 0; transform: translateY(10px); } }
 .page { animation: page .28s var(--ease-settle); }

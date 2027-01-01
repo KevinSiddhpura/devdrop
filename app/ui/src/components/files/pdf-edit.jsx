@@ -84,7 +84,7 @@ export function CommentDialog({ about, onClose }) {
   if (!about.editable) return <FormDialog title="Comment" yes="Close" ready onClose={onClose} onSave={async () => {}}><p className="whitespace-pre-wrap wrap-anywhere">{about.text}</p></FormDialog>;
   return (
     <FormDialog title={about.text ? 'Change the comment' : 'New comment'} about="Everybody who opens this PDF can read it." yes="Save comment" ready={text.trim() !== about.text.trim() && Boolean(text.trim() || about.text)} onClose={onClose} onSave={async () => about.save(text.trim())}>
-      <label className="grid gap-1.5">Comment<textarea autoFocus rows={5} maxLength={5000} className="w-full rounded-md border border-input bg-transparent px-3 py-2" value={text} onChange={(e) => setText(e.target.value)} /></label>
+      <label className="grid gap-1.5">Comment<textarea autoFocus rows={9} maxLength={5000} className="w-full rounded-md border border-input bg-transparent px-3 py-2" value={text} onChange={(e) => setText(e.target.value)} /></label>
       {about.text && <div><Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => { about.save(''); onClose(); }}>Delete the comment</Button></div>}
     </FormDialog>
   );
@@ -97,7 +97,7 @@ export function AddPagesDialog({ id, files, after, onAdd, onClose }) {
   const row = 'flex min-h-11 cursor-pointer items-center gap-3 border-t px-4 first:border-t-0 hover:bg-raised';
   return (
     <FormDialog title="Add pages" about={`Every page of another PDF is added after page ${after + 1}. That file stays as it is.`} yes="Add pages" busyText="Adding…" ready={Boolean(own || from)} onClose={onClose} onSave={async () => onAdd(own ? new Uint8Array(await own.arrayBuffer()) : (await read(id, from)).bytes)}>
-      {files.length > 0 && <div role="radiogroup" aria-label="PDF files in this folder" className="max-h-[35vh] overflow-y-auto border">{files.map((f) => <label key={f.path} className={row}><input type="radio" name="from" className="size-4 accent-(--to)" checked={!own && from === f.path} onChange={() => { setOwn(null); setFrom(f.path); }} /><span className="min-w-0 wrap-anywhere">{f.name}</span></label>)}</div>}
+      {files.length > 0 && <div role="radiogroup" aria-label="PDF files in this folder" className="border">{files.map((f) => <label key={f.path} className={row}><input type="radio" name="from" className="size-4 accent-(--to)" checked={!own && from === f.path} onChange={() => { setOwn(null); setFrom(f.path); }} /><span className="min-w-0 wrap-anywhere">{f.name}</span></label>)}</div>}
       <Row><Button type="button" size="sm" variant="outline" asChild><label className="cursor-pointer"><FilePlus aria-hidden="true" />{own ? own.name : 'Choose from this computer'}<input type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(e) => setOwn(e.target.files[0] ?? null)} /></label></Button></Row>
     </FormDialog>
   );

@@ -75,7 +75,7 @@ export function NewGroupDialog({ first, onClose }) {
   return (
     <FormDialog title="New group" about="Groups keep connections that belong together under one name." yes="Make group" ready={Boolean(name.trim() && ticked.size)} onClose={onClose} onSave={() => moveToGroup(saved.filter((c) => ticked.has(c.id)), name.trim())}>
       <Field label="Name" placeholder="Work" autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-      <fieldset className="grid gap-2"><legend className="mb-2">What goes in it</legend><div className="max-h-[35vh] overflow-y-auto border">{saved.map((c) => <label key={c.id} className={choice}><input type="checkbox" className="size-4 accent-(--to)" checked={ticked.has(c.id)} onChange={() => tick(c.id)} /><span className="min-w-0 flex-1 break-words">{c.name}</span>{c.group && <span className="text-sm text-muted-foreground">Now in {c.group}</span>}</label>)}</div></fieldset>
+      <fieldset className="grid gap-2"><legend className="mb-2">What goes in it</legend><div className="border">{saved.map((c) => <label key={c.id} className={choice}><input type="checkbox" className="size-4 accent-(--to)" checked={ticked.has(c.id)} onChange={() => tick(c.id)} /><span className="min-w-0 flex-1 break-words">{c.name}</span>{c.group && <span className="text-sm text-muted-foreground">Now in {c.group}</span>}</label>)}</div></fieldset>
     </FormDialog>
   );
 }
@@ -89,7 +89,7 @@ export function ToGroupDialog({ entry, onClose }) {
   const target = to === null ? name.trim() : to;
   return (
     <FormDialog title={`Move ${entry.name} to a group`} about={entry.group ? `It's in ${entry.group} now.` : 'It isn\'t in a group now.'} yes="Move" ready={target !== (entry.group ?? '') && (to !== null || Boolean(target))} onClose={onClose} onSave={() => moveToGroup([entry], target)}>
-      <div role="radiogroup" aria-label="Group" className="max-h-[40vh] overflow-y-auto border">{options.map(([value, label]) => <label key={String(value)} className={choice}><input type="radio" name="group" className="size-4 accent-(--to)" checked={to === value} onChange={() => setTo(value)} /><span className="min-w-0 break-words">{label}</span></label>)}</div>
+      <div role="radiogroup" aria-label="Group" className="border">{options.map(([value, label]) => <label key={String(value)} className={choice}><input type="radio" name="group" className="size-4 accent-(--to)" checked={to === value} onChange={() => setTo(value)} /><span className="min-w-0 break-words">{label}</span></label>)}</div>
       {to === null && <Field label="Name of the new group" placeholder="Work" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />}
     </FormDialog>
   );
