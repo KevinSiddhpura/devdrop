@@ -1,4 +1,8 @@
-// The page of a link works without this. It adds previews, a search, and dates the way the visitor writes them.
+// The page of a link works without this. It adds previews, sorting, a search, ticks for downloading only some of the files, and dates
+// the way the visitor writes them.
+import { beyond, inField, isCtrl, keyHelp } from "./keys.js";
+import { kindBox, kindOf, orderBox, sorted } from "./sorting.js";
+
 for (const time of document.querySelectorAll("time")) {
     const ends = new Date(time.dateTime);
     const soon = ends - Date.now() < 2 * 24 * 60 * 60 * 1000;
@@ -12,9 +16,10 @@ function make(tag, className, text = "") {
     return one;
 }
 
-// ---------- list or grid, and the search ----------
+// ---------- what to show, and how ----------
 const list = document.querySelector(".files");
 const tools = document.querySelector(".tools");
+const isShown = (li) => !li.hidden;
 if (tools) {
     const buttons = [...tools.querySelectorAll("[data-view]")];
     const use = (view) => {
@@ -33,12 +38,84 @@ if (tools) {
         use(one.dataset.view);
         try { localStorage.setItem(KEY, one.dataset.view); } catch { /* Then it's only for now */ }
     });
-    tools.querySelector("input")?.addEventListener("input", (e) => {
-        const wanted = e.target.value.trim().toLowerCase();
-        for (const one of list.children) one.hidden = !one.querySelector(".name").textContent.toLowerCase().includes(wanted);
-        document.querySelector(".nothing").hidden = Boolean(list.querySelector("li:not([hidden])"));
-    });
+    const [search, kinds, order] = ["input", ".kinds", ".order"].map((what) => tools.querySelector(what));
+    const all = [...list.children].map((li) => ({ li, name: li.dataset.name, folder: li.matches(".folder"), bytes: Number(li.dataset.bytes ?? 0), modified: Number(li.dataset.modified) }));
+    const fit = () => {
+        const wanted = search?.value.trim().toLowerCase() ?? "";
+        for (const one of all) one.li.hidden = !one.name.toLowerCase().includes(wanted) || Boolean(kinds.value && kindOf(one) !== kinds.value);
+        document.querySelector(".nothing").hidden = all.some((one) => isShown(one.li));
+        // What isn't shown isn't downloaded either
+        for (const li of list.querySelectorAll(".ticked")) if (!isShown(li)) tick([li], false);
+    };
+    const sort = () => list.append(...sorted(all, order.value).map((one) => one.li));
+    orderBox(order, { remember: "devdrop-order" });
+    kindBox(kinds, all);
+    if (order.value !== "name") sort(); // It comes that way
+    order.addEventListener("change", sort);
+    for (const [box, when] of [[kinds, "change"], [search, "input"]]) box?.addEventListener(when, fit);
     tools.hidden = false;
+}
+
+// ---------- downloading only some of it ----------
+const bar = document.querySelector(".bar");
+const [facts, get] = [bar?.querySelector(".facts"), bar?.querySelector(".button")];
+const [allFacts, allGet, allOf] = [facts?.textContent, get?.textContent, get?.getAttribute("href")];
+const ticked = () => [...list.querySelectorAll(".ticked")];
+const count = (n, what) => `${n.toLocaleString()} ${what}${n === 1 ? "" : "s"}`;
+function size(bytes) {
+    const i = bytes < 1 ? 0 : Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), 4);
+    return `${(bytes / 1024 ** i).toLocaleString(undefined, { maximumFractionDigits: i > 1 ? 1 : 0 })} ${["bytes", "KB", "MB", "GB", "TB"][i]}`;
+}
+let last = null; // With Shift, everything from there on is ticked
+function tick(some, on) {
+    for (const li of some) {
+        li.classList.toggle("ticked", on);
+        li.querySelector(".tickbox input").checked = on;
+    }
+    const now = ticked();
+    const files = now.filter((li) => !li.matches(".folder"));
+    const folders = now.length - files.length;
+    list.classList.toggle("some", now.length > 0);
+    facts.textContent = !now.length ? allFacts : `${[folders && count(folders, "folder"), files.length && `${count(files.length, "file")}, ${size(files.reduce((sum, li) => sum + Number(li.dataset.bytes), 0))}`].filter(Boolean).join(" and ")} ticked`;
+    get.textContent = now.length ? `Download ${now.length.toLocaleString()}` : allGet;
+    get.href = now.length === 1 ? now[0].querySelector(".get").href : allOf;
+}
+const between = (from, to) => {
+    const all = [...list.children].filter(isShown);
+    const [a, b] = [all.indexOf(from), all.indexOf(to)];
+    return a < 0 ? [to] : all.slice(Math.min(a, b), Math.max(a, b) + 1);
+};
+if (list?.children.length > 1) {
+    for (const li of list.children) {
+        const [box, input] = [make("label", "tickbox"), make("input")];
+        input.type = "checkbox";
+        input.setAttribute("aria-label", `Tick ${li.dataset.name}`);
+        box.append(input);
+        li.prepend(box);
+        input.addEventListener("click", (e) => { tick(e.shiftKey ? between(last, li) : [li], input.checked); last = li; });
+    }
+    // As in the app: a click opens, and once something is ticked, it ticks
+    list.addEventListener("click", (e) => {
+        const li = e.target.closest("li");
+        if (!e.target.closest(".open") || !(e.shiftKey || isCtrl(e) || ticked().length)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.shiftKey) tick(between(last, li), true); else tick([li], !li.matches(".ticked"));
+        last = li;
+    });
+    get.addEventListener("click", (e) => {
+        const some = ticked();
+        if (some.length < 2) return;
+        e.preventDefault();
+        // They come as one ZIP file, with their folders as they are here
+        const form = make("form");
+        Object.assign(form, { method: "post", action: `${list.dataset.base}/zip`, hidden: true });
+        const field = (name, value) => { const one = make("input"); Object.assign(one, { type: "hidden", name, value }); form.append(one); };
+        for (const li of some) field("at", li.dataset.at);
+        document.body.append(form);
+        form.submit();
+        form.remove();
+    });
 }
 
 // ---------- looking at a file ----------
@@ -91,16 +168,16 @@ if (only) {
 if (list?.querySelector("[data-look]")) {
     const viewer = make("dialog", "viewer");
     viewer.setAttribute("aria-label", "Preview");
-    const [top, close, steps, box, bar, facts, name, about, get] = [make("div", "top side"), make("button", "close", "Close"), make("div", "steps"), make("div", "box"), make("div", "tray bar side"), make("div", "facts"), make("h2"), make("p"), make("a", "button", "Download")];
+    const [top, close, steps, box, tray, words, name, about, save] = [make("div", "top side"), make("button", "close", "Close"), make("div", "steps"), make("div", "box"), make("div", "tray bar side"), make("div", "facts"), make("h2"), make("p"), make("a", "button", "Download")];
     const [back, place, on] = [make("button", "back"), make("span"), make("button", "on")];
     back.setAttribute("aria-label", "File before");
     on.setAttribute("aria-label", "Next file");
     place.setAttribute("aria-live", "polite");
     steps.append(back, place, on);
     top.append(steps, close);
-    facts.append(name, about);
-    bar.append(facts, get);
-    viewer.append(top, box, bar);
+    words.append(name, about);
+    tray.append(words, save);
+    viewer.append(top, box, tray);
     document.body.append(viewer);
 
     let files = [];
@@ -113,7 +190,7 @@ if (list?.querySelector("[data-look]")) {
         const { dataset } = files[now];
         name.textContent = dataset.name;
         about.textContent = dataset.about;
-        get.href = viewOf(files[now]).replace("/view/", "/get/");
+        save.href = viewOf(files[now]).replace("/view/", "/get/");
         place.textContent = `${now + 1} of ${files.length}`;
         back.disabled = now === 0;
         on.disabled = now === files.length - 1;
@@ -121,7 +198,7 @@ if (list?.querySelector("[data-look]")) {
     };
     list.addEventListener("click", (e) => {
         const link = e.target.closest("[data-look]");
-        if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (!link) return;
         e.preventDefault();
         files = [...list.querySelectorAll("li:not([hidden]) [data-look]")];
         steps.hidden = files.length < 2;
@@ -134,7 +211,9 @@ if (list?.querySelector("[data-look]")) {
     viewer.addEventListener("close", () => { going.abort(); box.replaceChildren(); });
     // On the whole page: what had the focus may be gone with the file before
     document.addEventListener("keydown", (e) => {
-        if (!viewer.open || e.target.closest(".cells") || e.altKey || e.shiftKey || document.fullscreenElement) return;
+        if (!viewer.open) return;
+        if (isCtrl(e) && e.key.toLowerCase() === "s") { e.preventDefault(); save.click(); return; }
+        if (e.target.closest(".cells") || e.altKey || e.shiftKey || document.fullscreenElement) return;
         const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
         if (!by) return;
         // The arrows alone skip in a film or a sound, before its own controls take them
@@ -153,4 +232,51 @@ if (list?.querySelector("[data-look]")) {
         const next = now - Math.sign(far);
         if (Math.abs(far) > 50 && files[next]) show(next);
     });
+}
+
+// ---------- the keyboard ----------
+if (list) {
+    const search = document.querySelector(".tools input");
+    const links = () => [...list.children].filter(isShown).map((li) => li.querySelector(".open"));
+    const canTick = list.children.length > 1;
+    let [typed, when] = ["", 0];
+    /** Goes to the next name that starts with what's typed quickly. */
+    const byLetter = (letter, from) => {
+        const before = Date.now() - when < 800 && typed !== letter ? typed : ""; // The same letter again goes on to the next one
+        [typed, when] = [before + letter, Date.now()];
+        const all = links();
+        const start = all.indexOf(from) + (before && from ? 0 : 1);
+        const to = [...all.slice(start), ...all.slice(0, start)].find((one) => one.parentElement.dataset.name.toLowerCase().startsWith(typed));
+        to?.focus();
+    };
+    addEventListener("keydown", (e) => {
+        if (e.defaultPrevented || e.isComposing || document.querySelector("dialog[open]")) return;
+        const done = (run) => { e.preventDefault(); if (!e.repeat) run(); };
+        const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        if (isCtrl(e) && key === "s") return done(() => get.click());
+        if (inField(e.target)) {
+            if (e.target === search && key === "Escape") { search.value = ""; search.dispatchEvent(new Event("input")); } else if (e.target === search && key === "ArrowDown") done(() => links()[0]?.focus());
+            return;
+        }
+        const li = e.target.closest(".files li");
+        const up = document.querySelector(".head nav a:last-of-type");
+        if (isCtrl(e)) { if (key === "a" && canTick && !e.shiftKey) done(() => tick([...list.children].filter(isShown), true)); return; }
+        if (up && (key === "Backspace" || (e.altKey && key === "ArrowUp"))) return done(() => up.click());
+        if (e.altKey) return;
+        if (key === "Escape" && ticked().length) done(() => tick([...list.children], false));
+        else if (key === "/" && search) done(() => search.focus());
+        else if (key === " " && e.target.matches(".open") && canTick) done(() => { tick([li], !li.matches(".ticked")); last = li; });
+        else if (["ArrowUp", "ArrowDown", "Home", "End"].includes(key) || (["ArrowLeft", "ArrowRight"].includes(key) && list.matches(".grid"))) {
+            const to = beyond(links(), li?.querySelector(".open"), key);
+            if (!to) return;
+            e.preventDefault();
+            to.focus();
+            if (e.shiftKey && li && canTick) tick(between(li, to.parentElement), true);
+        } else if (/^[\p{L}\p{N}]$/u.test(key)) byLetter(key, li?.querySelector(".open"));
+    });
+    keyHelp([
+        ["↑ or ↓", "Go from one to the next"], ["A letter", "Go to the next name that starts with it"], ["Enter", "Open"], ["Ctrl+S", "Download what’s ticked, or all of it"],
+        ...(canTick ? [["Space", "Tick or untick"], ["Shift+↑ or Shift+↓", "Tick several"], ["Ctrl+A", "Tick everything"], ["Esc", "Untick everything, or close"]] : []),
+        ["← or →", "File before or next file, in a preview"], ...(document.querySelector(".head nav") ? [["Backspace", "One folder up"]] : []), ...(search ? [["/", "Find a file"]] : [])
+    ]);
 }

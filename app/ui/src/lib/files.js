@@ -110,7 +110,12 @@ export async function unpackDrop(data) {
   for (const entry of entries) await look(entry, '');
   return { found, folders };
 }
-export const fromPicker = (list) => ({ found: [...list].map((file) => ({ file, path: file.name })), folders: [] });
+export function fromPicker(list) {
+  const found = [...list].map((file) => ({ file, path: file.webkitRelativePath || file.name }));
+  // A folder that was chosen comes as its files, which know where they are in it.
+  const folders = new Set(found.flatMap(({ path }) => path.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/'))));
+  return { found, folders: [...folders] };
+}
 
 /** Puts files on their way to a folder. If there's something with the same name already, it asks first. */
 export async function upload(id, folder, { found, folders }) {
@@ -173,7 +178,7 @@ export function carryOut(e, id, items) {
   e.dataTransfer.effectAllowed = 'move';
   if (items.length > 1 || one.type === 'folder' || one.online) return;
   e.dataTransfer.effectAllowed = 'copyMove';
-  e.dataTransfer.setData('DownloadURL', `application/octet-stream:${one.name.replaceAll(':', '_')}:${window.location.origin}/drag?${new URLSearchParams({ id, path: one.path })}`);
+  e.dataTransfer.setData('DownloadURL', `application/octet-stream:${(one.saveAs ?? one.name).replaceAll(':', '_')}:${window.location.origin}/drag?${new URLSearchParams({ id, path: one.path })}`);
 }
 /** What the page needs to know about things later, on another page or in another connection. */
 const brief = (items) => items.map(({ path, name, type, bytes, saveAs }) => ({ path, name, type, bytes, saveAs }));

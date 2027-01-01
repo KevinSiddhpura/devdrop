@@ -1,0 +1,113 @@
+/* The files that somebody is about to send: the same list on the page with one place for them, and on the one with several folders. */
+.naming { display: flex; align-items: center; min-height: 2.75rem; border: 1px solid #6d6e75; background: var(--raised); font-weight: 500; }
+.naming:focus-within { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+.naming:has([aria-invalid="true"]) { border-color: var(--wrong); }
+.naming input { flex: 1; align-self: stretch; padding: 0 0 0 0.9rem; border: 0; background: none; color: inherit; font: inherit; outline: 0; text-overflow: ellipsis; }
+.naming:has(input:read-only) { border-color: transparent; background: none; }
+.naming input:read-only { padding-left: 0; }
+.ending { padding-inline: 0.15rem 0.9rem; color: var(--soft); }
+.sent .size { color: #8fd694; }
+.refused :is(.mark, .naming) { opacity: 0.5; }
+.remove { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink); cursor: pointer; }
+.remove:hover { background: var(--ink); color: var(--dark); }
+.remove::before { content: ""; width: 1rem; height: 1rem; background: linear-gradient(currentColor 0 0) center / 100% 2px no-repeat, linear-gradient(currentColor 0 0) center / 2px 100% no-repeat; rotate: 45deg; }
+.toolbar .tickbox { width: 3.5rem; }
+.toolbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; min-height: 3rem; padding-right: 1.5rem; border-bottom: 1px solid var(--line); background: var(--stage); font-size: 0.9375rem; }
+.tickbox { display: grid; place-items: center; align-self: stretch; cursor: pointer; }
+.tickbox input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--blue); cursor: inherit; }
+.chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0; border: 0; font-variant-numeric: tabular-nums; }
+.chosen :is(button, select) { min-height: 2.25rem; padding-inline: 0.75rem; border: 1px solid #6d6e75; border-radius: 0; background: var(--bg); color: var(--ink); font: 500 0.9375rem Inter, sans-serif; cursor: pointer; }
+.chosen :is(button, select):hover { border-color: var(--ink); }
+.chosen select { max-width: 14rem; }
+.range { margin-left: auto; margin-right: 0.5rem; color: var(--soft); font-size: 0.875rem; }
+
+.mails { list-style: none; margin: 0; padding: 0; }
+.toolbar[hidden] + .mails { border-top: 1px solid var(--line); }
+.mails li { position: relative; display: grid; grid-template-columns: 3.5rem 2rem minmax(0, 1fr) auto; align-items: center; min-height: 3rem; padding-right: 1.5rem; border-bottom: 1px solid var(--line); background: #111216; }
+.mails .inner { content-visibility: auto; contain-intrinsic-height: auto 3rem; } /* A folder can have thousands */
+.mixed .mails li { grid-template-columns: 3.5rem 2rem auto minmax(0, 1fr) auto; }
+.mails li:hover { z-index: 1; background: var(--raised); box-shadow: inset 3px 0 0 var(--blue), 0 2px 8px #000; }
+.mails .ticked, .mails .ticked:hover { background: #1d2a40; }
+.mails .sent { background: none; }
+.mails .mark, .mails .mark b { width: 2rem; height: 2rem; }
+.mails .mark b { align-items: center; justify-content: center; padding: 0; font-size: 0.6875rem; }
+.label { display: none; max-width: 11rem; margin-left: 1rem; padding: 0.1rem 0.5rem; overflow: hidden; background: #33343b; font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
+.mixed .label { display: block; }
+.mails .naming { margin-left: 0.5rem; min-height: 2.25rem; border-color: transparent; background: none; font-weight: 600; }
+.mails .naming input { flex: 0 1 auto; max-width: 100%; field-sizing: content; padding-left: 0.5rem; }
+.mails .ending { padding-right: 0.5rem; }
+.mails .naming:focus-within { border-color: var(--blue); background: var(--stage); }
+.mails .naming:has([aria-invalid="true"]) { border-color: var(--wrong); }
+.mails .sent .naming { font-weight: 400; }
+.mails .refused .naming { color: var(--soft); opacity: 1; }
+.mails .size { padding-left: 1rem; font-size: 0.875rem; text-align: right; }
+.mails .wrong { color: var(--wrong); }
+.does { position: absolute; right: 0.75rem; display: flex; padding-left: 0.5rem; background: inherit; opacity: 0; }
+.mails li:is(:hover, :focus-within) .does { opacity: 1; }
+.sending .does, .sent .does, .sending .mails .tickbox input, .sent .tickbox input { visibility: hidden; }
+.mails .refused .rename { display: none; }
+/* What's wrong stays readable next to the buttons */
+.mails li:is(:hover, :focus-within) .size.wrong { padding-right: 5rem; }
+.mails .refused:is(:hover, :focus-within) .size.wrong { padding-right: 2.75rem; }
+.rename { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink); cursor: pointer; }
+.rename:hover { background: var(--ink); color: var(--dark); }
+.rename::before { content: ""; width: 1.05rem; height: 1.05rem; background: currentColor; clip-path: polygon(0 100%, 0 74%, 68% 6%, 94% 32%, 26% 100%); }
+
+.mails .mark { position: relative; }
+.mails .mark img { position: absolute; inset: 0; }
+/* A folder is one line, and opens to show what's in it */
+.bundle .mark b { background: var(--yellow); }
+.unfold { display: flex; align-items: center; gap: 0.75rem; justify-self: start; min-height: 2.75rem; max-width: 100%; margin-left: 0.5rem; padding: 0 0.5rem; border: 0; border-radius: 0; background: none; color: inherit; font: 650 1.0625rem Inter, sans-serif; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.unfold:hover { text-decoration: underline; text-decoration-color: var(--blue); text-underline-offset: 0.25em; }
+.unfold::after { content: ""; flex-shrink: 0; width: 0.5rem; height: 0.5rem; border: solid currentColor; border-width: 0 2px 2px 0; rotate: -45deg; }
+.unfold[aria-expanded="true"]::after { rotate: 45deg; }
+.mails .inner .mark { margin-left: 1rem; }
+.mails .inner .naming { margin-left: 1.5rem; }
+.within { flex: 0 1 auto; max-width: 45%; padding-left: 0.5rem; overflow: hidden; color: var(--soft); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.within:empty { display: none; }
+.within + input { padding-left: 0.15rem; }
+
+.bundle:is(:hover, :focus-within) .size { padding-right: 2.75rem; }
+
+/* Every line reads on a page of its own as in the one with folders */
+.check .place { width: 100%; max-width: 74rem; margin-inline: auto; }
+.check :is(.toolbar, .mails li) { background: var(--bg); }
+.check .mails li:hover { background: var(--raised); }
+.check .mails .ticked { background: #1d2a40; }
+.ask .toast { position: fixed; bottom: 6rem; }
+
+.toast { position: absolute; left: 1.25rem; bottom: 1.25rem; z-index: 4; display: flex; align-items: center; gap: 1rem; max-width: min(28rem, 100% - 2.5rem); background: var(--ink); color: var(--dark); font-size: 0.9375rem; box-shadow: 0 6px 28px #000c; }
+.toast span { padding: 0.75rem 0 0.75rem 1.1rem; overflow-wrap: anywhere; }
+.toast span:last-child { padding-right: 1.1rem; }
+.toast button { flex-shrink: 0; min-height: 2.75rem; padding-inline: 1.1rem; border: 0; background: none; color: #0b57d0; font: 600 0.9375rem Inter, sans-serif; cursor: pointer; }
+.toast button:hover { background: #dddcd7; }
+
+@media (hover: none) {
+    .bundle:is(:hover, :focus-within) .size { padding-right: 0; }
+    .does { position: static; opacity: 1; }
+    .rename { display: none; }
+    .mails li:is(:hover, :focus-within) .size.wrong, .mails .refused:is(:hover, :focus-within) .size.wrong { padding-right: 0; }
+}
+@media (max-width: 819px) {
+    .toolbar { padding-block: 0.4rem; }
+    .toolbar .tickbox { width: 3.25rem; }
+    .chosen select { max-width: 8.5rem; }
+    .mails li, .mixed .mails li { grid-template: auto auto / 3.25rem 2.5rem minmax(0, 1fr) auto auto; min-height: 4.25rem; padding: 0.5rem 0.5rem 0.5rem 0; }
+    .mails :is(.tickbox, .mark) { grid-row: 1 / 3; }
+    .mails .mark, .mails .mark b { width: 2.5rem; height: 2.5rem; }
+    .mails .naming { grid-area: 1 / 3 / 2 / 5; }
+    .mails .size { grid-area: 2 / 3; padding-left: 1.05rem; text-align: left; }
+    .label { grid-area: 2 / 4; margin: 0 0.5rem; }
+    .mails .does { position: static; grid-area: 1 / 5 / 3; opacity: 1; background: none; padding: 0; }
+    .rename, .sent .does { display: none; }
+    .mails li:is(:hover, :focus-within) .size.wrong, .mails .refused:is(:hover, :focus-within) .size.wrong { padding-right: 0; }
+    .toast, .ask .toast { position: fixed; top: 0.75rem; bottom: auto; }
+    .mails .unfold { grid-area: 1 / 3 / 2 / 5; }
+    .range { display: none; }
+    .toolbar { flex-wrap: wrap; padding-right: 0.75rem; }
+    .mails .inner .mark { margin-left: 0.5rem; }
+    .mails .inner .naming { margin-left: 1rem; }
+    .mails .inner .size { padding-left: 1.55rem; }
+    .bundle:is(:hover, :focus-within) .size { padding-right: 0; }
+}
+@media (prefers-reduced-motion: no-preference) { .toast > * { animation: show 0.2s; } }

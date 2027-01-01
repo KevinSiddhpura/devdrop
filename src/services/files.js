@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config/index.js";
-import { cleanName, isHidden, isOwn, splitExtension } from "../utils/helpers.js";
+import { cleanName, givenName, isHidden, isOwn, splitExtension } from "../utils/helpers.js";
 import { inside as isInside, key, whatIsWrong } from "./guard.js";
 import { followMove, forget, isOff, limit, limitsIn, linkOf, remember, unlimit } from "./links.js";
 import { locked } from "./lock.js";
@@ -83,6 +83,7 @@ const describe = (parts, stats) => {
         bytes: isFolder ? null : stats.size,
         modified: stats.mtime,
         version: isFolder ? null : versionOf(stats),
+        ...(!isFolder && givenName(parts.at(-1)) !== parts.at(-1) && { saveAs: givenName(parts.at(-1)) }),
         ...(isFolder ? { url: null } : linkOf(parts.join("/")))
     };
 };
@@ -195,7 +196,7 @@ export function share(paths, { name, expires, password }) {
         }
         // What is in a folder that is shared too comes along with it
         const items = [...new Set(all)].filter((one) => !all.some((other) => other !== one && one.startsWith(`${other}/`)));
-        const made = await addShare({ name: titleOf(name) || (items.length === 1 ? items[0].split("/").at(-1) : "Files for you"), items, expires, password });
+        const made = await addShare({ name: titleOf(name) || (items.length === 1 ? givenName(items[0].split("/").at(-1)) : "Files for you"), items, expires, password });
         if (!made) throw new FileError(409, "too_many_shares", "There are too many shares. Remove one first");
         return made;
     });
@@ -257,20 +258,51 @@ export function request(value, { name, expires, password, types, most, folders =
     });
 }
 // Nobody who gets such a link should be able to fill the whole server
-const MOST_RECEIVED = 1000;
+const MOST_RECEIVED = 5000;
 const MOST_RECEIVED_BYTES = 20 * 1024 ** 3;
 const MOST_ARRIVING = 20; // At the same time. What is not complete yet takes space too
 const arriving = new Map();
-/** Stores what a visitor sends. A name that is taken gets a number, so nobody learns what is there or replaces it. */
-export async function receive(one, req, wanted, to) {
+// Folders that visitors are sending, and what each is called here. All files of one go to the same place, and never into a folder that was there before.
+const bundles = new Map();
+const MOST_BUNDLES = 2000;
+/** The place for a file in a folder that a visitor sends, such as "Photos/2026". Missing folders are made. */
+async function bundlePlace(parts, [top, ...rest], known) {
+    const its = bundles.get(known);
+    const at = [...parts, its ?? top];
+    if (!its || !(await find(at))?.stats.isDirectory()) {
+        at[at.length - 1] = await freeName(await folder(parts), top, true);
+        await fs.mkdir(path.join(ROOT, ...at));
+        bundles.set(known, at.at(-1));
+        if (bundles.size > MOST_BUNDLES) bundles.delete(bundles.keys().next().value);
+    }
+    for (const part of rest) {
+        at.push(part);
+        const there = await find(at);
+        if (there?.stats.isFile()) throw new FileError(400, "bad_name", "A file already has the name of this folder");
+        if (!there) await fs.mkdir(path.join(ROOT, ...at));
+    }
+    return folder(at);
+}
+/** The names of the folders in `within`, as they can be stored. */
+function bundleParts(within, batch) {
+    if (within === undefined) return [];
+    if (typeof within !== "string" || !/^[\w-]{16,64}$/.test(batch)) throw new FileError(400, "bad_name", "This folder cannot be used");
+    const parts = within.split("/").map(cleanName);
+    if (!parts.every(Boolean)) throw new FileError(400, "bad_name", "This folder cannot be used");
+    return parts;
+}
+/** Stores what a visitor sends. A name that is taken gets a number, so nobody learns what is there or replaces it. What belongs to the same `batch` comes from one visitor. */
+export async function receive(one, req, { name: wanted, to, in: within, batch }) {
     const name = typeof wanted === "string" && cleanName(wanted);
     if (!name) throw new FileError(400, "bad_name", "This name cannot be used");
+    const inner = bundleParts(within, batch);
     const asked = one.folders?.length ? one.folders.find((each) => each.key === to && each.into !== null) : one;
     if (!asked) throw new FileError(409, "changed", "This folder is not asked for any more");
     if (!takes(asked, name)) throw new FileError(415, "bad_type", "This kind of file is not asked for");
     const most = mostOf(asked);
     const parts = parse(asked.into);
     await folder(parts);
+    if (inner.length) parse([...parts, ...inner, name].join("/") + "_".repeat(40)); // With room for a number or random characters
     const full = (bytes) => {
         if (one.received >= MOST_RECEIVED || one.receivedBytes + bytes > MOST_RECEIVED_BYTES) throw new FileError(409, "full", "This link has taken all the files it can");
     };
@@ -282,9 +314,9 @@ export async function receive(one, req, wanted, to) {
     arriving.set(one.key, others + 1);
     try {
         return await receivePartial(req, (partial) => locked(async () => {
-            const place = await folder(parts);
             const { size } = await fs.lstat(partial);
             full(size);
+            const place = inner.length ? await bundlePlace(parts, inner, `${one.key} ${asked.key} ${batch} ${key(inner[0])}`) : await folder(parts);
             await fs.rename(partial, path.join(place, await freeName(place, randomized(name))));
             countReceived(one, size, asked);
             return { bytes: size };
@@ -308,7 +340,7 @@ async function findShared({ items }, at) {
     if (!found) throw notFound();
     return { ...found, parts, name: parts.at(-1) };
 }
-const forVisitor = (at, name, stats) => ({ at, name, type: stats.isDirectory() ? "folder" : "file", bytes: stats.isDirectory() ? null : stats.size });
+const forVisitor = (at, name, stats) => ({ at, name: givenName(name), type: stats.isDirectory() ? "folder" : "file", bytes: stats.isDirectory() ? null : stats.size, modified: stats.mtime });
 const foldersFirst = (a, b) => (a.type === b.type ? a.name.localeCompare(b.name, "en", { numeric: true }) : a.type === "folder" ? -1 : 1);
 
 /** What a visitor sees: everything that is shared, or what is in one of its folders. */
@@ -321,7 +353,7 @@ export async function openShared(one, at = "") {
         return { items: all.filter(Boolean).sort(foldersFirst) };
     }
     const { place, parts, name, stats } = await findShared(one, at);
-    if (!stats.isDirectory()) return { name, place };
+    if (!stats.isDirectory()) return { name: givenName(name), place };
     const all = (await inside(place)).filter((entry) => !isLeftOut([...parts, entry.name], parts));
     const items = await inGroups(all, async (entry) => {
         const about = await statsOf(path.join(place, entry.name));
@@ -330,30 +362,39 @@ export async function openShared(one, at = "") {
     return { name, items: items.filter(Boolean).sort(foldersFirst) };
 }
 
-/** Everything in a share, or in one of its folders, with the names it has in a ZIP file. */
-export async function everythingIn(one, at = "") {
-    const all = [];
+/** Gives out names that are free in their folder. Two things can have the same one without what DevDrop or a disk added to tell them apart. */
+function namer() {
     const names = new Set();
-    for (const start of at === "" ? one.items.map((_, i) => String(i)) : [at]) {
-        const found = await findShared(one, start).catch(() => null);
-        if (!found) continue;
-        // Two things from different folders can have the same name
-        let { name } = found;
-        const { stem, ext } = splitExtension(name);
+    return (wanted, isFolder) => {
+        const { stem, ext } = isFolder ? { stem: wanted, ext: "" } : splitExtension(wanted);
+        let name = wanted;
         for (let n = 1; names.has(name.toLowerCase()); n++) name = `${stem}(${n})${ext}`;
         names.add(name.toLowerCase());
+        return name;
+    };
+}
+/** Everything in a share, or only what is at the addresses in `some`, with the names and folders it has in a ZIP file. */
+export async function everythingIn(one, some = one.items.map((_, i) => String(i))) {
+    const all = [];
+    const nameOf = namer();
+    for (const start of new Set(some.map((at) => parse(at).join("/")))) {
+        const found = await findShared(one, start).catch(() => null);
+        if (!found) continue;
         if (found.stats.isFile()) {
-            all.push({ name, place: found.place, bytes: found.stats.size, modified: found.stats.mtime });
+            all.push({ name: nameOf(givenName(found.name)), place: found.place, bytes: found.stats.size, modified: found.stats.mtime });
             continue;
         }
+        const name = nameOf(found.name, true);
         for await (const { parts, place, all: here } of walk(found.parts, found.place)) {
             if (isLeftOut(parts, found.parts)) continue;
             const folderName = [name, ...parts.slice(found.parts.length)].join("/");
-            all.push({ name: `${folderName}/`, place: null, bytes: 0, modified: new Date() });
-            const files = here.filter((entry) => entry.isFile() && !isLeftOut([...parts, entry.name], parts));
-            all.push(...(await inGroups(files, async (entry) => {
+            all.push({ name: `${folderName}/`, place: null, bytes: 0, modified: (await statsOf(place))?.mtime ?? new Date() });
+            const nameHere = namer();
+            for (const entry of here) if (entry.isDirectory()) nameHere(entry.name, true);
+            const files = here.filter((entry) => entry.isFile() && !isLeftOut([...parts, entry.name], parts)).map((entry) => ({ entry, as: nameHere(givenName(entry.name)) }));
+            all.push(...(await inGroups(files, async ({ entry, as }) => {
                 const stats = await statsOf(path.join(place, entry.name));
-                return stats?.isFile() && { name: `${folderName}/${entry.name}`, place: path.join(place, entry.name), bytes: stats.size, modified: stats.mtime };
+                return stats?.isFile() && { name: `${folderName}/${as}`, place: path.join(place, entry.name), bytes: stats.size, modified: stats.mtime };
             })).filter(Boolean));
         }
     }
@@ -373,8 +414,8 @@ export function createFolder(value) {
     });
 }
 
-async function freeName(place, wanted) {
-    const { stem, ext } = splitExtension(wanted);
+async function freeName(place, wanted, isFolder = false) {
+    const { stem, ext } = isFolder ? { stem: wanted, ext: "" } : splitExtension(wanted);
     for (let counter = 0; ; counter++) {
         const name = counter === 0 ? wanted : `${stem}(${counter})${ext}`;
         if (!(await exists(path.join(place, name)))) return name;

@@ -185,7 +185,7 @@ inBrowser('files are browsed, uploaded, moved, renamed, deleted and put back', a
   await dropOn(row(page, 'Photos'), [['in photos.txt', 'two']]);
   await soon(() => s.has('Photos/in photos.txt'), 'the file in Photos');
   // A name that's taken is asked about.
-  await page.locator('.browser input[type=file]').setInputFiles([{ name: 'dropped.txt', mimeType: 'text/plain', buffer: Buffer.from('newer') }]);
+  await page.locator('.browser input[type=file]:not([webkitdirectory])').setInputFiles([{ name: 'dropped.txt', mimeType: 'text/plain', buffer: Buffer.from('newer') }]);
   await page.getByRole('alertdialog').getByText('dropped.txt is there already').waitFor();
   await picture('files-taken');
   await button(page, 'Replace').click();
@@ -227,7 +227,7 @@ inBrowser('files are browsed, uploaded, moved, renamed, deleted and put back', a
   assert.equal(await page.getByRole('checkbox').count(), 2);
   await button(page, 'Back to the folder').click();
   await openIt(page, 'Photos');
-  await menu(page, 'New', 'Folder');
+  await menu(page, 'New', /^Folder/);
   await page.getByRole('dialog').getByLabel('Name').fill('Winter');
   await button(page.getByRole('dialog'), 'Make').click();
   await row(page, 'Winter').waitFor();
@@ -283,10 +283,10 @@ inBrowser('large and empty files go up', async (page, { open, links }) => {
   const s = await withFiles(links);
   await open('#/files');
   await row(page, 'Notes.md').waitFor();
-  await page.locator('.browser input[type=file]').setInputFiles([{ name: 'big.bin', mimeType: '', buffer: randomBytes(30_000_000) }]);
+  await page.locator('.browser input[type=file]:not([webkitdirectory])').setInputFiles([{ name: 'big.bin', mimeType: '', buffer: randomBytes(30_000_000) }]);
   await row(page, 'big.bin').waitFor();
   assert.equal(fs.statSync(path.join(s.files, 'big.bin')).size, 30_000_000);
-  await page.locator('.browser input[type=file]').setInputFiles([{ name: 'too big.bin', mimeType: '', buffer: Buffer.alloc(49_000_000) }, { name: 'ok.txt', mimeType: '', buffer: Buffer.from('') }]);
+  await page.locator('.browser input[type=file]:not([webkitdirectory])').setInputFiles([{ name: 'too big.bin', mimeType: '', buffer: Buffer.alloc(49_000_000) }, { name: 'ok.txt', mimeType: '', buffer: Buffer.from('') }]);
   await row(page, 'ok.txt').waitFor();
   assert.equal(s.has('ok.txt'), true);
 }, { skip: skipReal });
@@ -1183,8 +1183,25 @@ inBrowser('a folder and a file are shared with one link, and the page for them w
     assert.equal(file.suggestedFilename(), 'For Anna.zip');
     const inside = unzipSync(fs.readFileSync(await file.path()));
     assert.ok(inside['Notes.md'].length > 0 && Object.keys(inside).some((name) => name.startsWith('Photos/')));
+    // Some of it, sorted, and only with the keys.
+    await visit.getByLabel('Sort by').selectOption('name-down');
+    assert.deepEqual(await visit.locator('.files li').evaluateAll((all) => all.map((one) => one.dataset.name)), ['Photos', 'offer.pdf', 'Notes.md', 'list.xlsx', 'letter.docx']);
+    await visit.locator('.open', { hasText: 'Photos' }).focus();
+    await visit.keyboard.press('Space');
+    await visit.keyboard.press('n');
+    await visit.keyboard.press('Space');
+    await visit.getByText('1 folder and 1 file').waitFor();
+    await shot('visitor-ticked');
+    const [some] = await Promise.all([visit.waitForEvent('download'), visit.keyboard.press('Control+s')]);
+    const picked = Object.keys(unzipSync(fs.readFileSync(await some.path())));
+    assert.ok(picked.includes('Notes.md') && !picked.includes('offer.pdf') && picked.some((name) => name.startsWith('Photos/')));
+    await visit.keyboard.press('Escape');
+    await visit.getByLabel('Show', { exact: true }).selectOption('folder');
+    assert.equal(await visit.locator('.files li:visible').count(), 1);
     await visit.locator('.open', { hasText: 'Photos' }).click();
     await visit.getByRole('heading', { name: 'Photos' }).waitFor();
+    await visit.keyboard.press('Backspace');
+    await visit.getByRole('heading', { name: 'For Anna' }).waitFor();
     assert.deepEqual(refused, []);
   } finally { await guest.close(); }
   // It's marked in the folder, and can be shown alone.
@@ -1198,7 +1215,7 @@ inBrowser('a folder and a file are shared with one link, and the page for them w
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Shared' }).click();
   const list = page.getByRole('region', { name: 'Shared', exact: true });
   const one = list.getByRole('listitem', { name: 'For Anna' });
-  await one.getByText('1 time, 1 download').waitFor();
+  await one.getByText('1 time, 2 downloads').waitFor();
   await list.getByRole('listitem', { name: 'server.js' }).waitFor();
   await picture('shared');
   // The password can be copied again later: in the list, in its menu and where it's changed.
@@ -1214,7 +1231,7 @@ inBrowser('a folder and a file are shared with one link, and the page for them w
   await page.keyboard.press('Escape');
   await page.getByRole('dialog', { name: 'For Anna' }).waitFor({ state: 'detached' });
   await page.setViewportSize({ width: 480, height: 700 });
-  await one.getByText('1 time, 1 download').waitFor();
+  await one.getByText('1 time, 2 downloads').waitFor();
   await fits(page);
   await picture('shared-small');
   await page.setViewportSize({ width: 1280, height: 820 });
@@ -1296,12 +1313,12 @@ inBrowser('a link asks for several folders, each with its own rules, and they ar
     const shown = visit.getByRole('region', { name: 'Passport' });
     await shown.getByText('Both sides, in colour').waitFor();
     const file = (name, bytes) => ({ name, mimeType: '', buffer: Buffer.alloc(bytes, 1) });
-    await shown.locator('input[type=file]').setInputFiles([file('front.pdf', 60_000), file('huge.pdf', 200_000), file('letter.docx', 10)]);
+    await shown.locator('input:not([webkitdirectory])[type=file]').setInputFiles([file('front.pdf', 60_000), file('huge.pdf', 200_000), file('letter.docx', 10)]);
     await button(visit, 'Send 1 file').waitFor();
     await shot('visitor-folders');
     await button(shown, 'Take out huge.pdf').click();
     // Something in the wrong folder is moved, dragged, or taken out and put back.
-    await shown.locator('input[type=file]').setInputFiles([file('plan.DWG', 10), file('sketch.psd', 10)]);
+    await shown.locator('input:not([webkitdirectory])[type=file]').setInputFiles([file('plan.DWG', 10), file('sketch.psd', 10)]);
     await shown.getByLabel('Tick plan.DWG').check();
     await shown.getByLabel('Move to another folder').selectOption('Drawings');
     await button(visit, 'Send 2 files').waitFor();
@@ -1327,6 +1344,21 @@ inBrowser('a link asks for several folders, each with its own rules, and they ar
     await folders.getByRole('link', { name: 'Drawings' }).click(); // It stays open, for more
     await visit.getByRole('region', { name: 'Drawings' }).getByText('Choose files').waitFor();
     assert.ok(s.has('Invoices/Drawings/first idea.psd') && !s.has('Invoices/Passport/letter.docx'));
+    // A whole folder is one line. What doesn't fit in it stays here, and the rest keeps its place.
+    const home = tempDir();
+    fs.mkdirSync(path.join(home, 'House', 'Floors'), { recursive: true });
+    for (const [name, text] of [['roof.psd', 'roof'], ['Floors/first.dwg', 'first'], ['Floors/list.txt', 'list'], ['Thumbs.db', 'x']]) fs.writeFileSync(path.join(home, 'House', name), text);
+    const drawings = visit.getByRole('region', { name: 'Drawings' });
+    await drawings.locator('input[webkitdirectory]').setInputFiles(path.join(home, 'House'));
+    await drawings.getByText('1 of 3 files can’t be sent').waitFor();
+    await visit.getByLabel('Tick House').press('Enter');
+    await visit.getByLabel('Name of list.txt').waitFor();
+    await shot('visitor-folder-inside');
+    await drawings.getByLabel('Sort by').selectOption('name-down');
+    assert.deepEqual(await drawings.locator('.mails .inner input[type=text], .mails .inner .naming input').evaluateAll((all) => all.map((one) => one.value)), ['roof', 'list', 'first']);
+    await visit.keyboard.press('Control+Enter');
+    await folders.getByRole('link', { name: /^Sent/ }).getByText('5').waitFor();
+    assert.ok(s.has('Invoices/Drawings/House/roof.psd') && s.has('Invoices/Drawings/House/Floors/first.dwg') && !s.has('Invoices/Drawings/House/Floors/list.txt'));
     assert.ok(s.has('Invoices/Passport/front.pdf') && s.has('Invoices/Drawings/plan.DWG') && !s.has('Invoices/Passport/huge.pdf'));
   } finally { await guest.close(); }
 
@@ -1370,7 +1402,7 @@ inBrowser('others put files into a folder with a link, without seeing what is in
     await visit.getByRole('heading', { name: 'Your invoices, please' }).waitFor();
     assert.ok(!(await visit.content()).includes('2026-11.pdf'), 'what is there stays unknown');
     const pdf = (name, buffer) => ({ name, mimeType: 'application/pdf', buffer });
-    await visit.locator('.drop input').setInputFiles([pdf('scan 1.pdf', Buffer.alloc(120_000, 1)), pdf('2026-11.pdf', Buffer.from('another one')), pdf('private.pdf', Buffer.from('not this one')), { name: '.env', mimeType: '', buffer: Buffer.from('A=1') }]);
+    await visit.locator('.drop input:not([webkitdirectory])').setInputFiles([pdf('scan 1.pdf', Buffer.alloc(120_000, 1)), pdf('2026-11.pdf', Buffer.from('another one')), pdf('private.pdf', Buffer.from('not this one')), { name: '.env', mimeType: '', buffer: Buffer.from('A=1') }]);
     // Nothing is sent before they checked it: a name can be changed, and a file taken out.
     await visit.getByRole('heading', { name: 'Check your files' }).waitFor();
     const name = visit.getByLabel('Name of scan 1.pdf');
@@ -1405,8 +1437,15 @@ inBrowser('others put files into a folder with a link, without seeing what is in
   await menu(page, 'More for Your invoices, please', 'Show the folder');
   await row(page, 'march.pdf').waitFor();
   // A name can begin with a dot, and settings open as text.
-  await page.locator('.browser input[type=file]').setInputFiles(['.env.local', '.gitignore'].map((n) => ({ name: n, mimeType: '', buffer: Buffer.from('COLOR=blue\n') })));
+  await page.locator('.browser input[type=file]:not([webkitdirectory])').setInputFiles(['.env.local', '.gitignore'].map((n) => ({ name: n, mimeType: '', buffer: Buffer.from('COLOR=blue\n') })));
   for (const n of ['.env', '.env.local', '.gitignore']) await row(page, n).waitFor();
+  const home = tempDir();
+  fs.mkdirSync(path.join(home, 'Taxes', '2026'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'Taxes', '2026', 'form.txt'), 'form');
+  const chooser = page.waitForEvent('filechooser');
+  await menu(page, 'New', 'Upload a folder');
+  await (await chooser).setFiles(path.join(home, 'Taxes'));
+  await soon(() => s.has('Invoices/Taxes/2026/form.txt'), 'the folder');
   await picture('files-dot');
   await openIt(page, '.env.local');
   await page.locator('.cm-content').getByText('COLOR=blue').waitFor();

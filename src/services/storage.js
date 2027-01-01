@@ -33,11 +33,11 @@ export async function ensureDirs() {
     }
 }
 
-/** With RANDOM_NAMES, adds characters that nobody can guess. */
+/** With RANDOM_NAMES, adds characters that nobody can guess. `givenName` takes them away again for a download. */
 export function randomized(name) {
     if (!config.RANDOM_NAMES) return name;
     const { stem, ext } = splitExtension(name);
-    return `${stem}-${randomBytes(9).toString("base64url")}${ext}`;
+    return `${stem}~${randomBytes(9).toString("base64url")}${ext}`;
 }
 
 /** Creates an empty file under the first free name, so two uploads never share one. */

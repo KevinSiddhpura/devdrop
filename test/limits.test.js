@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { givenName } from "../src/utils/helpers.js";
 import { ADMIN, startApp } from "./helpers.js";
 
 const { request, put } = await startApp({
@@ -13,14 +14,26 @@ const from = (ip, token) => request("/storage", { token, headers: { "X-Forwarded
 
 test("random names keep the original name and extension", async () => {
     const { name } = await (await put("shot.png", "x")).json();
-    assert.match(name, /^shot-[\w-]{12}\.png$/);
+    assert.match(name, /^shot~[\w-]{12}\.png$/);
 });
 
 test("the app's uploads get random names too, but replacing keeps the link", async () => {
     const send = async (name, conflict) => (await (await request(`/api/content?path=${encodeURIComponent(name)}&conflict=${conflict}`, { method: "PUT", token: ADMIN, body: "x" })).json()).name;
     const name = await send("app.png", "fail");
-    assert.match(name, /^app-[\w-]{12}\.png$/);
+    assert.match(name, /^app~[\w-]{12}\.png$/);
     assert.equal(await send(name, "replace"), name);
+});
+
+test("a download has the name that the file was given", async () => {
+    const owner = (method, url, body) => request(`/api/${url}`, { method, token: ADMIN, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+    await owner("POST", "folders", { path: "Names" });
+    for (let i = 0; i < 2; i++) await request("/api/content?path=Names%2Fplan.v2.pdf&conflict=fail", { method: "PUT", token: ADMIN, body: "x" });
+    const { items } = await (await request("/api/items?path=Names", { token: ADMIN })).json();
+    assert.deepEqual(items.map((one) => one.saveAs), ["plan.v2.pdf", "plan.v2.pdf"]);
+    const { url } = await (await owner("POST", "shares", { paths: ["Names"] })).json();
+    const zip = Buffer.from(await (await request(`${new URL(url).pathname}/zip`, { headers: { "X-Forwarded-For": "192.0.2.9" } })).arrayBuffer()).toString("latin1");
+    assert.ok(zip.includes("Names/plan.v2.pdf") && zip.includes("Names/plan.v2(1).pdf") && !zip.includes("~"));
+    for (const name of ["a~b.txt", "~wRD0001.tmp", "report~final-draft-2.pdf"]) assert.equal(givenName(name), name);
 });
 
 test("uploads are limited", async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Ellipsis, Folder, FolderInput, FolderPlus, Eye, History, Inbox, KeyRound, ListChecks, ListFilter, PanelRight, Pencil, Plus, QrCode, Share2, Star, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, ClipboardPaste, Copy, Download, File, Files, Ellipsis, Folder, FolderInput, FolderPlus, FolderUp, Eye, History, Inbox, KeyRound, ListChecks, ListFilter, PanelRight, Pencil, Plus, QrCode, Share2, Star, Scissors, SquarePen, Trash2, Upload, X } from 'lucide-react';
 import { cn } from 'cn';
 import { api, at, set, showError, useApp, visit } from '@/lib/store';
 import { change, setView, useSettings, viewOf } from '@/lib/settings';
@@ -105,6 +105,7 @@ function Browser({ connection, path, text }) {
   const [over, setOver] = useState(null); // The folder that something is held above.
   const [bringing, setBringing] = useState(false); // Whether that comes from the computer.
   const picker = useRef(null);
+  const folderPicker = useRef(null);
   const into = useRef(path); // Where what's picked goes.
   const last = useRef(null); // What was chosen last. With Shift, everything from there on is chosen.
 
@@ -227,7 +228,7 @@ function Browser({ connection, path, text }) {
     ]);
   };
 
-  const choose = (folder) => { into.current = folder; picker.current.click(); };
+  const choose = (folder, by = picker) => { into.current = folder; by.current.click(); };
   const files = () => [...SORTS.map((sort) => ({ label: sort.label[0].toUpperCase() + sort.label.slice(1), Icon: sort.Icon, run: () => setNaming({ kind: 'file', sort }) })), { label: 'Another kind…', Icon: File, run: () => setNaming({ kind: 'file' }) }];
   /** For a folder itself: one in the path above the list, or the empty space in the open one. */
   const folderMenu = (folder) => [
@@ -235,6 +236,7 @@ function Browser({ connection, path, text }) {
     canPaste(id, folder) && { label: `Paste ${clip.items.length === 1 ? clip.items[0].name : `${num(clip.items.length)} things`}`, keys: folder === path ? 'Ctrl+V' : undefined, Icon: ClipboardPaste, run: () => paste(id, folder) },
     { label: 'New folder', keys: folder === path ? 'Ctrl+Shift+N' : undefined, Icon: FolderPlus, run: () => setNaming({ kind: 'folder', folder }) },
     { label: 'Upload files', keys: folder === path ? 'Ctrl+U' : undefined, Icon: Upload, run: () => choose(folder) },
+    { label: 'Upload a folder', keys: folder === path ? 'Ctrl+Shift+U' : undefined, Icon: FolderUp, run: () => choose(folder, folderPicker) },
     connection.does.shares && { label: 'Ask for files…', Icon: Inbox, run: () => setAsking(folder) },
   ];
   const emptyMenu = () => (found ? [] : [...folderMenu(path), { label: 'New file', Icon: File, items: files() }, null, rows.length > 0 && { label: 'Choose everything', keys: 'Ctrl+A', Icon: ListChecks, run: all }, null, ...VIEWS.filter(([v]) => v !== view).map(([v, label, Icon]) => ({ label: `Show as ${label.toLowerCase()}`, Icon, run: () => setView(id, path, v) }))]).filter((x) => x !== false);
@@ -275,6 +277,7 @@ function Browser({ connection, path, text }) {
     const done = (run) => { e.preventDefault(); if (!e.repeat) run(); };
     const key = e.key.toLowerCase();
     if (isCtrl(e) && !found && key === 'n' && e.shiftKey) { done(() => setNaming({ kind: 'folder' })); return; }
+    if (isCtrl(e) && !found && key === 'u' && e.shiftKey) { done(() => choose(path, folderPicker)); return; }
     const free = el === document.body || el.id === 'main';
     if (!free && !whole.current.contains(el)) return;
     const face = el.closest('[data-open]');
@@ -325,8 +328,8 @@ function Browser({ connection, path, text }) {
     <section ref={whole} aria-label={name} className="browser">
       <div className="part-bar flex min-h-11 shrink-0 items-center justify-between gap-4 px-6 py-1"><h2 className="label wrap-anywhere">{name}</h2>{items && !found && <div className="label text-right text-muted-foreground">{plural(items.length, 'thing')}</div>}<span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-px bg-border" /></div>
       <div className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
-        <input ref={picker} type="file" multiple hidden onChange={(e) => { const list = fromPicker(e.target.files); e.target.value = ''; add(into.current, list); }} />
-        <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline"><Plus aria-hidden="true" />New<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={[{ label: 'Folder', keys: 'Ctrl+Shift+N', Icon: FolderPlus, run: () => setNaming({ kind: 'folder' }) }, { label: 'Upload files', keys: 'Ctrl+U', Icon: Upload, run: () => choose(path) }, connection.does.shares && { label: 'Ask for files…', Icon: Inbox, run: () => setAsking(path) }, null, ...files()]} /></DropdownMenuContent></DropdownMenu>
+        {[[picker, undefined], [folderPicker, '']].map(([ref, folder]) => <input key={String(folder)} ref={ref} type="file" multiple hidden webkitdirectory={folder} onChange={(e) => { const list = fromPicker(e.target.files); e.target.value = ''; add(into.current, list); }} />)}
+        <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="outline"><Plus aria-hidden="true" />New<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><MenuItems items={[{ label: 'Folder', keys: 'Ctrl+Shift+N', Icon: FolderPlus, run: () => setNaming({ kind: 'folder' }) }, { label: 'Upload files', keys: 'Ctrl+U', Icon: Upload, run: () => choose(path) }, { label: 'Upload a folder', keys: 'Ctrl+Shift+U', Icon: FolderUp, run: () => choose(path, folderPicker) }, connection.does.shares && { label: 'Ask for files…', Icon: Inbox, run: () => setAsking(path) }, null, ...files()]} /></DropdownMenuContent></DropdownMenu>
         <div className="ml-auto flex items-center">
           <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant={filtered ? 'outline' : 'ghost'} className={cn(filtered && 'border-to')}><ListFilter aria-hidden="true" />{filtered ? saidOf(filter) : 'Filter'}</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><MenuItems items={[...(connection.does.shares ? filters('shared', { yes: 'Shared with a link' }) : []), null, ...filters('kind', KINDS), null, ...filters('since', SINCE)]} /></DropdownMenuContent></DropdownMenu>
           {filtered && act('Show everything again', X, () => setFilter({}))}

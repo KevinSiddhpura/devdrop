@@ -139,6 +139,26 @@ test("everything comes as a ZIP file that is as long as announced", async () => 
     assert.equal((await one.arrayBuffer()).byteLength, Number(one.headers.get("content-length")));
 });
 
+test("only what was ticked comes, with its folders", async () => {
+    await folder("pick");
+    await folder("pick/Plans");
+    await folder("pick/Plans/old");
+    for (const name of ["a.txt", "b.txt", "Plans/c.txt", "Plans/old/d.txt"]) await send(`pick/${name}`, name);
+    await send("pick/hidden.txt", "x");
+    await api("PUT", "link", { path: "pick/hidden.txt", off: true });
+    const { url } = await share(["pick"], { password: "sesame" });
+    const { cookie } = await unlock(url, "sesame");
+    const pick = (some, pass = cookie) => request(`${at(url)}/zip`, { method: "POST", body: new URLSearchParams(some.map((one) => ["at", one])), headers: { ...(pass && { cookie: pass }) } });
+    const res = await pick(["0/a.txt", "0/Plans", "0/Plans", "0/hidden.txt"]);
+    assert.match(res.headers.get("content-disposition"), /pick\.zip$/);
+    const place = path.join(uploads, "../pick.zip");
+    fs.writeFileSync(place, Buffer.from(await res.arrayBuffer()));
+    const names = execFileSync("python3", ["-I", "-c", "import sys, zipfile\nprint('\\n'.join(sorted(zipfile.ZipFile(sys.argv[1]).namelist())))", place], { encoding: "utf8" }).trim().split(/\r?\n/);
+    assert.deepEqual(names, ["Plans/", "Plans/c.txt", "Plans/old/", "Plans/old/d.txt", "a.txt"]);
+    assert.equal((await pick(["0/a.txt"], null)).status, 401);
+    for (const wrong of [[], ["0/../notes.txt"], ["../notes.txt"]]) assert.equal((await pick(wrong)).status, 404, String(wrong));
+});
+
 test("a share follows its files, and a new file with an old name is not shared", async () => {
     await folder("move");
     await send("move/a.txt", "one");

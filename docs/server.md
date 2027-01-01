@@ -12,7 +12,7 @@ Settings come from `.env` or from real environment variables, which win. Restart
 | `UPLOAD_TOKEN` | none | Can only upload. Used in the ShareX file when set, and good for scripts and bots |
 | `DOMAIN` | `http://localhost:PORT` | Public address, used in the links that uploads return |
 | `HTTPS` | `false` | `true` makes DevDrop do HTTPS itself, with [its own certificate](#its-own-certificate). `auto` does so unless `DOMAIN` has another port than DevDrop, which means that a web server is in front |
-| `RANDOM_NAMES` | `false` | Adds random characters to file names so that links cannot be guessed. Setup turns this on |
+| `RANDOM_NAMES` | `false` | Adds `~` and random characters to file names so that links cannot be guessed. Shared links and the app leave them out of a download. Setup turns this on |
 | `PORT` | `3000` | Port to listen on. `SERVER_PORT` wins over it, for Pterodactyl |
 | `HOST` | `0.0.0.0` | Network address to listen on |
 | `TRUST_PROXY` | `0` | Number of proxies in front of DevDrop |
