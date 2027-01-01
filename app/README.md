@@ -13,15 +13,15 @@ Everything DevDrop keeps is in the `data` folder next to `DevDrop.exe`. To move 
 ### Files
 
 - A click opens something. Tick one thing, and a click ticks others too. The eye shows a preview. Right-click for everything else.
-- Drag files in from your computer, between folders, or onto another connection to copy them there. Drag a file out of the window to put a copy on the desktop or in a folder of Windows. Some other programs take it too.
+- Drag files and folders in from your computer, or choose **Upload files** or **Upload a folder** under **New**. You can also drag them between folders, or onto another connection to copy them there. Drag a file out of the window to put a copy on the desktop or in a folder of Windows. Some other programs take it too.
 - PowerPoint, LibreOffice, RTF and old Word and Excel files open for reading, without Office on your computer.
 - PDFs, pictures, films and music open in the app. PDFs can be marked up, signed and filled in, and their pages moved, added or deleted. Text that's already in a PDF can't be rewritten, and a change makes a digital signature in it invalid.
 - Ctrl+K searches everywhere, or in one connection. In **Files**, Ctrl+F searches the folder you're in and everything below it.
 - The star next to a file or folder keeps it in the list on the left. **Add** in that list makes a new connection, and the menu of a connection changes or removes it.
 - **Older versions** in the menu of a file shows what it was before: look at it, download it or put it back. Your own server keeps them for 30 days, Google Drive and OneDrive decide for themselves.
 - The **Home** page has a block for each connection, and starts what you do most: uploading, capturing, copying text from the screen and asking for files. Below that is what you opened lately, and next to it what you starred, how much space is used and what you share now.
-- On your own server, **Share** puts folders or several files behind one link, with a password and an end date. Whoever gets it sees a page with everything, can look at the files and download them. The **Shared** page lists every link from all your servers: search it, filter it, see how often something was opened, change it or stop it.
-- On your own server, **New** and **Ask for files** make a link where others put files into a folder of yours. They can't see what's in it. You can choose which kinds of files fit and how large they can be, and ask for several folders, each with rules and a note of its own.
+- On your own server, **Share** puts folders or several files behind one link, with a password and an end date. Whoever gets it sees a page with everything, can look at the files, sort them, and download all or only some of them, with their folders. The **Shared** page lists every link from all your servers: search it, filter it, see how often something was opened, change it or stop it.
+- On your own server, **New** and **Ask for files** make a link where others put files and whole folders into a folder of yours. They can't see what's in it. You can choose which kinds of files fit and how large they can be, and ask for several folders, each with rules and a note of its own.
 - **Domain for links** uses your own domain. For all of this, the server has to be as new as the app.
 - Windows tells you when somebody uses one of your links, or when a long upload is done while you do something else. **Settings** turns that off, and starts DevDrop with Windows if you like.
 - What you delete goes to the trash, on your own server for 30 days.

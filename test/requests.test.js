@@ -98,3 +98,21 @@ test("only links that ask for files can have folders", async () => {
     assert.equal((await api("PUT", `shares/${one.id}`, { types: ["pdf"] })).body.types, undefined);
     assert.equal((await api("PUT", "shares/nothing", { types: ["pdf"] })).status, 404);
 });
+
+test("a folder arrives as it was, and never in one that was there already", async () => {
+    await api("POST", "folders", { path: "Sent" });
+    await api("POST", "folders", { path: "Sent/Flat 1.5" });
+    const { body: one } = await api("POST", "requests", { path: "Sent", types: ["photos"] });
+    const cookie = (await request(at(one.url))).headers.get("set-cookie").split(";")[0];
+    const batch = "a".repeat(32);
+    const put = async (name, within, by = batch) => (await request(`${at(one.url)}/put?${new URLSearchParams({ name, in: within, batch: by })}`, { method: "PUT", body: "1", headers: { cookie } })).status;
+    assert.deepEqual(await Promise.all([put("a.jpg", "Flat 1.5"), put("b.jpg", "Flat 1.5/Bath: old/2026"), put("a.jpg", "Flat 1.5/Bath: old")]), [201, 201, 201]);
+    const files = fs.readdirSync(path.join(uploads, "Sent"), { recursive: true }).map((name) => name.split(path.sep).join("/")).sort();
+    assert.deepEqual(files, ["Flat 1.5", "Flat 1.5(1)", "Flat 1.5(1)/Bath_ old", "Flat 1.5(1)/Bath_ old/2026", "Flat 1.5(1)/Bath_ old/2026/b.jpg", "Flat 1.5(1)/Bath_ old/a.jpg", "Flat 1.5(1)/a.jpg"]);
+    assert.equal(await put("a.jpg", "Flat 1.5", "b".repeat(32)), 201);
+    assert.ok(has("Sent/Flat 1.5(2)/a.jpg"), "somebody else's folder is another one");
+    assert.equal(await put("c.pdf", "Flat 1.5"), 415, "the rules count in folders too");
+    for (const within of ["..", "a/../../b", "/a", "a//b", ".trash", "a\\b", "", Array(40).fill("a").join("/"), "x".repeat(150).concat("/").repeat(8).slice(0, -1)]) assert.equal(await put("a.jpg", within), 400, within.slice(0, 20));
+    assert.equal(await put("a.jpg", "New", "short"), 400);
+    assert.ok(!has("Sent/New") && !has("Sent/a"));
+});

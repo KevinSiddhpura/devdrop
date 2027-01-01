@@ -19,7 +19,7 @@ Send the token as `Authorization: Bearer YOUR_TOKEN`. Errors look like `{"error"
 { "url": "https://files.example.com/files/photo.png", "name": "photo.png" }
 ```
 
-Always use the returned `url` or `name`. The stored name can differ from the one you sent, because DevDrop removes unsafe characters, adds `(1)` when a name is taken, and adds random characters when `RANDOM_NAMES` is on.
+Always use the returned `url` or `name`. The stored name can differ from the one you sent, because DevDrop removes unsafe characters, adds `(1)` when a name is taken, and adds `~` and random characters when `RANDOM_NAMES` is on. A download through a shared link or the app leaves them out again.
 
 ## Folders, moving and the trash
 
@@ -40,7 +40,7 @@ The desktop app uses these. They need `AUTH_TOKEN`, or the token of a connected 
 | `GET /api/shares` | Everything that is shared, with how often it was `opened` and its `downloads`: `items`, the `links` of single files, and `requests` with how many files were `received` |
 | `PUT /api/shares/:id` | Changes `name`, `expires`, `password` or `off`. Turned on again, it has a new `url` |
 | `DELETE /api/shares/:id` | Stops sharing. The files stay |
-| `POST /api/requests` | Makes a link that asks for files: whoever has it can put files into the folder `{"path"}`, and sees nothing of what is there. Takes a `name`, `expires` and `password` too, and is changed and removed like a share. Each link takes up to 1,000 files and 20 GB. `types` are the kinds of files that fit: `photos`, `videos`, `sound`, `pdf`, `documents`, `zip` or endings such as `.psd`, and `null` for all. `most` is the largest size in bytes. With `folders`, a list of up to 40 `{"name", "types", "most", "note", "needed"}`, files only go to these folders in `path`, which are made if they aren't there. To change them, send the whole list, with the `id` of those that stay |
+| `POST /api/requests` | Makes a link that asks for files: whoever has it can put files into the folder `{"path"}`, and sees nothing of what is there. Takes a `name`, `expires` and `password` too, and is changed and removed like a share. Each link takes up to 5,000 files and 20 GB. `types` are the kinds of files that fit: `photos`, `videos`, `sound`, `pdf`, `documents`, `zip` or endings such as `.psd`, and `null` for all. `most` is the largest size in bytes. With `folders`, a list of up to 40 `{"name", "types", "most", "note", "needed"}`, files only go to these folders in `path`, which are made if they aren't there. To change them, send the whole list, with the `id` of those that stay |
 | `GET /api/versions?path=` | The older versions of a file, newest first. They are what was replaced and is still in the trash |
 | `GET /api/versions/:id/content`, `POST /api/versions/:id/use` | Downloads an older version, or puts it in the place of the file, which becomes an older version itself |
 | `GET /api/address`, `PUT /api/address`, `DELETE /api/address` | What links begin with, using the domain in `{"url"}`, and using `DOMAIN` again |

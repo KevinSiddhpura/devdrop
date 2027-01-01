@@ -9,6 +9,7 @@ import { opens } from "../services/guard.js";
 import { countLink } from "../services/links.js";
 import * as shares from "../services/shares.js";
 import { FileTooLargeError } from "../services/storage.js";
+import { givenName } from "../utils/helpers.js";
 import { nameHeader, sendPlace } from "../utils/send.js";
 import { typeHeaders } from "../utils/type-headers.js";
 import { zip } from "../utils/zip.js";
@@ -16,6 +17,7 @@ import { askPage, busy, filesPage, gone, passwordPage } from "../views/share.js"
 
 const router = express.Router();
 const MOST_ZIPS = 8; // At the same time, because each keeps the disk busy
+const MOST_TICKED = 20_000;
 const QUIET = 2 * 60 * 1000;
 // Chat programs open a link to show a preview of it. That is nobody who looked at the files.
 const ROBOT = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|slack|telegram|skype|curl|wget/i;
@@ -49,7 +51,7 @@ async function find(req, res, next) {
     if (req.link) req.file = await openFile(req.link.path).catch(() => null);
     if ((!req.share && !req.file) || isEmpty(req.share)) return showGone(res);
     // With a password, a file has a page too, so nobody gets something without knowing what it is
-    if (req.link?.password) req.share = { ...req.link, name: req.file.name, items: [req.link.path] };
+    if (req.link?.password) req.share = { ...req.link, name: givenName(req.file.name), items: [req.link.path] };
     next();
 }
 function needsPass(req, res, next) {
@@ -82,10 +84,10 @@ router.get("/s/:id", find, needsPass, async (req, res) => {
         return show(res, 200, filesPage(req.share, { items, missing, total: await totalOf(req.share) }));
     }
     greet(req, res, req.link);
-    const { place, name } = req.file;
+    const { place } = req.file;
     typeHeaders(res, place);
     // Saved under its own name, which is not in the address
-    res.set("Content-Disposition", nameHeader("inline", name));
+    res.set("Content-Disposition", nameHeader("inline", givenName(req.file.name)));
     await sendPlace(res, place);
 });
 
@@ -110,7 +112,7 @@ router.put("/s/:id/put", async (req, res) => {
     if (typeof share?.into !== "string") return refuse(404, "gone");
     if (!hasPass) return refuse(401, "pass"); // The page gives one to everybody who may be here
     try {
-        res.status(201).json(await receive(share, req, req.query.name, req.query.to));
+        res.status(201).json(await receive(share, req, req.query));
     } catch (err) {
         if (res.headersSent || (req.destroyed && !req.complete)) return; // The visitor went away
         if (err instanceof FileTooLargeError) return refuse(413, "too_large");
@@ -152,13 +154,12 @@ router.get("/s/:id/get/*at", inShare, async (req, res) => {
 });
 
 let zips = 0;
-router.get("/s/:id/zip{/*at}", inShare, async (req, res) => {
-    const from = req.params.at ? at(req) : "";
-    const name = from ? (await openShared(req.share, from)).name : req.share.name;
+/** Sends what is at the addresses in `some`, or everything, as one ZIP file with its folders. */
+async function sendZip(req, res, name, some) {
     if (zips >= MOST_ZIPS) return show(res.set("Retry-After", "60"), 503, busy(req.share));
     zips++;
     try {
-        const { size, write } = zip(await everythingIn(req.share, from));
+        const { size, write } = zip(await everythingIn(req.share, some));
         res.type("zip");
         res.set({ "Content-Disposition": nameHeader("attachment", `${name.replace(/[<>:"/\\|?*]/g, "_")}.zip`), "Content-Length": String(size) });
         if (req.method === "HEAD") return res.end();
@@ -173,6 +174,17 @@ router.get("/s/:id/zip{/*at}", inShare, async (req, res) => {
     } finally {
         zips--;
     }
+}
+router.get("/s/:id/zip{/*at}", inShare, async (req, res) => {
+    const from = req.params.at && at(req);
+    await sendZip(req, res, from ? (await openShared(req.share, from)).name : req.share.name, from && [from]);
+});
+/** Only some of it, as the page asks for what was ticked. */
+router.post("/s/:id/zip", inShare, express.urlencoded({ extended: false, limit: "2mb", parameterLimit: MOST_TICKED }), async (req, res) => {
+    const some = [req.body?.at ?? []].flat();
+    if (!some.length) return showGone(res);
+    const folder = some[0].split("/").slice(0, -1).join("/");
+    await sendZip(req, res, folder ? (await openShared(req.share, folder)).name : req.share.name, some);
 });
 
 router.use("/s", (err, req, res, next) => {

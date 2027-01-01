@@ -13,7 +13,7 @@ const QUESTIONS = [
   ['How do I capture or record my screen?', 'Choose Capture at the top. Recordings have no sound. On the Captures page, turn on Share automatically, and every link is copied for you. With Start with Windows in Settings, the shortcuts always work.'],
   ['Who can open my links?', 'On your own server, anyone with the link, unless you set an end date or a password under Share. On Google Drive and OneDrive, only people who can already open the file.'],
   ['How do I send several files at once?', 'On your own server, tick them and choose Share. The other person gets one link to a page with everything, and can look at the files before downloading them.'],
-  ['Can a client send files to me?', 'Yes, on your own server. In a folder, choose New, then Ask for files. The link lets others put files into it, and they don\'t see what\'s there. You choose which files fit and how large they can be, and you can ask for several folders, such as Passport and Photos.'],
+  ['Can a client send files to me?', 'Yes, on your own server. In a folder, choose New, then Ask for files. The link lets others put files and folders into it, and they don\'t see what\'s there. You choose which files fit and how large they can be, and you can ask for several folders, such as Passport and Photos.'],
   ['Where do I see what I share?', 'On the Shared page. It lists every link, how often it was opened and when it ends. Change or stop it there. Files marks what is shared, and its filter can show only that.'],
   ['Can links use my own domain?', 'Yes, on your own server. Choose Domain for links on the Shared page. It shows what to do.'],
   ['How do I change a Google Doc or Sheet?', 'A click shows it. Choose Edit in Google Drive to change it, or right-click it to download it as an Office file.'],
@@ -33,7 +33,7 @@ const QUESTIONS = [
 const KEYS = [
   ['Everywhere', [['Ctrl+K', 'Search everywhere'], ['Ctrl+F', 'Search in this place, page or PDF'], ['Ctrl+U', 'Upload'], ['Ctrl+A', 'Choose everything'], ['Ctrl+1 to Ctrl+5', 'Go to a page in the menu'], ['Ctrl+,', 'Settings'], ['Alt+Left, Alt+Right', 'Back and forward'], ['Ctrl+Z', 'Undo deleting, while Undo is shown'], ['F5', 'Refresh'], ['F1', 'Help']]],
   ['In a list', [['Arrow keys', 'Go from one to the next'], ['A letter', 'Go to the next name that starts with it'], ['Space', 'Tick or untick'], ['Shift+Arrow keys', 'Tick several'], ['Delete', 'Delete, or stop sharing'], ['Esc', 'Untick everything']]],
-  ['In Files', [['Enter', 'Open'], ['Shift+Enter', 'Preview'], ['F2', 'Rename'], ['Ctrl+X, Ctrl+C, Ctrl+V', 'Cut, copy and paste'], ['Ctrl+Shift+N', 'New folder'], ['Backspace', 'One folder up']]],
+  ['In Files', [['Enter', 'Open'], ['Shift+Enter', 'Preview'], ['F2', 'Rename'], ['Ctrl+X, Ctrl+C, Ctrl+V', 'Cut, copy and paste'], ['Ctrl+Shift+N', 'New folder'], ['Ctrl+Shift+U', 'Upload a folder'], ['Backspace', 'One folder up']]],
   ['In an open file', [['Ctrl+S', 'Save'], ['Left, Right', 'File before and next file'], ['Esc', 'Close']]],
   ['In a video or a sound', [['Left, Right', '5 seconds back or forward'], ['Up, Down', 'Volume'], ['Space', 'Pause or play'], ['M', 'Sound off or on'], ['F', 'Full screen'], ['Ctrl+Left, Ctrl+Right', 'File before and next file']]],
 ];

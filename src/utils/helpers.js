@@ -35,6 +35,12 @@ export function cleanName(name) {
     return characters.join("") + ext;
 }
 
+/** A name without the characters that RANDOM_NAMES added, as its owner gave it. Nobody gives a name that looks like that. */
+export function givenName(name) {
+    const { stem, ext } = splitExtension(name);
+    return stem.replace(/(?<=.)~[\w-]{12}(?=(\(\d+\))?$)/, "") + ext;
+}
+
 /** Turns what a program such as ShareX sends into a name for a file that gets a link right away, or returns null. So it never begins with a dot. */
 export const sanitizeFilename = (name) => (typeof name === "string" ? cleanName(name.split(/[\\/]/).pop().replace(/^[.\s\p{C}]+/u, "")) : null);
 

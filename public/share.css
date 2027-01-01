@@ -87,13 +87,18 @@ label { font-weight: 600; }
 .head > div:first-child { flex: 1 1 12rem; }
 .tools { display: flex; flex-shrink: 0; gap: 0.75rem; }
 .tools input { width: 16rem; min-height: 2.75rem; padding-inline: 0.9rem; border: 1px solid #6d6e75; border-radius: 0; background: var(--raised); color: var(--ink); font: 1rem Inter, sans-serif; }
+/* Boxes to choose from, here and above the files that are sent */
+:is(.tools, .toolbar) > select { min-height: 2.75rem; max-width: 11rem; padding-inline: 0.75rem; border: 1px solid #6d6e75; border-radius: 0; background: var(--raised); color: var(--ink); font: 500 0.9375rem Inter, sans-serif; cursor: pointer; }
+:is(.tools, .toolbar) > select:hover { border-color: var(--ink); }
+.toolbar > select { min-height: 2.25rem; background: none; }
+option { background: var(--raised); color: var(--ink); }
 .views { display: flex; flex-shrink: 0; }
 .views button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-left: -1px; padding: 0; border: 1px solid #6d6e75; border-radius: 0; background: none; color: var(--ink); cursor: pointer; }
 .views button:hover { background: var(--raised); }
 .views [aria-pressed="true"], .views [aria-pressed="true"]:hover { background: #fff; color: var(--dark); }
 svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
 
-.files, .chosen { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.files { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .files { padding-bottom: 2rem; }
 .files li { position: relative; display: flex; border-bottom: 1px solid var(--line); }
 .files li { padding-inline: max(clamp(1.25rem, 4vw, 3rem), (100% - 74rem) / 2); }
@@ -116,10 +121,15 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
 .nothing { padding-block: 2rem; }
 
 /* Every file is a block, and a picture fills its place */
+.files .tickbox { position: relative; z-index: 1; display: grid; place-items: center; width: 2.75rem; margin-left: -0.8rem; cursor: pointer; }
+.files .tickbox input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--blue); cursor: inherit; }
+.files .ticked, .files .ticked:hover { background: #1d2a40; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1.25rem; padding: 1.25rem max(clamp(1.25rem, 4vw, 3rem), (100% - 74rem) / 2) 2.5rem; }
 .grid li { align-items: end; padding: 0; border: 0; background: var(--raised); }
 .grid li:hover { background: #232429; }
 .grid .open { align-self: stretch; grid-template: auto 1fr auto / minmax(0, 1fr); align-items: start; padding: 0 0 0.75rem; }
+.grid .tickbox { position: absolute; top: 0; left: 0; height: 2.75rem; margin: 0; background: #121316b3; }
+.grid .ticked { outline: 2px solid var(--blue); }
 .grid .mark { display: flex; align-items: flex-end; width: 100%; height: auto; aspect-ratio: 4 / 3; }
 .grid .mark b { width: 45%; height: 60%; padding: 0.6rem; font-size: 1.125rem; }
 .grid .name { margin: 0.75rem 1rem 0; font-size: 0.9375rem; }
@@ -171,24 +181,21 @@ thead th:first-child { left: 0; z-index: 2; min-width: 3rem; }
 .number { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 
 
+/* ---------- the keys ---------- */
+.keys-open { min-height: 2.25rem; margin-right: auto; padding-inline: 0.75rem; border: 0; border-radius: 0; background: none; color: var(--soft); font: 500 0.9375rem Inter, sans-serif; cursor: pointer; }
+.keys-open:hover { background: var(--raised); color: var(--ink); }
+.keys { width: min(32rem, 100% - 2rem); max-height: calc(100dvh - 2rem); padding: 1.25rem 1.5rem 1.5rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.keys::backdrop { background: #000a; }
+.keys-top { display: flex; align-items: center; justify-content: space-between; }
+.keys h2 { font-size: 1.375rem; }
+.keys dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem 1.5rem; margin: 1rem 0 0; }
+.keys dd { margin: 0; }
+kbd { padding: 0.15rem 0.45rem; border: 1px solid #6d6e75; background: var(--raised); font: 500 0.875rem "Geist Mono", monospace; white-space: nowrap; }
+
 /* ---------- files that somebody was asked for ---------- */
 .check .head { display: block; }
 .check .head p { margin-top: 0.5rem; }
-.chosen li { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) 15rem 2.75rem; align-items: center; gap: 0 1.25rem; min-height: 4.75rem; padding: 0.75rem max(clamp(1.25rem, 4vw, 3rem), (100% - 74rem) / 2); border-bottom: 1px solid var(--line); }
-.naming { display: flex; align-items: center; min-height: 2.75rem; border: 1px solid #6d6e75; background: var(--raised); font-weight: 500; }
-.naming:focus-within { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
-.naming:has([aria-invalid="true"]) { border-color: var(--wrong); }
-.naming input { flex: 1; align-self: stretch; padding: 0 0 0 0.9rem; border: 0; background: none; color: inherit; font: inherit; outline: 0; text-overflow: ellipsis; }
-.naming:has(input:read-only) { border-color: transparent; background: none; }
-.naming input:read-only { padding-left: 0; }
-.ending { padding-inline: 0.15rem 0.9rem; color: var(--soft); }
-.chosen .size { text-align: right; }
-.sent .size { color: #8fd694; } .chosen .wrong { color: var(--wrong); }
-.refused :is(.mark, .naming) { opacity: 0.5; }
-.remove { grid-column: 4; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink); cursor: pointer; }
-.remove:hover { background: var(--ink); color: var(--dark); }
-.remove::before { content: ""; width: 1rem; height: 1rem; background: linear-gradient(currentColor 0 0) center / 100% 2px no-repeat, linear-gradient(currentColor 0 0) center / 2px 100% no-repeat; rotate: 45deg; }
-.more { padding-block: 1.5rem 2.5rem; }
+.more { display: flex; flex-wrap: wrap; gap: 0.75rem; padding-block: 1.5rem 2.5rem; }
 .sending .more { visibility: hidden; }
 
 @media (max-width: 619px) {
@@ -196,8 +203,9 @@ thead th:first-child { left: 0; z-index: 2; min-width: 3rem; }
     .drop { align-content: start; }
     .blocks { width: min(70%, 36vh); }
     .drop .actions .button, .more .button { width: 100%; }
-    .tools input { flex: 1; width: 0; }
-    .tools:has(input) { width: 100%; }
+    .tools { flex-wrap: wrap; width: 100%; }
+    .tools input { flex: 1 0 100%; }
+    .tools > select { flex: 1; padding-inline: 0.5rem 0.25rem; }
     .open { grid-template-columns: 3.25rem minmax(0, 1fr); gap: 0 1rem; }
     .size { grid-column: 2; }
     .mark { grid-row: span 2; }
@@ -205,10 +213,6 @@ thead th:first-child { left: 0; z-index: 2; min-width: 3rem; }
     .grid :is(.mark, .size) { grid-area: auto; }
     .grid .name { margin-inline: 0.75rem; }
     .grid .size { margin-left: 0.75rem; }
-    .chosen li { grid-template-columns: 3.25rem minmax(0, 1fr) 2.75rem; gap: 0.25rem 0.75rem; }
-    .chosen .mark { align-self: start; grid-row: 1 / 3; }
-    .chosen .size { grid-area: 2 / 2; text-align: left; }
-    .remove { grid-area: 1 / 3; }
 }
 
 /* The blocks fall into place once the files are there. Everything is still for people who prefer that. */
