@@ -5,10 +5,10 @@ import { api, at, get, loadSaved, opens, set, signIn, tell, useApp, visit } from
 import { isCloud, KINDS, kindOf } from '@/lib/kinds';
 import { byGroup, unfold } from '@/lib/groups';
 import { AUTHOR } from '@/lib/author';
-import { ErrorNote, Field, Fold, Note, Row, Segments, Todo } from '@/components/common/bits';
+import { ErrorNote, Field, Fold, Note, Segments, Todo } from '@/components/common/bits';
 import { Dots } from '@/components/common/pixels';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogColumns, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 function GroupField({ value, onChange }) {
   const { saved } = useApp();
@@ -18,23 +18,24 @@ function GroupField({ value, onChange }) {
 }
 
 /** A form in a window that stays open, with what went wrong, until it worked. With `onStop`, it can be closed while it's busy. With `go`, it starts by itself. */
-/** With another `way`, an error of before says nothing any more. `aside` stands on the left of the buttons. */
-export function FormDialog({ way, title, about, yes, busyText = 'One moment…', ready = true, go, onSave, onStop, onClose, aside, children }) {
+/** With another `way`, an error of before says nothing any more. `aside` stands on the left of the buttons, and `size` is one of a dialog's. */
+export function FormDialog({ way, title, about, yes, busyText = 'One moment…', ready = true, go, onSave, onStop, onClose, aside, size, children }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const save = async () => { setBusy(true); setError(null); try { await onSave(); onClose(); } catch (e) { setError(e); setBusy(false); } };
+  const wrong = useRef(null);
   useEffect(() => setError(null), [way]);
+  useEffect(() => { if (error) wrong.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
   const gone = useRef(false);
   useEffect(() => { if (go && !gone.current) { gone.current = true; save(); } }, []);
   const leave = () => { if (busy && !onStop) return; onStop?.(); onClose(); };
   return (
     <Dialog open onOpenChange={(o) => !o && leave()}>
-      <DialogContent>
-        <DialogHeader><DialogTitle className="break-words">{title}</DialogTitle><DialogDescription>{about}</DialogDescription></DialogHeader>
-        <form className="grid gap-5" onSubmit={(e) => { e.preventDefault(); if (!busy && ready) save(); }}>
-          {children}
-          <ErrorNote error={error} />
-          <Row className="justify-end">{aside && <div className="mr-auto">{aside}</div>}<Button type="button" variant="outline" disabled={busy && !onStop} onClick={leave}>{busy && onStop ? 'Cancel' : 'Go back'}</Button><Button type="submit" disabled={!ready} aria-disabled={busy || undefined} aria-busy={busy}>{busy ? <><Dots />{busyText}</> : yes}</Button></Row>
+      <DialogContent size={size}>
+        <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{about}</DialogDescription></DialogHeader>
+        <form className="contents" onSubmit={(e) => { e.preventDefault(); if (!busy && ready) save(); }}>
+          <DialogBody>{children}{error && <div ref={wrong}><ErrorNote error={error} /></div>}</DialogBody>
+          <DialogFooter>{aside && <div className="mr-auto">{aside}</div>}<Button type="button" variant="outline" disabled={busy && !onStop} onClick={leave}>{busy && onStop ? 'Cancel' : 'Go back'}</Button><Button type="submit" disabled={!ready} aria-disabled={busy || undefined} aria-busy={busy}>{busy ? <><Dots />{busyText}</> : yes}</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -119,17 +120,21 @@ function Add({ start }) {
     // Its files are what somebody wants to see next.
     if (get().saved.find((c) => c.id === made.id)?.about?.manage) visit(at('files', made.id));
   };
+  const naming = (
+    <Fold title="Name and group (optional)"><div className="grid gap-5 sm:grid-cols-2 [&>*]:content-start">
+      <Field label="Name" hint={by ? 'Without one, the account is used.' : 'Without one, the address is used.'} maxLength={60} value={form.name} onChange={type('name')} />
+      <div><GroupField value={form.group} onChange={type('group')} /></div>
+    </div></Fold>
+  );
   return (
-    <FormDialog go={picked && Boolean(by)} title={picked ? `Connect ${KINDS[kind].name.replace('Your', 'your')}` : 'New connection'} about={!picked ? 'Where are the files you want to manage?' : by ? 'You can connect more accounts later.' : 'Your server gives you a link for this.'} yes={by ? `Sign in with ${by}` : 'Connect'} busyText={by ? 'Waiting…' : 'Connecting…'} ready={Boolean(by || link || (form.address.trim() && form.secret.trim()))} onClose={() => set({ adding: false })} onStop={page?.stop} onSave={save}>
+    <FormDialog size={picked && by ? 'md' : 'lg'} go={picked && Boolean(by)} title={picked ? `Connect ${KINDS[kind].name.replace('Your', 'your')}` : 'New connection'} about={!picked ? 'Where are the files you want to manage?' : by ? 'You can connect more accounts later.' : 'Your server gives you a link for this.'} yes={by ? `Sign in with ${by}` : 'Connect'} busyText={by ? 'Waiting…' : 'Connecting…'} ready={Boolean(by || link || (form.address.trim() && form.secret.trim()))} onClose={() => set({ adding: false })} onStop={page?.stop} onSave={save}>
       {!page && !picked && <KindPicker value={kind} onChange={setKind} ready={ready} />}
       <Waiting by={by} page={page} />
-      {!by && <><Field label="Connection link" placeholder="https://files.example.com/#connect=…" hint={'Your server shows it at the end of its setup. For a new one, run "sudo devdrop connect" there, or type connect in the console of a panel.'} inputMode="url" value={form.address} onChange={type('address')} />
+      {!by && <DialogColumns><div><Field label="Connection link" placeholder="https://files.example.com/#connect=…" hint={'Your server shows it at the end of its setup. For a new one, run "sudo devdrop connect" there, or type connect in the console of a panel.'} inputMode="url" value={form.address} onChange={type('address')} />
         {form.address.trim() && !link && <Token value={form.secret} onChange={type('secret')} />}
-        <Fold title="I don't have a server yet"><ServerSetup /></Fold></>}
-      {!page && !(picked && by) && <Fold title="Name and group (optional)"><div className="grid gap-5 sm:grid-cols-2 [&>*]:content-start">
-        <Field label="Name" hint={by ? 'Without one, the account is used.' : 'Without one, the address is used.'} maxLength={60} value={form.name} onChange={type('name')} />
-        <div><GroupField value={form.group} onChange={type('group')} /></div>
-      </div></Fold>}
+        {naming}</div>
+        <section className="border-t pt-5 @3xl:border-t-0 @3xl:pt-0" aria-label="No server yet?"><h3 className="text-lg font-semibold">No server yet?</h3><ServerSetup /></section></DialogColumns>}
+      {by && !page && !picked && naming}
     </FormDialog>
   );
 }
@@ -168,8 +173,10 @@ export function EditDialog({ entry, onClose }) {
   return (
     <FormDialog title={`Edit ${entry.name}`} about="The name and the group are only used in this app." yes="Save" busyText={token ? 'Connecting…' : undefined} ready={Boolean(form.name.trim() && (cloud || form.address.trim()))} onClose={onClose}
       onSave={async () => { await api('connections/edit', { id: entry.id, name: form.name, group: form.group, ...(!cloud && !linked && { address: form.address }), ...(token && { secret: token }) }); if (form.group !== entry.group) unfold(form.group); await loadSaved(); tell('Connection saved'); }}>
-      <Field label="Name" maxLength={60} value={form.name} onChange={type('name')} />
-      <GroupField value={form.group} onChange={type('group')} />
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field label="Name" maxLength={60} value={form.name} onChange={type('name')} />
+        <div><GroupField value={form.group} onChange={type('group')} /></div>
+      </div>
       {!cloud && <Field label="Address" inputMode="url" value={form.address} onChange={type('address')} />}
       {!cloud && <Token label={moved ? 'Connection link or token' : 'New connection link or token (optional)'} hint={moved ? 'It\'s needed again, because the saved one is only for the old address.' : 'Leave it empty to keep the one you have.'} autoFocus={entry.status === 'locked'} value={form.secret} onChange={type('secret')} />}
     </FormDialog>

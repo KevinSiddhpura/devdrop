@@ -75,7 +75,7 @@ export function Flakes() {
 
 export function Toast() {
   const { toast } = useApp();
-  return toast && <div aria-hidden={toast.action ? undefined : 'true'} className="rise fixed right-5 bottom-[calc(1.25rem+var(--dock,0px))] z-50 flex max-w-sm items-center gap-3 rounded-lg border border-good bg-raised px-5 py-4 font-medium"><Check className="land size-5 shrink-0 text-good" aria-hidden="true" /><span>{toast.message}</span>{toast.action && <Button size="sm" variant="outline" onClick={() => { untell(); Promise.resolve().then(toast.action.run).catch(showError); }}>{toast.action.label}</Button>}</div>;
+  return toast && <div aria-hidden={toast.action ? undefined : 'true'} className="toast rise fixed right-5 bottom-[calc(1.25rem+var(--dock,0px))] z-50 flex max-w-sm items-center gap-3 rounded-lg border border-good bg-raised px-5 py-4 font-medium"><Check className="land size-5 shrink-0 text-good" aria-hidden="true" /><span>{toast.message}</span>{toast.action && <Button size="sm" variant="outline" onClick={() => { untell(); Promise.resolve().then(toast.action.run).catch(showError); }}>{toast.action.label}</Button>}</div>;
 }
 
 export function MessageDialog() {
@@ -87,7 +87,7 @@ export function MessageDialog() {
   return (
     <AlertDialog open={Boolean(dialog)} onOpenChange={(o) => { if (!o) close(); }}>
       <AlertDialogContent>
-        <AlertDialogHeader className="place-items-start text-left"><AlertDialogTitle>{d?.title}</AlertDialogTitle><AlertDialogDescription className="break-words">{d?.text}</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogHeader className="place-items-start text-left"><AlertDialogTitle className="break-words">{d?.title}</AlertDialogTitle><AlertDialogDescription className="break-words">{d?.text}</AlertDialogDescription></AlertDialogHeader>
         {d?.fix && <p><strong>What to do: </strong>{d.fix}</p>}
         <AlertDialogFooter>
           {d?.choices ? <><AlertDialogCancel>Go back</AlertDialogCancel>{d.choices.map(([label, run], i) => <AlertDialogAction key={label} variant={i ? 'outline' : 'default'} onClick={() => { Promise.resolve().then(run).catch(showError); }}>{label}</AlertDialogAction>)}</> : d?.yes ? <><AlertDialogCancel>Go back</AlertDialogCancel><AlertDialogAction variant={d.danger ? 'destructive' : 'default'} onClick={() => { const run = d.onYes; Promise.resolve().then(run).catch((e) => set({ dialog: { title: e.title ?? 'Something went wrong', text: e.detail ?? e.message ?? '', fix: e.fix } })); }}>{d.yes}</AlertDialogAction></> : <AlertDialogAction>OK</AlertDialogAction>}

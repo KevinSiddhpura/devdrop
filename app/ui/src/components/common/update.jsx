@@ -11,7 +11,7 @@ import { Dots } from '@/components/common/pixels';
 import { Meter } from '@/components/common/meter';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const send = (name, body = {}) => async () => { set({ update: await api(`update/${name}`, body) }); loadUpdate(); };
 const Page = ({ href, children, size }) => <Button asChild size={size} variant="outline"><a href={href} target="_blank" rel="noreferrer" aria-label={`${children}, ${opens()}`}>{children}<ArrowUpRight aria-hidden="true" /></a></Button>;
@@ -65,15 +65,15 @@ export function UpdateDialog() {
   };
   return (
     <Dialog open={Boolean(updateOpen && latest)} onOpenChange={(o) => { if (!o) close(); }}>
-      <DialogContent calm className="max-w-xl">
+      <DialogContent calm>
         {latest && <>
           <DialogHeader><DialogTitle>Version {latest.version} is ready</DialogTitle><DialogDescription>You have {version}. {canInstall ? 'DevDrop closes for a few seconds and comes back by itself. Your connections stay as they are.' : 'This copy can\'t update itself, so get the new one on GitHub. Unzip it over this folder after quitting DevDrop. Your data folder stays.'}</DialogDescription></DialogHeader>
-          {latest.news.length > 0 && <div className="grid gap-3"><h3 className="font-semibold">What's new</h3><News items={latest.news} /></div>}
-          {work ? <Progress update={update} /> : <><ErrorNote error={error ?? update.error} /></>}
-          <Row className="justify-between">
+          <DialogBody>{latest.news.length > 0 && <div className="grid gap-3"><h3 className="font-semibold">What's new</h3><News items={latest.news} /></div>}
+          {work ? <Progress update={update} /> : <ErrorNote error={error ?? update.error} />}</DialogBody>
+          <DialogFooter className="justify-between">
             <Row>{!work && (canInstall ? <Act busy="Starting…" onAct={send('start')} onError={setError}>Update now</Act> : <Page href={latest.page}>Get it on GitHub</Page>)}<Button variant="outline" onClick={close}>{work ? 'Hide this' : 'Later'}</Button></Row>
             <Releases />
-          </Row>
+          </DialogFooter>
         </>}
       </DialogContent>
     </Dialog>
@@ -97,12 +97,12 @@ export function NewsDialog() {
   const [now, ...before] = news ?? [];
   return (
     <Dialog open={newsOpen} onOpenChange={(o) => { if (!o) close(); }}>
-      <DialogContent calm className="max-w-xl">
+      <DialogContent calm>
         <DialogHeader><DialogTitle>What's new in {update?.version ?? 'DevDrop'}</DialogTitle><DialogDescription>{updated ? 'DevDrop was updated. Your connections and settings are as they were.' : now && `Released ${day(now.date)}`}</DialogDescription></DialogHeader>
-        <ErrorNote error={error} />
+        <DialogBody><ErrorNote error={error} />
         {now && <News items={now.items} />}
-        {before.length > 0 && <Accordion type="multiple" className="border-y">{before.map((n) => <AccordionItem key={n.version} value={n.version}><AccordionTrigger>Version {n.version}, {day(n.date)}</AccordionTrigger><AccordionContent><News items={n.items} /></AccordionContent></AccordionItem>)}</Accordion>}
-        <Row className="justify-between"><Button onClick={close}>Close</Button><Releases /></Row>
+        {before.length > 0 && <Accordion type="multiple" className="border-y">{before.map((n) => <AccordionItem key={n.version} value={n.version}><AccordionTrigger>Version {n.version}, {day(n.date)}</AccordionTrigger><AccordionContent><News items={n.items} /></AccordionContent></AccordionItem>)}</Accordion>}</DialogBody>
+        <DialogFooter className="justify-between"><Button onClick={close}>Close</Button><Releases /></DialogFooter>
       </DialogContent>
     </Dialog>
   );

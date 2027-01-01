@@ -184,12 +184,13 @@ thead th:first-child { left: 0; z-index: 2; min-width: 3rem; }
 /* ---------- the keys ---------- */
 .keys-open { min-height: 2.25rem; margin-right: auto; padding-inline: 0.75rem; border: 0; border-radius: 0; background: none; color: var(--soft); font: 500 0.9375rem Inter, sans-serif; cursor: pointer; }
 .keys-open:hover { background: var(--raised); color: var(--ink); }
-.keys { width: min(32rem, 100% - 2rem); max-height: calc(100dvh - 2rem); padding: 1.25rem 1.5rem 1.5rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.keys { width: min(56rem, 100% - 2rem); max-height: calc(100dvh - 2rem); padding: 1.25rem 1.5rem 1.5rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .keys::backdrop { background: #000a; }
 .keys-top { display: flex; align-items: center; justify-content: space-between; }
 .keys h2 { font-size: 1.375rem; }
 .keys dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem 1.5rem; margin: 1rem 0 0; }
 .keys dd { margin: 0; }
+@media (min-width: 56rem) { .keys dl { grid-template-columns: repeat(2, auto minmax(0, 1fr)); } }
 kbd { padding: 0.15rem 0.45rem; border: 1px solid #6d6e75; background: var(--raised); font: 500 0.875rem "Geist Mono", monospace; white-space: nowrap; }
 
 /* ---------- files that somebody was asked for ---------- */

@@ -82,7 +82,7 @@ function Finder({ first, onClose }) {
   let n = -1;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent aria-describedby={undefined} showCloseButton={false} className="top-[12vh] flex max-h-[70vh] max-w-2xl translate-y-0 flex-col gap-0 overflow-hidden p-0">
+      <DialogContent aria-describedby={undefined} showCloseButton={false} size="lg" className="top-[8dvh] max-h-[84dvh] max-w-4xl translate-y-0 overflow-hidden">
         <DialogTitle className="sr-only">Quick search</DialogTitle>
         <div className="flex items-center gap-3 border-b px-5"><Search className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input ref={field} autoFocus onFocus={(e) => e.target.select()} role="combobox" aria-expanded="true" aria-controls="quick" aria-activedescendant={flat[now] ? `quick-${now}` : undefined} aria-label="Search everything" placeholder={only ? `Search in ${saved.find((c) => c.id === only)?.name}` : 'Search everywhere'} className="min-h-14 min-w-0 flex-1 bg-transparent text-lg outline-none" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} />

@@ -33,7 +33,7 @@ const inBrowser = (name, run, { width = 1280, height = 820, skip = false, ...opt
   page.on('pageerror', (err) => wrong.push(err.stack ?? String(err)));
   // LibreOffice tells the console whatever it does.
   page.on('console', (m) => { if (m.type() === 'error' && !m.location().url.includes('/office/') && !/^Failed to load resource|fonts\.googleapis\.com/.test(m.text())) wrong.push(m.text()); });
-  const picture = async (as) => { if (process.env.SCREENS) { fs.mkdirSync(process.env.SCREENS, { recursive: true }); await page.screenshot({ path: path.join(process.env.SCREENS, `${as}.png`) }); } };
+  const picture = async (as) => { await inView(page); if (process.env.SCREENS) { fs.mkdirSync(process.env.SCREENS, { recursive: true }); await page.screenshot({ path: path.join(process.env.SCREENS, `${as}.png`) }); } };
   try {
     await run(page, { dataDir, links, picture, open: (route = '') => page.goto(`${url}/${route}`) });
     assert.deepEqual([wrong, outside], [[], []]);
@@ -44,6 +44,8 @@ const inBrowser = (name, run, { width = 1280, height = 820, skip = false, ...opt
     throw err;
   } finally { await context.close(); await stop(); }
 });
+/** The header and the buttons of a window have to be in view, however much is between them. */
+const inView = async (page) => assert.deepEqual(await page.locator('[data-slot=dialog-header], [data-slot=dialog-footer], [data-slot=dialog-close], [data-slot=alert-dialog-footer]').evaluateAll((all) => all.filter((el) => { const b = el.getBoundingClientRect(); return b.top < 0 || b.left < 0 || b.bottom > innerHeight || b.right > innerWidth; }).map((el) => el.dataset.slot)), [], 'a part of a window is out of view');
 const button = (within, name) => within.getByRole('button', { name, exact: true });
 
 inBrowser('a server is connected, changed and removed', async (page, { open, picture, links }) => {
@@ -54,10 +56,7 @@ inBrowser('a server is connected, changed and removed', async (page, { open, pic
   const form = page.getByRole('dialog', { name: 'Connect your own server' });
   await form.getByLabel('Connection link').waitFor();
   await picture('server-connect');
-  await button(form, 'I don\'t have a server yet').click();
   await form.getByText(/^curl .*install\.sh \| sudo bash$/).waitFor();
-  await picture('server-setup');
-  await button(form, 'I don\'t have a server yet').click();
   await form.getByLabel('Connection link').fill(s.address);
   await form.getByLabel('Token').fill('wrong');
   await button(form, 'Connect').click();
@@ -1962,11 +1961,34 @@ inBrowser('a sign-in can be cancelled, and the page opened again', async (page, 
   await page.getByText('Where do you keep your files?').waitFor();
 });
 
+// The smallest window that Windows allows, and a large one. `picture` looks whether the title and the buttons are in view.
+for (const [name, width, height] of [['small', 720, 520], ['large', 1920, 1080]]) inBrowser(`windows fit in a ${name} window, with their buttons in view`, async (page, { open, picture, links }) => {
+  const s = await withFiles(links);
+  const long = `${'Quarterly statement of accounts for the whole family, final and signed '.repeat(2)}2026.pdf`;
+  fs.writeFileSync(path.join(s.files, long), 'x');
+  await open(`#/files/${s.id}`);
+  const close = () => button(page.getByRole('dialog'), 'Go back').click();
+  for (const [what, as] of [['Rename', 'rename'], ['Move to…', 'move'], ['Delete', 'delete']]) {
+    await menu(page, `More for ${long}`, what);
+    await page.getByRole(what === 'Delete' ? 'alertdialog' : 'dialog').waitFor();
+    await picture(`${name}-window-${as}`);
+    await (what === 'Delete' ? button(page.getByRole('alertdialog'), 'Go back').click() : close());
+  }
+  await openIt(page, 'Invoices');
+  await menu(page, 'New', 'Ask for files…');
+  await page.getByRole('radio', { name: 'In several folders' }).click();
+  await picture(`${name}-window-ask`);
+  await close();
+  await menu(page, 'Add', 'New connection');
+  await page.getByRole('dialog', { name: 'New connection' }).waitFor();
+  await picture(`${name}-window-connection`);
+  await close();
+}, { width, height });
+
 inBrowser('every way to set up a server is explained', async (page, { open, picture }) => {
   await open();
   await page.getByRole('button', { name: /^Your own server/ }).click();
   const form = page.getByRole('dialog', { name: 'Connect your own server' });
-  await button(form, 'I don\'t have a server yet').click();
   await form.getByRole('radio', { name: 'Server in use' }).click();
   await form.getByText(/^curl .*install\.sh \| sudo bash -s -- --port 8443$/).waitFor();
   await picture('server-setup-port');

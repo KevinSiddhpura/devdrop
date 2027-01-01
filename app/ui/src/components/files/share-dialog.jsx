@@ -6,12 +6,12 @@ import { base, touch } from '@/lib/files';
 import { aboutLink, endOf, ENDS, makePassword, saidOfCopy } from '@/lib/links';
 import { fromFolder, inWords, isRight, toFolder, toForm, toRules } from '@/lib/asking';
 import { stopSharing, usedOf } from '@/lib/shares';
-import { Field, Fold, Row, Segments } from '@/components/common/bits';
+import { Field, Fold, Segments } from '@/components/common/bits';
 import { FormDialog } from '@/components/connections/dialogs';
 import { Folders, Rules } from '@/components/files/ask-folders';
 import { Code } from '@/components/files/qr-dialog';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogColumns, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const copy = (text, said) => navigator.clipboard.writeText(text).then(() => tell(said), () => tell('Select it to copy it'));
 const Copied = ({ label, value, said, children }) => (
@@ -44,10 +44,12 @@ export function Done({ title, share, password, onClose }) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
-        <DialogHeader><DialogTitle className="break-words">{title ?? `${share.name} is shared`}</DialogTitle><DialogDescription>{password ? 'Send the password in another message than the link. You can copy both again under Shared.' : `${aboutLink(share)}.`}</DialogDescription></DialogHeader>
-        <LinkLine name={share.name} url={share.url} limit={share} />
-        {password && <Copied label="Password" value={password} />}
-        <Row className="justify-end">{get().route !== 'shared' && <Button variant="ghost" onClick={() => { onClose(); go('shared'); }}>See everything shared</Button>}<Button onClick={onClose}>Done</Button></Row>
+        <DialogHeader><DialogTitle>{title ?? `${share.name} is shared`}</DialogTitle><DialogDescription>{password ? 'Send the password in another message than the link. You can copy both again under Shared.' : `${aboutLink(share)}.`}</DialogDescription></DialogHeader>
+        <DialogBody>
+          <LinkLine name={share.name} url={share.url} limit={share} />
+          {password && <Copied label="Password" value={password} />}
+        </DialogBody>
+        <DialogFooter>{get().route !== 'shared' && <Button variant="ghost" onClick={() => { onClose(); go('shared'); }}>See everything shared</Button>}<Button onClick={onClose}>Done</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -59,7 +61,7 @@ export function Limits({ had, ends, setEnds, locked, setLocked, password, setPas
     <>
       <div className="grid gap-2"><p className="font-medium">When does the link end?</p><Segments label="When does the link end?" value={ends} onChange={setEnds} options={[...(had?.expires && !had.ended ? [['kept', 'As now']] : []), ...ENDS]} /></div>
       <div className="grid gap-2"><p className="font-medium">Does it need a password?</p><Segments label="Does it need a password?" value={locked} onChange={setLocked} options={[...(had?.password ? [['kept', 'The same']] : []), ['yes', had?.password ? 'A new one' : 'Yes'], ['no', 'No']]} /></div>
-      {locked === 'yes' && <div className="flex items-end gap-2"><Field label="Password" className="flex-1" maxLength={200} value={password} onChange={(e) => setPassword(e.target.value)} /><Button type="button" variant="outline" aria-label="Copy the password" title="Copy the password" disabled={!password} onClick={() => copy(password, 'Password copied')}><Copy aria-hidden="true" />Copy</Button><Button type="button" variant="outline" onClick={() => setPassword(makePassword())}><Dices aria-hidden="true" />Make one up</Button></div>}
+      {locked === 'yes' && <div className="flex flex-wrap items-end gap-2"><Field label="Password" className="flex-1 basis-44" maxLength={200} value={password} onChange={(e) => setPassword(e.target.value)} /><Button type="button" variant="outline" aria-label="Copy the password" title="Copy the password" disabled={!password} onClick={() => copy(password, 'Password copied')}><Copy aria-hidden="true" />Copy</Button><Button type="button" variant="outline" onClick={() => setPassword(makePassword())}><Dices aria-hidden="true" />Make one up</Button></div>}
     </>
   );
 }
@@ -97,9 +99,10 @@ export function ShareDialog({ id, items, into, share, onClose }) {
   const title = share ? share.name : asks ? 'Ask for files' : `Share ${what}`;
   const about = share ? `${asks ? (to === null ? 'Its folder is gone. ' : `Files go to ${to || 'the top folder'}. `) : ''}${usedOf(share)}.` : asks ? `Whoever has the link can put files into ${to ? base(to) : 'the top folder'}, without DevDrop. They don't see what's in it.` : `One link to a page where everything can be downloaded, without DevDrop.${folder ? ' What you add to the folder later is shared too, except files that begin with a dot.' : ''}`;
   return (
-    <FormDialog title={title} about={about} yes={share ? 'Save' : asks ? 'Make the link' : 'Share'} ready={Boolean(name.trim()) && filled && !(locked === 'yes' && !password)} onSave={save} onClose={() => { if (!done.current) onClose(); }}
+    <FormDialog size="lg" title={title} about={about} yes={share ? 'Save' : asks ? 'Make the link' : 'Share'} ready={Boolean(name.trim()) && filled && !(locked === 'yes' && !password)} onSave={save} onClose={() => { if (!done.current) onClose(); }}
       aside={share && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => { onClose(); stopSharing([share]); }}>Stop sharing</Button>}>
       {share?.url && <LinkLine name={share.name} url={share.url} limit={share} />}
+      <DialogColumns className={several ? '@3xl:grid-cols-[3fr_2fr]' : undefined}><div>
       {share?.url && share.password && <PasswordLine id={id} limit={share} />}
       <Field label="Title of the page" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
       {ruled && (
@@ -108,8 +111,8 @@ export function ShareDialog({ id, items, into, share, onClose }) {
           {several ? <Folders {...{ id, folders, setFolders, largest }} into={to} /> : <Fold title={`What can be sent: ${inWords(rules)}`}><Rules form={rules} onChange={(next) => setRules({ ...rules, ...next })} largest={largest} /></Fold>}
         </div>
       )}
-      <Limits had={share} {...{ ends, setEnds, locked, setLocked, password, setPassword }} />
       {!share && !asks && <p className="text-sm text-muted-foreground">Meanwhile, the usual links of these files don't work.</p>}
+      </div><div><Limits had={share} {...{ ends, setEnds, locked, setLocked, password, setPassword }} /></div></DialogColumns>
     </FormDialog>
   );
 }

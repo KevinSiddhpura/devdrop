@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { aboutLink, changeLink, endOf, makePassword } from '@/lib/links';
 import { Segments } from '@/components/common/bits';
 import { FormDialog } from '@/components/connections/dialogs';
+import { DialogColumns } from '@/components/ui/dialog';
 import { Done, Limits, LinkLine, PasswordLine } from '@/components/files/share-dialog';
 
 const WHO = [['all', 'Anybody'], ['some', 'With a limit'], ['none', 'Nobody']];
@@ -29,15 +30,16 @@ export function LinkDialog({ id, item, onClose }) {
   const useless = who === 'some' && ends === 'never' && locked === 'no';
   const about = { all: 'Everybody who gets the link, as long as the file is there.', some: 'The file gets a link of its own, and DevDrop counts how often it\'s opened. The usual link doesn\'t work meanwhile.', none: limit?.shared ? 'No link works, and it\'s left out of folders you share.' : 'No link works. Only you can open it, in DevDrop.' }[who];
   return (
-    <FormDialog title={`Share ${item.name}`} about={`${aboutLink(limit)}.`} yes={who === 'none' ? 'Turn the link off' : 'Save and copy link'} ready={!same && !useless && !(who === 'some' && locked === 'yes' && !password) && !(who === 'some' && ends === 'kept' && limit?.ended)} onSave={save} onClose={() => { if (!done.current) onClose(); }}>
+    <FormDialog size="lg" title={`Share ${item.name}`} about={`${aboutLink(limit)}.`} yes={who === 'none' ? 'Turn the link off' : 'Save and copy link'} ready={!same && !useless && !(who === 'some' && locked === 'yes' && !password) && !(who === 'some' && ends === 'kept' && limit?.ended)} onSave={save} onClose={() => { if (!done.current) onClose(); }}>
       {item.url && <LinkLine name={item.name} url={item.url} limit={limit} />}
-      {item.url && limit?.password && <PasswordLine id={id} limit={{ ...limit, url: item.url }} />}
-      <div className="grid gap-2"><p className="font-medium">Who can open it?</p><Segments label="Who can open it?" value={who} onChange={setWho} options={limit?.shared || limit?.hidden ? WHO.slice(1) : WHO} /><p className="text-sm text-muted-foreground">{about}</p></div>
-      {who === 'some' && <>
+      <DialogColumns className={who === 'some' ? undefined : '@3xl:grid-cols-1'}><div>
+        {item.url && limit?.password && <PasswordLine id={id} limit={{ ...limit, url: item.url }} />}
+        <div className="grid gap-2"><p className="font-medium">Who can open it?</p><Segments label="Who can open it?" value={who} onChange={setWho} options={limit?.shared || limit?.hidden ? WHO.slice(1) : WHO} /><p className="text-sm text-muted-foreground">{about}</p></div>
+        {who === 'some' && had && <p className="text-sm text-muted-foreground">The link you gave away stays the same. To make it useless, choose Nobody first.</p>}
+      </div>{who === 'some' && <div>
         <Limits had={limit} {...{ ends, setEnds, locked, setLocked, password, setPassword }} />
         {useless && <p className="text-sm text-warn">Choose an end or a password, or choose Anybody.</p>}
-        {had && <p className="text-sm text-muted-foreground">The link you gave away stays the same. To make it useless, choose Nobody first.</p>}
-      </>}
+      </div>}</DialogColumns>
     </FormDialog>
   );
 }
