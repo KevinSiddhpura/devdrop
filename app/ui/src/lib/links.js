@@ -34,6 +34,11 @@ export async function changeLink(id, path, wish) {
   tell(saidOfCopy(item.limit));
   return item;
 }
+/** Makes what somebody types fit for the ending of a link: "Summer Photos" becomes "summer-photos". A dash at the end stays, because more may follow. */
+export const toEnding = (text) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').replace(/[^a-z\d]+/g, '-').replace(/^-/, '').slice(0, 40);
+/** Nothing is fine too: then DevDrop makes one up. */
+export const isEnding = (text) => !text || /^[a-z\d-]{2,39}[a-z\d]$/.test(text);
+
 // Without letters that look alike.
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const makePassword = () => [...crypto.getRandomValues(new Uint32Array(12))].map((n, i) => (i && i % 4 === 0 ? '-' : '') + LETTERS[n % LETTERS.length]).join('');

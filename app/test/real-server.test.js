@@ -10,7 +10,7 @@ import { FULL, realBackend, skipReal, tempDir, vault } from './helpers/harness.j
 test('the real backend is understood, and gives this computer its own token', { skip: skipReal }, async () => {
   const upload = 'upload-0123456789abcdef0123456789abcdef';
   const { address } = await realBackend({ UPLOAD_TOKEN: upload });
-  const empty = { files: 0, size: 0, largest: 50 * 1024 * 1024, manage: true };
+  const empty = { files: 0, size: 0, largest: 50 * 1024 * 1024, manage: true, addresses: true };
   assert.deepEqual(await inspect({ address, secret: FULL }), empty);
   const sent = await fetch(`${address}/upload/a.txt`, { method: 'PUT', headers: { Authorization: `Bearer ${FULL}` }, body: 'hello' });
   assert.ok(sent.ok, String(sent.status));
@@ -69,7 +69,7 @@ test('files are shared together, and what is shared can be changed and taken bac
   const { url } = await changeLink(to, 'Client/a.txt', { password: 'x' });
   const [{ limit: { passwordMark } }] = (await shares(to)).links;
   assert.match(passwordMark, /^[\w-]{12}$/);
-  assert.deepEqual((await shares(to)).links, [{ path: 'Client/a.txt', url, limit: { off: false, expires: null, ended: false, password: true, passwordMark }, opened: 0, lastOpened: null, downloads: 0 }]);
+  assert.deepEqual((await shares(to)).links, [{ path: 'Client/a.txt', url, limit: { off: false, expires: null, ended: false, password: true, passwordMark, address: null }, opened: 0, lastOpened: null, downloads: 0 }]);
   await changeLink(to, 'Client/a.txt', { off: true });
   assert.deepEqual((await shares(to)).links, []);
 });

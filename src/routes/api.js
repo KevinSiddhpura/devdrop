@@ -50,24 +50,24 @@ router.get("/recent", async (_, res) => res.json(await recent()));
 router.post("/folders", json, async (req, res) => res.status(201).json(await createFolder(req.body?.path)));
 router.post("/move", json, async (req, res) => res.json(await move(req.body?.from, req.body?.to)));
 
-router.put("/link", json, async (req, res) => res.json(await changeLink(req.body?.path, { off: req.body?.off, expires: req.body?.expires, password: req.body?.password })));
+router.put("/link", json, async (req, res) => res.json(await changeLink(req.body?.path, { off: req.body?.off, expires: req.body?.expires, password: req.body?.password, address: req.body?.address })));
 router.delete("/link", async (req, res) => res.json(await changeLink(req.query.path)));
 
 // Several files and folders behind one link, and the single files whose link has a limit
 router.get("/shares", (_, res) => res.json({ items: listShares(), links: listLinks(), requests: listRequests() }));
 router.post("/shares", express.json({ limit: "256kb" }), async (req, res) => {
-    const { paths, name, expires, password } = req.body ?? {};
-    res.status(201).json(await share(paths, { name, expires, password }));
+    const { paths, name, expires, password, address } = req.body ?? {};
+    res.status(201).json(await share(paths, { name, expires, password, address }));
 });
 // The other way around: whoever has the link can put files into a folder. It is changed and removed like the others.
 const withFolders = express.json({ limit: "64kb" });
 router.post("/requests", withFolders, async (req, res) => {
-    const { path, name, expires, password, types, most, folders } = req.body ?? {};
-    res.status(201).json(await request(path, { name, expires, password, types, most, folders }));
+    const { path, name, expires, password, address, types, most, folders } = req.body ?? {};
+    res.status(201).json(await request(path, { name, expires, password, address, types, most, folders }));
 });
 router.put("/shares/:id", withFolders, async (req, res) => {
-    const { name, off, expires, password, types, most, folders } = req.body ?? {};
-    res.json(await editShare(req.params.id, { name, off, expires, password, types, most, folders }));
+    const { name, off, expires, password, address, types, most, folders } = req.body ?? {};
+    res.json(await editShare(req.params.id, { name, off, expires, password, address, types, most, folders }));
 });
 router.delete("/shares/:id", async (req, res) => {
     await unshare(req.params.id);

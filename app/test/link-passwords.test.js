@@ -23,6 +23,13 @@ test('passwords of links are kept encrypted, and only while they are right', asy
   await assert.rejects(known.get('a', link('three')), unknown);
   await assert.rejects(known.get('a', link('constructor')), unknown);
   await assert.rejects(known.get('a', null), unknown);
+  // The same password at another address.
+  await known.follow('a', link('summer-photos'), 'm1');
+  assert.equal(await known.get('a', link('summer-photos'), 'm1'), 'sesame');
+  await assert.rejects(known.get('a', link('one')), unknown);
+  await known.follow('a', link('one'), 'm1');
+  await known.follow('a', link('elsewhere'), undefined);
+  await assert.rejects(known.get('a', link('elsewhere')), unknown);
   // A list from before a link was made doesn't know it, which is no reason to forget its password.
   await known.tidy('a', [link('one')], 0);
   assert.equal(await known.get('a', link('two')), 'other');

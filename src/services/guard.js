@@ -13,8 +13,18 @@ const derive = promisify(scrypt);
 export const key = (value) => (["win32", "darwin"].includes(process.platform) ? value.normalize("NFC").toLowerCase() : value);
 export const inside = (value, folder) => key(value) === key(folder) || key(value).startsWith(`${key(folder)}/`);
 export const ended = (one) => one.expires !== null && Date.parse(one.expires) <= Date.now();
-/** Nobody can guess it, so it can be the only thing that protects a file. */
-export const newCode = () => randomBytes(16).toString("base64url");
+// The last part of a link's address is a code, or a name that its owner chose, such as "summer-photos". Those have no capitals,
+// so that it doesn't matter how somebody types them.
+const CHOSEN = /^(?=.{3,40}$)[a-z\d]+(-[a-z\d]+)*$/;
+/** Nobody can guess it, so it can be the only thing that protects a file. It never looks like a chosen name. */
+export function newCode() {
+    const code = randomBytes(16).toString("base64url");
+    return CHOSEN.test(code) ? newCode() : code;
+}
+export const chosenName = (id) => (id && CHOSEN.test(id) ? id : null);
+/** What a link's address ends with from now on: the name in `wish`, a code when that is null, or what it had when nothing is said. */
+export const idFor = (wish, had) => wish || (had && (wish === undefined || !chosenName(had)) ? had : newCode());
+export const isId = (one, asked) => one.id !== null && (one.id === asked || one.id === asked.toLowerCase());
 
 /** A list in a file. Without it, files with a limit would be open to everybody, so the server does not start when it is broken. */
 export function readList(name) {
@@ -34,7 +44,7 @@ export function saveList(name, list) {
 }
 
 /** An answer for the client, or null when everything about the limit is right. */
-export function whatIsWrong({ off, expires, password } = {}) {
+export function whatIsWrong({ off, expires, password, address } = {}) {
     if (off !== undefined && typeof off !== "boolean") return "off must be true or false";
     if (expires !== undefined && expires !== null) {
         const time = typeof expires === "string" ? Date.parse(expires) : NaN;
@@ -42,6 +52,9 @@ export function whatIsWrong({ off, expires, password } = {}) {
     }
     if (password !== undefined && password !== null && !(typeof password === "string" && password.length > 0 && password.length <= MAX_PASSWORD)) {
         return `password must have 1 to ${MAX_PASSWORD} characters`;
+    }
+    if (address !== undefined && address !== null && !(typeof address === "string" && CHOSEN.test(address))) {
+        return "address must have 3 to 40 small letters and digits, with single dashes between them";
     }
     return null;
 }

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Copy, Dices, QrCode } from 'lucide-react';
 import { api, get, go, tell } from '@/lib/store';
 import { base, touch } from '@/lib/files';
-import { aboutLink, endOf, ENDS, makePassword, saidOfCopy } from '@/lib/links';
+import { aboutLink, endOf, ENDS, isEnding, makePassword, saidOfCopy, toEnding } from '@/lib/links';
 import { fromFolder, inWords, isRight, toFolder, toForm, toRules } from '@/lib/asking';
 import { stopSharing, usedOf } from '@/lib/shares';
 import { Field, Fold, Segments } from '@/components/common/bits';
@@ -66,6 +66,20 @@ export function Limits({ had, ends, setEnds, locked, setLocked, password, setPas
   );
 }
 
+/** What the link ends with: a name of their own, or something nobody can guess. `had` is the name it has now, `url` the link, and `open` means that there's no password. */
+export function Ending({ had, url, ending, setEnding, open }) {
+  const said = !isEnding(ending) ? 'Use 3 to 40 letters and digits, with no dash at the end.' : ending ? `The link ends in /s/${ending}` : 'Leave it empty for one that nobody can guess.';
+  return (
+    <div className="grid gap-2">
+      <Field label="Ending of the link" hint={said} placeholder="summer-photos" value={ending} onChange={(e) => setEnding(toEnding(e.target.value))} />
+      {ending && isEnding(ending) && open && <p className="text-sm text-warn">Others could guess this ending. A password keeps them out.</p>}
+      {url && ending !== had && isEnding(ending) && <p className="text-sm text-warn">The link you gave away stops working.</p>}
+    </div>
+  );
+}
+/** Whether the server of a connection knows such endings. */
+export const knowsEndings = (id) => Boolean(get().saved.find((c) => c.id === id)?.about?.addresses);
+
 /** Shares `items`, asks for files `into` a folder, or changes a `share` that's there. */
 export function ShareDialog({ id, items, into, share, onClose }) {
   const asks = into !== undefined || share?.kind === 'request';
@@ -76,6 +90,8 @@ export function ShareDialog({ id, items, into, share, onClose }) {
   const [rules, setRules] = useState(() => toForm(share));
   const [folders, setFolders] = useState(() => (share?.folders ?? []).map(toFolder));
   const [several, setSeveral] = useState(folders.length > 0);
+  const had = share?.address ?? '';
+  const [ending, setEnding] = useState(had);
   const [made, setMade] = useState(null);
   const largest = get().saved.find((c) => c.id === id)?.about?.largest;
   const done = useRef(false);
@@ -86,25 +102,26 @@ export function ShareDialog({ id, items, into, share, onClose }) {
   const filled = !ruled || (several ? folders.length > 0 && names.every(Boolean) && new Set(names).size === names.length && folders.every(isRight) : isRight(rules));
   const severalOrNot = (yes) => { setSeveral(yes); if (yes && !folders.length) setFolders([toFolder()]); };
   const save = async () => {
-    const wish = { name, ...(ends !== 'kept' && { expires: endOf(ends) }), ...(locked !== 'kept' && { password: secret }), ...(ruled && (several ? { folders: folders.map(fromFolder) } : { ...toRules(rules), folders: [] })) };
+    const wish = { name, ...(ends !== 'kept' && { expires: endOf(ends) }), ...(locked !== 'kept' && { password: secret }), ...(ending !== had && { address: ending || null }), ...(ruled && (several ? { folders: folders.map(fromFolder) } : { ...toRules(rules), folders: [] })) };
     const next = await (share ? api('shares/change', { id, share: share.id, wish }) : asks ? api('shares/ask', { id, path: into, ...wish }) : api('shares/add', { id, paths: items.map((i) => i.path), ...wish }));
     touch();
-    if (share && !secret) { tell('Saved'); return; }
+    if (share && !secret && ending === had) { tell('Saved'); return; }
     done.current = true; // The link and the password come next.
     setMade(next);
   };
-  if (made) return <Done title={asks ? 'Your link is ready' : undefined} share={made} password={secret} onClose={onClose} />;
+  if (made) return <Done title={asks || share ? 'Your link is ready' : undefined} share={made} password={secret} onClose={onClose} />;
   const what = items?.length === 1 ? items[0].name : `${items?.length} things`;
   const folder = items?.some((i) => i.type === 'folder');
   const title = share ? share.name : asks ? 'Ask for files' : `Share ${what}`;
   const about = share ? `${asks ? (to === null ? 'Its folder is gone. ' : `Files go to ${to || 'the top folder'}. `) : ''}${usedOf(share)}.` : asks ? `Whoever has the link can put files into ${to ? base(to) : 'the top folder'}, without DevDrop. They don't see what's in it.` : `One link to a page where everything can be downloaded, without DevDrop.${folder ? ' What you add to the folder later is shared too, except files that begin with a dot.' : ''}`;
   return (
-    <FormDialog size="lg" title={title} about={about} yes={share ? 'Save' : asks ? 'Make the link' : 'Share'} ready={Boolean(name.trim()) && filled && !(locked === 'yes' && !password)} onSave={save} onClose={() => { if (!done.current) onClose(); }}
+    <FormDialog size="lg" title={title} about={about} yes={share ? 'Save' : asks ? 'Make the link' : 'Share'} ready={Boolean(name.trim()) && filled && isEnding(ending) && !(locked === 'yes' && !password)} onSave={save} onClose={() => { if (!done.current) onClose(); }}
       aside={share && <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => { onClose(); stopSharing([share]); }}>Stop sharing</Button>}>
       {share?.url && <LinkLine name={share.name} url={share.url} limit={share} />}
       <DialogColumns className={several ? '@3xl:grid-cols-[3fr_2fr]' : undefined}><div>
       {share?.url && share.password && <PasswordLine id={id} limit={share} />}
       <Field label="Title of the page" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+      {knowsEndings(id) && <Ending {...{ had, ending, setEnding }} url={share?.url} open={locked === 'no'} />}
       {ruled && (
         <div className="grid gap-5">
           <div className="grid gap-2"><p className="font-medium">Where do they put the files?</p><Segments label="Where do they put the files?" value={several ? 'several' : 'one'} onChange={(v) => severalOrNot(v === 'several')} options={[['one', 'All in one folder'], ['several', 'In several folders']]} /></div>

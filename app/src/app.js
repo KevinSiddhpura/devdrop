@@ -62,8 +62,10 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
   /** The same for a link that may have got a new password, which is kept for copying it later. */
   const locking = (run, wishOf = (body) => body) => async (body) => {
     const made = await run(body);
-    const { password } = wishOf(body) ?? {};
-    if (made?.url && typeof password === 'string') await passwords.keep(body.id, made.url, password, (made.limit ?? made).passwordMark);
+    const { password, address } = wishOf(body) ?? {};
+    const mark = made && (made.limit ?? made).passwordMark;
+    if (made?.url && typeof password === 'string') await passwords.keep(body.id, made.url, password, mark);
+    else if (made?.url && address !== undefined) await passwords.follow(body.id, made.url, mark);
     return made;
   };
   const about = () => ({ ...desktop?.settings ?? { tray: true }, able: desktop?.able ?? false, busy: busy() });
@@ -92,7 +94,7 @@ export function createApp({ dataDir, session, desktop, connections, updates, dow
       return all;
     },
     'POST /api/shares/password': async ({ id, url, mark }) => ({ password: await passwords.get(id, url, mark) }),
-    'POST /api/shares/add': locking(shares((kind, to, { paths, name, expires, password }) => kind.addShare(to, { paths, name, expires, password }))),
+    'POST /api/shares/add': locking(shares((kind, to, { paths, name, expires, password, address }) => kind.addShare(to, { paths, name, expires, password, address }))),
     'POST /api/shares/ask': locking(shares((kind, to, { path: at, ...wish }) => kind.addRequest(to, { path: at ?? '', ...wish }))),
     'POST /api/shares/change': locking(shares((kind, to, { share, wish }) => kind.changeShare(to, share, wish)), (body) => body.wish),
     'POST /api/shares/remove': shares((kind, to, { share }) => kind.removeShare(to, share)),

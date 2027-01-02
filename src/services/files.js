@@ -3,10 +3,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config/index.js";
 import { cleanName, givenName, isHidden, isOwn, splitExtension } from "../utils/helpers.js";
-import { inside as isInside, key, whatIsWrong } from "./guard.js";
-import { followMove, forget, isOff, limit, limitsIn, linkOf, remember, unlimit } from "./links.js";
+import { idFor, inside as isInside, key, whatIsWrong } from "./guard.js";
+import { followMove, forget, isOff, limit, limitsIn, linkAt, linkOf, remember, unlimit } from "./links.js";
 import { locked } from "./lock.js";
-import { addShare, changeShare, countReceived, foldersOf, forgetShares, isShared, movingShares, rememberShares, removeShare, sharesIn } from "./shares.js";
+import { addShare, changeShare, countReceived, foldersOf, forgetShares, isShared, movingShares, rememberShares, removeShare, shareAt, sharesIn } from "./shares.js";
 import { mostOf, takes, whatIsWrongWith } from "./rules.js";
 import { FileTooLargeError, PARTIAL_DIR, randomized, receivePartial, removeOldLogs } from "./storage.js";
 
@@ -159,6 +159,12 @@ export async function openFile(value) {
     return { place: found.place, name: parts.at(-1), version: versionOf(found.stats) };
 }
 
+/** Two links can't have the same address. `own` is what may have it already. */
+const isFree = (address, own) => [shareAt(address), linkAt(address)].every((one) => one === undefined || one === own);
+function checkFree(address, own) {
+    if (address && !isFree(address, own)) throw new FileError(409, "address_taken", "Another link has this address already");
+}
+
 /** Changes who can open a file with a link. Without `wish`, everybody who knows its usual address can again. */
 export function changeLink(value, wish) {
     const problem = wish && whatIsWrong(wish);
@@ -167,7 +173,10 @@ export function changeLink(value, wish) {
         const parts = parse(value);
         const found = parts.length > 0 && await find(parts);
         if (!found || !found.stats.isFile()) throw notFound();
-        if (wish) await limit(parts.join("/"), wish);
+        if (wish) {
+            checkFree(wish.address, parts.join("/"));
+            await limit(parts.join("/"), wish);
+        }
         else if (isShared(parts.join("/"))) throw new FileError(409, "shared", "Its usual link does not work while it is shared");
         else unlimit(parts.join("/"));
         return describe(parts, found.stats);
@@ -183,8 +192,8 @@ const checkShare = (wish) => {
 const titleOf = (value) => (typeof value === "string" ? [...value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ").trim()].slice(0, 100).join("") : "");
 
 /** Puts files and folders behind one new link. */
-export function share(paths, { name, expires, password }) {
-    checkShare({ expires, password });
+export function share(paths, { name, expires, password, address }) {
+    checkShare({ expires, password, address });
     if (!Array.isArray(paths) || paths.length === 0 || paths.length > MOST_ITEMS) throw new FileError(400, "bad_share", `Choose 1 to ${MOST_ITEMS} files or folders`);
     return locked(async () => {
         const all = [];
@@ -194,9 +203,10 @@ export function share(paths, { name, expires, password }) {
             if (!await find(parts)) throw notFound();
             all.push(parts.join("/"));
         }
+        checkFree(address);
         // What is in a folder that is shared too comes along with it
         const items = [...new Set(all)].filter((one) => !all.some((other) => other !== one && one.startsWith(`${other}/`)));
-        const made = await addShare({ name: titleOf(name) || (items.length === 1 ? givenName(items[0].split("/").at(-1)) : "Files for you"), items, expires, password });
+        const made = await addShare({ name: titleOf(name) || (items.length === 1 ? givenName(items[0].split("/").at(-1)) : "Files for you"), items, expires, password, address });
         if (!made) throw new FileError(409, "too_many_shares", "There are too many shares. Remove one first");
         return made;
     });
@@ -205,6 +215,7 @@ export async function editShare(id, { types, most, folders, ...wish }) {
     checkShare(wish);
     checkRules({ types, most });
     const changed = await locked(async () => {
+        checkFree(wish.address, id);
         const its = foldersOf(id);
         if (its?.into == null && folders?.length) throw new FileError(404, "no_folder", "The folder of this link does not exist");
         const rules = its && { types, most, ...(folders !== undefined && { folders: its.into === null ? [] : await makeFolders(parse(its.into), folders, its.folders) }) };
@@ -246,13 +257,14 @@ async function makeFolders(parent, wishes, before = []) {
 }
 
 /** Asks for files: whoever has the link can put some into a folder, and sees nothing of what is there. */
-export function request(value, { name, expires, password, types, most, folders = [] }) {
-    checkShare({ expires, password });
+export function request(value, { name, expires, password, address, types, most, folders = [] }) {
+    checkShare({ expires, password, address });
     checkRules({ types, most });
     return locked(async () => {
         const parts = parse(value);
         await folder(parts);
-        const made = await addShare({ name: titleOf(name) || "Send me your files", into: parts.join("/"), types, most, folders: await makeFolders(parts, folders), expires, password });
+        checkFree(address);
+        const made = await addShare({ name: titleOf(name) || "Send me your files", into: parts.join("/"), types, most, folders: await makeFolders(parts, folders), expires, password, address });
         if (!made) throw new FileError(409, "too_many_shares", "There are too many shares. Remove one first");
         return made;
     });
@@ -560,7 +572,8 @@ export function restore(id) {
         const place = await folder(parts);
         const name = await freeName(place, wanted);
         // Before the file is there, so its usual address never works for a moment
-        remember([...parts, name].join("/"), box.limits);
+        // Another link can have its address by now
+        remember([...parts, name].join("/"), box.limits?.map((one) => (one.id && !isFree(one.id) ? { ...one, id: idFor(null) } : one)));
         rememberShares([...parts, name].join("/"), box.shares);
         await fs.rename(path.join(TRASH, id, "item"), path.join(place, name));
         await fs.rm(path.join(TRASH, id), { recursive: true, force: true });

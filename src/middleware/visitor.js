@@ -11,7 +11,7 @@ const cookie = (req) => (req.headers.cookie ?? "").split(/;\s*/).find((one) => o
 
 /** Finds what is behind the address of a link: `req.share` or `req.link`, and whether this browser has its pass. */
 export function visitor(req, _, next) {
-    const id = /^\/s\/([\w-]{22})(\/|$)/.exec(req.path)?.[1];
+    const id = /^\/s\/([\w-]{3,40})(\/|$)/.exec(req.path)?.[1];
     if (id) {
         req.share = findShare(id);
         req.link = req.share ? null : findLink(id);

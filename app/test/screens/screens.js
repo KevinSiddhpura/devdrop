@@ -1112,7 +1112,17 @@ inBrowser('a link gets an end and a password, and is turned off', async (page, {
   await page.getByRole('checkbox', { name: 'Choose Notes.md', exact: true }).click();
   await page.getByRole('complementary', { name: 'Details' }).getByText(/^Needs a password, ends on /).waitFor();
   await picture('link-details');
+  // Another ending for the same link, without an end or a password being chosen anew.
   await share();
+  assert.ok(await button(form, 'Save and copy link').isDisabled(), 'nothing is changed yet');
+  await form.getByLabel('Ending of the link').fill('Anna\'s notes');
+  await form.getByText('The link you gave away stops working').waitFor();
+  await picture('link-ending');
+  await button(form, 'Save and copy link').click();
+  await soon(async () => (await copied()).endsWith('/s/annas-notes'), 'the new link');
+  assert.deepEqual([(await fetch(own)).status, (await fetch(await copied())).status], [404, 401]);
+  await share();
+  await form.getByText(password).waitFor();
   await form.getByRole('radio', { name: 'Nobody' }).click();
   await button(form, 'Turn the link off').click();
   await page.getByText('Off. Only you can open it').waitFor();
@@ -1136,6 +1146,12 @@ inBrowser('a folder and a file are shared with one link, and the page for them w
   await button(page.getByRole('group', { name: 'What\'s chosen' }), 'Share').click();
   const form = page.getByRole('dialog', { name: 'Share 5 things' });
   await form.getByLabel('Title of the page').fill('For Anna');
+  const ending = form.getByLabel('Ending of the link');
+  await ending.fill('ab');
+  await form.getByText('Use 3 to 40 letters and digits').waitFor();
+  assert.ok(await button(form, 'Share').isDisabled());
+  await ending.fill('For Ánna & Co');
+  await form.getByText('The link ends in /s/for-anna-co').waitFor();
   const password = await form.getByLabel('Password', { exact: true }).inputValue();
   const copied = () => page.evaluate(() => navigator.clipboard.readText());
   await button(form, 'Copy the password').click();
@@ -1147,7 +1163,7 @@ inBrowser('a folder and a file are shared with one link, and the page for them w
   await picture('share-done');
   await button(done, 'Copy the link').click();
   const own = await page.evaluate(() => navigator.clipboard.readText());
-  assert.match(own, /\/s\/[\w-]{22}$/);
+  assert.match(own, /\/s\/for-anna-co$/);
   await button(done, 'Done').click();
   const guest = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, acceptDownloads: true });
   try {
@@ -1244,8 +1260,16 @@ inBrowser('a folder and a file are shared with one link, and the page for them w
   await act('Change…');
   const change = page.getByRole('dialog', { name: 'For Anna' });
   await change.getByRole('radio', { name: 'In a month' }).click();
+  await change.getByLabel('Ending of the link').fill('');
+  await change.getByText('The link you gave away stops working').waitFor();
+  await picture('shared-ending');
   await button(change, 'Save').click();
-  await change.waitFor({ state: 'detached' });
+  const again = page.getByRole('dialog', { name: 'Your link is ready' });
+  await again.getByText(/\/s\/[\w-]{22}$/).waitFor();
+  await button(again, 'Done').click();
+  assert.equal((await fetch(own)).status, 404);
+  await button(one, 'Copy password of For Anna').click();
+  await soon(async () => await copied() === password, 'the password at the new address');
   await act('Turn off');
   await one.getByText('Turned off').waitFor();
   assert.equal((await fetch(own)).status, 404);

@@ -3,7 +3,7 @@
 // A request is the other way around: `into` is the folder that visitors can put files in, without seeing what is there.
 // It can ask for several things, each with a folder of its own and its own rules. Then files only go to those.
 import { randomUUID } from "node:crypto";
-import { ended, inside, key, markOf, newCode, readList, saveList, seal, toTime } from "./guard.js";
+import { chosenName, ended, idFor, inside, isId, key, markOf, readList, saveList, seal, toTime } from "./guard.js";
 import { linkAddress } from "./link-address.js";
 
 const FILE = "shares.json";
@@ -38,6 +38,7 @@ const forOwner = (one) => ({
     id: one.key,
     name: one.name,
     url: one.id && `${linkAddress()}/s/${one.id}`,
+    address: chosenName(one.id),
     items: one.items.filter((path) => path !== null),
     off: one.id === null,
     expires: one.expires,
@@ -66,21 +67,21 @@ export const listShares = () => shares.filter((one) => !isRequest(one)).map(forO
 export const listRequests = () => shares.filter(isRequest).map(forAsker).reverse();
 
 /** Null when there are too many already. */
-export async function addShare({ name, items = [], into, types = null, most = null, folders = [], expires = null, password = null }) {
+export async function addShare({ name, items = [], into, types = null, most = null, folders = [], expires = null, password = null, address }) {
     const sealed = await seal(password);
     if (shares.length >= MOST) return null;
-    const share = { key: randomUUID(), id: newCode(), name, items, expires: toTime(expires), password: sealed, created: new Date().toISOString(), opened: 0, lastOpened: null, downloads: 0, ...(into !== undefined && { into, types, most, folders, received: 0, receivedBytes: 0, lastReceived: null }) };
+    const share = { key: randomUUID(), id: idFor(address), name, items, expires: toTime(expires), password: sealed, created: new Date().toISOString(), opened: 0, lastOpened: null, downloads: 0, ...(into !== undefined && { into, types, most, folders, received: 0, receivedBytes: 0, lastReceived: null }) };
     save([...shares, share]);
     return about(share);
 }
 /** What is not mentioned stays. One that was off gets a new address, so the old one never works again. */
-export async function changeShare(id, { name, off, expires, password, types, most, folders }) {
+export async function changeShare(id, { name, off, expires, password, address, types, most, folders }) {
     const sealed = await seal(password);
     const before = shares.find((one) => one.key === id);
     if (!before) return null;
     const share = {
         ...before,
-        id: off ? null : before.id ?? newCode(),
+        id: off ? null : idFor(address, before.id),
         name: name ?? before.name,
         expires: expires === undefined ? before.expires : toTime(expires),
         password: sealed === undefined ? before.password : sealed,
@@ -104,7 +105,9 @@ export function foldersOf(id) {
 }
 
 /** The share behind an address, or null once it has ended. */
-export const findShare = (id) => shares.find((one) => one.id !== null && one.id === id && !ended(one)) ?? null;
+export const findShare = (id) => shares.find((one) => isId(one, id) && !ended(one)) ?? null;
+/** The owner's id of the share with this address, also after it has ended. */
+export const shareAt = (id) => shares.find((one) => isId(one, id))?.key;
 
 // Written down a moment later, so many visitors at once do not keep the disk busy
 let later = null;

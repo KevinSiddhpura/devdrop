@@ -25,7 +25,8 @@ router.get("/storage", requireOwner, async (_, res) => {
         // Programs can tell from this that /api is there
         api: 1,
         links: 1,
-        shares: 1
+        shares: 1,
+        addresses: 1
     });
 });
 
