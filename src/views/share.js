@@ -74,7 +74,7 @@ export function passwordPage({ id = "", key, into }, wrong) {
 /** What a place takes, for the script that checks files before they are sent. */
 const rules = (rule) => `data-most="${mostOf(rule)}" data-limit="${size(mostOf(rule))}" data-what="${escape(inWords(rule))}"${rule.types ? ` data-endings="${endingsOf(rule).join(" ")}"` : ""}`;
 const upTo = (rule) => { const what = inWords(rule); return `${escape(what[0].toUpperCase() + what.slice(1))}, up to ${size(mostOf(rule))} each`; };
-const picker = (rule, text, look = "button", mark = "") => `<label class="${look}"><input type="file" multiple${rule.types ? ` accept="${endingsOf(rule).join(",")}"` : ""}>${mark}<span>${text}</span></label>`;
+const picker = (rule, text, look, mark) => `<label class="${look}"><input type="file" multiple${rule.types ? ` accept="${endingsOf(rule).join(",")}"` : ""}>${mark}<span>${text}</span></label>`;
 /** Some phones can't choose a folder, so the script takes it away there. */
 const folderPicker = (text, look) => `<label class="${look}"><input type="file" webkitdirectory multiple>${icon("folder-plus")}<span>${text}</span></label>`;
 /** What is above the files that are about to be sent. */
@@ -88,7 +88,7 @@ export function askPage(share) {
     return page(share.name, `<div class="ask" data-to="/s/${share.id}/put">
 <main class="alone">${PILE}
 <section class="window"><div class="window-head">${heading(share.name)}<p class="about soft" role="status">${share.types ? `${upTo(share)}. ${ONLY}` : `${ONLY} Each can have up to ${size(mostOf(share))}.`}</p></div>
-<div class="window-body">${NO_SCRIPT}<div class="put" hidden>${picker(share, "Choose files")}${folderPicker("Choose a folder", "button second")}<span class="mouse soft">or drop them here</span></div></div></section></main>
+<div class="window-body">${NO_SCRIPT}<div class="put" hidden>${picker(share, "Choose files", "button", icon("upload"))}${folderPicker("Choose a folder", "button second")}<span class="mouse soft">or drop them here</span></div></div></section></main>
 <main class="check frame page" hidden>
 <header class="intro"><div><h1 class="display">Check your files</h1><p class="soft"></p></div></header>
 <p class="more">${picker(share, "Add more files", "button second low", icon("plus"))}${folderPicker("Add a folder", "button second low")}</p>
@@ -113,7 +113,7 @@ ${folders.map((one) => `<div id="${one.at}" class="place" data-folder="${one.key
 <div id="sent" class="place"><a class="back" href="#">All folders</a><h2 class="display">Sent</h2><p class="soft" role="status"></p></div>
 ${toolbar('<select class="move" aria-label="Move to another folder"></select>')}
 <ul class="mails" aria-label="Your files" hidden></ul>
-<div class="put"><label class="button"><input type="file" multiple><span>Choose files</span></label>${folderPicker("Choose a folder", "button second")}<span class="mouse soft">or drop them here</span></div>
+<div class="put"><label class="button"><input type="file" multiple>${icon("upload")}<span>Choose files</span></label>${folderPicker("Choose a folder", "button second")}<span class="mouse soft">or drop them here</span></div>
 <p class="nothing soft" hidden></p>
 </section>
 <section class="panel" aria-label="Send" hidden>
