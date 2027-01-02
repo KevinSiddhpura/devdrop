@@ -73,7 +73,13 @@ async function totalOf(share) {
     return total;
 }
 
-router.get("/s/:id", find, needsPass, async (req, res) => {
+/** An address that somebody typed with capitals. A pass only counts for the real one. */
+const asWritten = (req, res, next) => {
+    const { id } = req.share ?? req.link;
+    if (id !== req.params.id) return res.redirect(302, `/s/${id}`);
+    next();
+};
+router.get("/s/:id", find, asWritten, needsPass, async (req, res) => {
     if (req.share) {
         greet(req, res, req.share);
         if (req.share.into !== undefined) return show(res, 200, askPage(req.share));

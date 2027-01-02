@@ -1,6 +1,6 @@
 // Who can open a file with a link. Usually that is everybody who knows its address. A file can also have a link that ends or
 // needs a password, or none at all. Its usual address does not work then, or it would be a way around the limit.
-import { ended, inside, key, markOf, newCode, readList, saveList, seal, toTime } from "./guard.js";
+import { chosenName, ended, idFor, inside, isId, key, markOf, readList, saveList, seal, toTime } from "./guard.js";
 import { isHidden } from "../utils/helpers.js";
 import { linkAddress } from "./link-address.js";
 import { hasShares, isShared } from "./shares.js";
@@ -28,7 +28,7 @@ export function linkOf(value) {
     if (link) {
         return {
             url: link.id && `${linkAddress()}/s/${link.id}`,
-            limit: { off: !link.id, expires: link.expires, ended: ended(link), password: link.password !== null, passwordMark: markOf(link.password), ...hidden }
+            limit: { off: !link.id, expires: link.expires, ended: ended(link), password: link.password !== null, passwordMark: markOf(link.password), address: chosenName(link.id), ...hidden }
         };
     }
     if (isShared(value)) return { url: null, limit: { off: true, expires: null, ended: false, password: false, shared: true } };
@@ -49,7 +49,7 @@ export const isOff = (value) => of(value)?.id === null;
  * Limits the link of a file, or turns it off. A link that is limited already keeps its address and what is not mentioned.
  * One that was off gets a new address, so an old one never works again.
  */
-export async function limit(value, { off = false, expires, password }) {
+export async function limit(value, { off = false, expires, password, address }) {
     const secret = await seal(password);
     const before = of(value);
     const kept = before?.id ? before : null;
@@ -57,7 +57,7 @@ export async function limit(value, { off = false, expires, password }) {
         ? { path: value, id: null, expires: null, password: null }
         : {
             path: value,
-            id: kept?.id ?? newCode(),
+            id: idFor(address, kept?.id),
             expires: expires === undefined ? kept?.expires ?? null : toTime(expires),
             password: secret === undefined ? kept?.password ?? null : secret,
             opened: kept?.opened ?? 0,
@@ -86,7 +86,9 @@ export function remember(value, limits) {
 }
 
 /** The link behind an address, or null once it has ended. */
-export const findLink = (id) => links.find((one) => one.id !== null && one.id === id && !ended(one)) ?? null;
+export const findLink = (id) => links.find((one) => isId(one, id) && !ended(one)) ?? null;
+/** The file whose link has this address, also after it has ended. */
+export const linkAt = (id) => links.find((one) => isId(one, id))?.path;
 
 // Written down a moment later, so many visitors at once do not keep the disk busy
 let later = null;

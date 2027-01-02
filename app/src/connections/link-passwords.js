@@ -33,6 +33,16 @@ export class LinkPasswords {
     const code = codeOf(url);
     return code ? this.#change(id, (known) => { known[code] = { password, mark, at: Date.now() }; }) : undefined;
   }
+  /** The link with this password has another address now. */
+  follow(id, url, mark) {
+    return this.#change(id, (known) => {
+      const [before] = Object.entries(known).find(([, one]) => mark && one.mark === mark) ?? [];
+      const code = codeOf(url);
+      if (!before || before === code) return;
+      known[code] = { ...known[before], at: Date.now() };
+      delete known[before];
+    });
+  }
   /** Forgets those of links that aren't there any more. `urls` are all that were at the time `asked`, so newer ones stay. */
   tidy(id, urls, asked) {
     const there = new Set(urls.map(codeOf));
