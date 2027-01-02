@@ -1,0 +1,150 @@
+/* The look of the DevDrop app, for every page outside of it: the website (site/), the pages behind links and the dashboard (public/).
+   Both folders have the same copy of this file, flakes.js, the icons and the fonts, and the colours are the ones in app/ui/src/index.css.
+   test/look.test.js checks that, so change it in all places. */
+@font-face { font-family: Archivo; src: url(fonts/archivo-latin-wdth-normal.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: Inter; src: url(fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url(fonts/geist-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+
+:root {
+    color-scheme: dark;
+    --background: #121316; --foreground: #f2f1ee; --raised: #1a1b1f; --sunken: #08080a; --muted: #26272c; --muted-foreground: #a6a5a2;
+    --border: #323338; --input: #7c7b79; --primary: #ffffff; --primary-foreground: #0b0b0c; --destructive: #ff8478; --good: #3fdb95; --from: #ff9a52; --to: #74aaff;
+    --blue: #74aaff; --yellow: #ffc42e; /* The blocks of the logo */
+    --body-font: Inter, system-ui, sans-serif; --label-font: "Geist Mono", ui-monospace, monospace; --display-font: Archivo, system-ui, sans-serif;
+    --control: 2.75rem; --bar: 3rem; --pad: 1.5rem; --settle: cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+*, ::before, ::after { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html { background: var(--background); scrollbar-color: var(--input) var(--background); -webkit-text-size-adjust: 100%; }
+body { margin: 0; color: var(--foreground); font: 1rem/1.6 var(--body-font); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+h1, h2, h3 { font-size: inherit; font-weight: inherit; }
+button, input, select { color: inherit; font: inherit; }
+button, select, summary, label:has(input) { cursor: pointer; }
+a { color: inherit; text-decoration-color: var(--input); text-underline-offset: 0.25em; }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--to); outline-offset: 2px; }
+main:focus { outline: 0; }
+::selection { background: var(--to); color: var(--primary-foreground); }
+.soft { color: var(--muted-foreground); }
+.small { font-size: 0.875rem; }
+.wrong { color: var(--destructive); }
+.label { font: 600 0.8125rem/1.4 var(--label-font); }
+.display { font: 630 1rem/1.04 var(--display-font); font-stretch: 116%; letter-spacing: -0.032em; text-wrap: balance; overflow-wrap: anywhere; }
+.to { color: var(--to); }
+.icon { flex-shrink: 0; width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.icon.large { width: 1.25rem; height: 1.25rem; }
+
+/* ---------- the bar at the top ---------- */
+.top { position: sticky; top: 0; z-index: 20; display: flex; min-height: var(--bar); border-bottom: 1px solid var(--border); background: var(--background); }
+.brand { display: flex; flex-shrink: 0; align-items: center; gap: 0.75rem; padding-inline: 1.25rem; border-right: 1px solid var(--border); text-decoration: none; }
+.brand img { width: 1.75rem; height: 1.75rem; }
+.tabs { position: relative; display: flex; padding-inline: 0.5rem; }
+.tabs a { display: flex; align-items: center; padding-inline: 0.5rem; color: var(--muted-foreground); text-decoration: none; }
+.tabs a:hover { color: var(--foreground); }
+.tabs span { position: relative; padding: 0.125rem 0.375rem; }
+.tabs [aria-current] span { background: var(--primary); color: var(--primary-foreground); }
+.corner { display: flex; flex-shrink: 0; margin-left: auto; }
+.cell { display: flex; align-items: center; justify-content: center; gap: 0.625rem; min-width: 3rem; padding: 0 1rem; border: 0; border-left: 1px solid var(--border); border-radius: 0; background: none; color: var(--muted-foreground); font-size: 0.875rem; text-decoration: none; white-space: nowrap; }
+.cell:is(a, button, label):hover { background: var(--muted); color: var(--foreground); }
+.cell:focus-visible { outline-offset: -3px; }
+.act, .act:is(a, button, label):hover { padding-inline: 1.25rem; border: 0; background: var(--primary); color: var(--primary-foreground); font: 600 0.8125rem/1.4 var(--label-font); }
+.act:is(a, button, label):hover { background: color-mix(in srgb, var(--primary) 85%, transparent); }
+.act:focus-visible { outline-color: #1659c4; }
+
+/* ---------- a page, with lines around it once the window has room ---------- */
+.frame { --gutter: clamp(0rem, (100vw - 80rem) / 2, 4.5rem); margin-inline: var(--gutter); border-inline: 1px solid var(--border); }
+.intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2.5rem; padding: 1.25rem var(--pad); border-bottom: 1px solid var(--border); }
+.intro :is(h1, h2) { font-size: clamp(1.875rem, 2.7vw, 3rem); }
+.intro > div { display: grid; flex: 1 1 24rem; gap: 0.5rem; }
+/* The name of a part of a page, above it */
+.part { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; padding: 0.25rem var(--pad); border-bottom: 1px solid var(--border); background: var(--background); }
+
+/* ---------- what can be pressed, chosen and typed in ---------- */
+.button { position: relative; display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 0.5rem; min-height: var(--control); padding: 0.5rem 1.5rem; border: 1px solid transparent; border-radius: 0; background: var(--primary); color: var(--primary-foreground); font: 600 0.8125rem/1.4 var(--label-font); text-align: center; text-decoration: none; transition: color 0.15s, background-color 0.15s, border-color 0.15s; }
+.button:hover { background: color-mix(in srgb, var(--primary) 85%, transparent); }
+.button:disabled { opacity: 0.5; cursor: default; }
+.button.second { border-color: var(--input); background: none; color: var(--foreground); }
+.button.second:hover { border-color: var(--foreground); background: var(--muted); }
+.button.low { min-height: 2rem; padding: 0.25rem 1rem; }
+.button.ghost { border-color: transparent; background: none; color: var(--foreground); }
+.button.ghost:hover { background: var(--muted); }
+/* Only an icon */
+.tool { display: grid; flex-shrink: 0; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--foreground); }
+.tool:hover { background: var(--muted); }
+.tool:disabled { opacity: 0.5; cursor: default; }
+/* The system's own way of choosing files covers the button, so that it works with the keys and without scripts */
+label:is(.button, .cell) { position: relative; }
+label:is(.button, .cell) input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+label:is(.button, .cell):focus-within { outline: 2px solid var(--to); outline-offset: 2px; }
+.field { width: 100%; min-height: var(--control); padding: 0.25rem 0.75rem; border: 1px solid var(--input); border-radius: 0; background: none; transition: border-color 0.15s; }
+.field:hover { border-color: var(--foreground); }
+.field::placeholder, .search input::placeholder { color: var(--muted-foreground); opacity: 1; }
+.field[aria-invalid="true"] { border-color: var(--destructive); }
+select { min-height: 2.25rem; max-width: 11rem; padding: 0.25rem 2rem 0.25rem 0.75rem; appearance: none; border: 1px solid var(--input); border-radius: 0; background: linear-gradient(45deg, transparent 50%, var(--foreground) 50%) right 0.95rem center / 0.35rem 0.35rem no-repeat, linear-gradient(-45deg, transparent 50%, var(--foreground) 50%) right 0.65rem center / 0.35rem 0.35rem no-repeat; font: 600 0.8125rem/1.4 var(--label-font); text-overflow: ellipsis; }
+select:hover { border-color: var(--foreground); background-color: var(--muted); }
+option { background: var(--raised); color: var(--foreground); }
+input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0; accent-color: var(--to); cursor: inherit; }
+/* A few choices next to each other, of which one is on */
+.segments { display: flex; flex-shrink: 0; }
+.segments button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; margin-left: -1px; padding: 0.25rem 1rem; border: 1px solid var(--input); border-radius: 0; background: none; font: 600 0.8125rem/1.4 var(--label-font); }
+.segments button:first-child { margin-left: 0; }
+.segments button:has(.icon) { padding-inline: 0.625rem; }
+.segments button:hover { background: var(--muted); }
+.segments [aria-pressed="true"], .segments [aria-pressed="true"]:hover { background: var(--primary); color: var(--primary-foreground); }
+.search { position: relative; display: flex; align-items: center; color: var(--muted-foreground); }
+.search .icon { position: absolute; left: 1rem; }
+.search input { align-self: stretch; width: 15rem; padding: 0 1rem 0 2.875rem; border: 0; border-left: 1px solid var(--border); border-radius: 0; background: none; color: var(--foreground); font-size: 0.875rem; }
+.search input:hover { background: var(--muted); }
+.search input:focus-visible { outline-offset: -3px; }
+kbd { padding: 0.1rem 0.4rem; border: 1px solid var(--input); font: 500 0.75rem/1.4 var(--label-font); white-space: nowrap; }
+
+/* ---------- a window, with its title and its buttons always in view ---------- */
+.window { width: min(32rem, 100%); border: 1px solid var(--input); background: var(--background); color: var(--foreground); }
+.window-head { position: relative; display: grid; gap: 0.375rem; padding: 1.25rem var(--pad); border-bottom: 1px solid var(--border); }
+.window-head :is(h1, h2) { padding-bottom: 0.125rem; font-size: 1.5rem; }
+.window-body { display: grid; gap: 0.5rem; padding: 1.25rem var(--pad); }
+.window-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.75rem; padding: 1rem var(--pad); border-top: 1px solid var(--border); }
+dialog.window { max-height: calc(100dvh - 2rem); padding: 0; overflow: auto; }
+dialog::backdrop { background: #000000b3; }
+.close { position: absolute; top: 0.75rem; right: 0.75rem; width: 2.5rem; height: 2.5rem; opacity: 0.7; }
+.close:hover { opacity: 1; }
+
+/* A message that goes away by itself */
+.toast { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 30; display: flex; align-items: center; gap: 0.75rem; max-width: min(24rem, 100% - 2.5rem); padding: 1rem 1.25rem; border: 1px solid var(--good); background: var(--raised); font-weight: 500; overflow-wrap: anywhere; }
+.toast:empty { display: none; }
+.toast.bad { border-color: var(--destructive); }
+.toast > .icon { width: 1.25rem; height: 1.25rem; color: var(--good); }
+
+/* ---------- the logo, which builds itself ---------- */
+.pile { width: auto; height: 5rem; overflow: visible; }
+.pile .y { fill: var(--yellow); }
+.pile .b { fill: var(--blue); }
+.pile .tray { fill: var(--foreground); }
+/* A page with nothing in it, or with one question */
+.alone { display: grid; flex: 1; align-content: center; justify-items: center; gap: 1.75rem; padding: 2.5rem 1rem; }
+.alone > h1 { max-width: 20ch; font-size: clamp(1.875rem, 2.7vw, 3rem); text-align: center; }
+.alone > p { max-width: 62ch; margin-top: -1rem; text-align: center; }
+
+/* Slow pixels behind everything, from flakes.js */
+.flakes { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.flakes i { position: absolute; top: 0; }
+
+@media (max-width: 27.99rem) { .brand .display { display: none; } }
+@media (max-width: 39.99rem) { :root { --pad: 1.25rem; } .window-foot .button { flex: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+    .pile .land { animation: land 0.75s var(--late) backwards; }
+    .pile .tray { animation: catch 0.9s 0.15s backwards; }
+    .pile .land:nth-of-type(1) { --late: 0.12s; } .pile .land:nth-of-type(2) { --late: 0.24s; } .pile .land:nth-of-type(3) { --late: 0.36s; } .pile .land:nth-of-type(4) { --late: 0.6s; }
+    .flakes i { animation: flake linear infinite; }
+    .page { animation: page 0.28s var(--settle); }
+    dialog[open] { animation: open 0.2s; }
+    .toast { animation: rise 0.3s var(--settle); }
+}
+@keyframes land { 0% { transform: translateY(-60px); opacity: 0; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); } 20% { opacity: 1; } 62% { transform: none; animation-timing-function: ease-out; } 78% { transform: translateY(-2px); animation-timing-function: ease-in; } 100% { transform: none; } }
+@keyframes catch { 0%, 45% { transform: none; } 58% { transform: translateY(1px); } 100% { transform: none; } }
+@keyframes flake { from { transform: translateY(-4vh); } to { transform: translateY(104vh); } }
+@keyframes page { from { opacity: 0; transform: translateY(10px); } }
+@keyframes open { from { opacity: 0; scale: 0.95; } }
+@keyframes rise { from { transform: translateY(1.5rem); opacity: 0; } }

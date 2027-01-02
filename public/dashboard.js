@@ -1,3 +1,5 @@
+import { icon } from "./elements.js";
+
 const TOKEN_KEY = "devdrop-token";
 const $ = (id) => document.getElementById(id);
 
@@ -14,10 +16,11 @@ function element(tag, properties = {}, ...children) {
     return node;
 }
 
-function say(message) {
-    $("status").textContent = message;
+function say(message, isBad = false) {
+    $("status").classList.toggle("bad", isBad);
+    $("status").replaceChildren(...(isBad ? [] : [icon("check")]), message);
     clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => ($("status").textContent = ""), 4000);
+    statusTimer = setTimeout(() => $("status").replaceChildren(), 4000);
 }
 
 function formatBytes(bytes) {
@@ -88,7 +91,7 @@ $("sharex").addEventListener("click", async () => {
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
         say("Open devdrop.sxcu to add DevDrop to ShareX.");
     } catch (err) {
-        say(err.message);
+        say(err.message, true);
     }
 });
 
@@ -103,7 +106,7 @@ $("connect").addEventListener("click", async () => {
     try {
         showLink((await (await api("/api/invites", { method: "POST" })).json()).link);
     } catch (err) {
-        say(err.message);
+        say(err.message, true);
     }
 });
 $("copy-link").addEventListener("click", async () => {
@@ -137,7 +140,7 @@ async function refresh() {
     ]);
     files = list;
     maxFileSize = stats.maxFileSize;
-    $("limit").textContent = `Up to ${formatBytes(maxFileSize)} each`;
+    $("limit").textContent = `Up to ${formatBytes(maxFileSize)} each.`;
     $("usage").textContent = `${stats.totalFiles} ${stats.totalFiles === 1 ? "file" : "files"}, ${formatBytes(stats.totalSize)} used`;
     render();
 }
@@ -147,11 +150,11 @@ function render() {
     const shown = files.filter((file) => file.name.toLowerCase().includes(wanted));
     $("files").replaceChildren(...shown.map(fileRow));
     $("empty").hidden = shown.length > 0;
-    $("empty").textContent = files.length ? "No file names match your search." : "No files yet. Drop one above to get a link.";
+    $("empty").textContent = files.length ? "No file names match your search." : "No files yet. Drop one here to get a link.";
 }
 
 function fileRow(file) {
-    const remove = element("button", { type: "button", className: "danger", textContent: "Delete" });
+    const remove = element("button", { type: "button", className: "button ghost low wrong", textContent: "Delete" });
     remove.setAttribute("aria-label", `Delete ${file.name}`);
     let resetTimer;
     remove.addEventListener("click", async () => {
@@ -173,7 +176,7 @@ function fileRow(file) {
             say(`Deleted ${file.name}`);
             await refresh();
         } catch (err) {
-            say(err.message);
+            say(err.message, true);
             remove.disabled = false;
         }
     });
@@ -181,6 +184,7 @@ function fileRow(file) {
     return element(
         "li",
         {},
+        icon("file"),
         fileLink(file.name, file.url),
         element("span", { className: "meta", textContent: formatBytes(file.bytes) }),
         element("time", {
@@ -194,12 +198,12 @@ function fileRow(file) {
 
 function fileLink(name, url) {
     // Its link was turned off in the app
-    if (!url) return element("span", { className: "name", textContent: name });
-    return element("a", { className: "name", href: url, target: "_blank", rel: "noopener", textContent: name });
+    if (!url) return element("span", { className: "name", title: name, textContent: name });
+    return element("a", { className: "name", href: url, target: "_blank", rel: "noopener", title: name, textContent: name });
 }
 
 function copyButton(name, url) {
-    const button = element("button", { type: "button", textContent: "Copy link" });
+    const button = element("button", { type: "button", className: "button second low", textContent: "Copy link" });
     button.setAttribute("aria-label", `Copy link to ${name}`);
     button.addEventListener("click", async () => {
         try {
@@ -207,7 +211,7 @@ function copyButton(name, url) {
             say("Link copied");
         } catch {
             // The clipboard is only available over HTTPS or on localhost
-            say(`Copying needs HTTPS. The link is ${url}`);
+            say(`Copying needs HTTPS. The link is ${url}`, true);
         }
     });
     return button;
@@ -240,7 +244,7 @@ function upload(selected) {
         const label = element("span", { className: "name", textContent: file.name });
         const progress = element("progress", { max: file.size || 1, value: 0 });
         progress.setAttribute("aria-label", `Uploading ${file.name}`);
-        const row = element("li", {}, label, progress);
+        const row = element("li", {}, icon("upload"), label, progress);
         $("uploads").prepend(row);
 
         // One at a time, so that a large batch does not open dozens of connections
@@ -250,13 +254,14 @@ function upload(selected) {
                 if (file.size > maxFileSize) throw new Error(`Too large. The limit is ${formatBytes(maxFileSize)}.`);
                 const { name, url } = await send(file, (loaded) => (progress.value = loaded));
                 row.replaceChildren(
+                    icon("check"),
                     fileLink(name, url),
                     element("span", { className: "meta", textContent: "Uploaded" }),
                     copyButton(name, url)
                 );
                 await refresh();
             } catch (err) {
-                if (progress.isConnected) progress.replaceWith(element("span", { className: "error", textContent: err.message }));
+                if (progress.isConnected) progress.replaceWith(element("span", { className: "wrong", textContent: err.message }));
             }
         });
     }
@@ -273,15 +278,15 @@ const hasFiles = (event) => event.dataTransfer?.types.includes("Files");
 addEventListener("dragover", (event) => {
     if (!hasFiles(event)) return;
     event.preventDefault();
-    $("drop").classList.add("over");
+    document.body.classList.add("over");
 });
 addEventListener("dragleave", (event) => {
-    if (!event.relatedTarget) $("drop").classList.remove("over");
+    if (!event.relatedTarget) document.body.classList.remove("over");
 });
 addEventListener("drop", (event) => {
     if (!hasFiles(event)) return;
     event.preventDefault();
-    $("drop").classList.remove("over");
+    document.body.classList.remove("over");
     upload([...event.dataTransfer.files]);
 });
 addEventListener("paste", (event) => {

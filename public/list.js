@@ -1,6 +1,7 @@
 // The list of files that somebody is about to send, on both pages for that. Folders are one line that opens, so a large one stays easy to check.
 import { beyond, inField, isCtrl, keyHelp } from "./keys.js";
-import { count, fromDrop, fromPicker, isSame, make, nameOf, problemOf, rowOf, size, tell } from "./sending.js";
+import { icon, make } from "./elements.js";
+import { count, fromDrop, fromPicker, isSame, nameOf, problemOf, rowOf, size, tell } from "./sending.js";
 import { kindBox, kindOf, orderBox, sorted } from "./sorting.js";
 
 /** Shows short messages in `toast`. `undo` puts back what a message is about. */
@@ -8,9 +9,9 @@ export function toaster(toast) {
     let hide = 0;
     return (text, undo) => {
         clearTimeout(hide);
-        toast.replaceChildren(make("span", "", text));
+        toast.replaceChildren(icon("check"), make("span", "", text));
         if (undo) {
-            const back = make("button", "", "Undo");
+            const back = make("button", "button second low", "Undo");
             back.type = "button";
             back.addEventListener("click", () => { toast.replaceChildren(); undo(); });
             toast.append(back);
@@ -77,14 +78,16 @@ export function fileList({ list, toolbar, shows, isFlat = () => false, isBusy, c
         const name = topOf(one);
         const key = `${one.place.folder} ${name}`;
         if (groups.has(key)) return groups.get(key);
-        const [li, mark, open, note, remove, does] = [make("li", "bundle"), make("span", "mark"), make("button", "unfold", name), make("p", "size"), make("button", "remove"), make("span", "does")];
+        const [li, mark, open, note, remove, does] = [make("li", "bundle"), make("span", "mark"), make("button", "unfold", name), make("p", "size"), make("button", "tool remove"), make("span", "does")];
         const [box, input] = tickbox(name);
-        mark.append(make("b"));
+        mark.append(icon("folder"));
+        open.append(icon("chevron-down"));
+        remove.append(icon("x"));
         for (const button of [open, remove]) button.type = "button";
         remove.title = "Take it out";
         remove.setAttribute("aria-label", `Take out ${name}`);
         does.append(remove);
-        const label = make("span", "label");
+        const label = make("span", "place-name");
         li.append(box, mark, label, open, note, does);
         const group = { li, tick: input, name, open: false, rows: [], sent: 0, unfold: open, note, label };
         open.addEventListener("click", () => { group.open = !group.open; changed(); });
@@ -158,7 +161,7 @@ export function fileList({ list, toolbar, shows, isFlat = () => false, isBusy, c
         all.checked = ticked.size > 0 && ticked.size === loose.length;
         all.indeterminate = ticked.size > 0 && !all.checked;
         chosen.hidden = !ticked.size;
-        chosen.firstElementChild.textContent = `${ticked.size.toLocaleString()} ticked`;
+        chosen.firstElementChild.textContent = `${ticked.size.toLocaleString()} chosen`;
         range.textContent = ticked.size ? "" : count(shown.length);
         toolbar.hidden = !here.length;
         list.hidden = !shown.length;
@@ -173,10 +176,11 @@ export function fileList({ list, toolbar, shows, isFlat = () => false, isBusy, c
             const one = rowOf(item, place);
             const { li, mark, naming, field, note, remove } = one;
             const name = item.file.name;
-            const [[box, input], rename, does] = [tickbox(name), make("button", "rename"), make("span", "does")];
+            const [[box, input], rename, does] = [tickbox(name), make("button", "tool rename"), make("span", "does")];
+            rename.append(icon("pencil"));
             Object.assign(rename, { type: "button", title: "Rename" });
             rename.setAttribute("aria-label", `Rename ${name}`);
-            Object.assign(one, { tick: input, label: make("span", "label") });
+            Object.assign(one, { tick: input, label: make("span", "place-name") });
             does.append(rename, remove);
             li.append(box, mark, one.label, naming, note, does);
             lines.set(li, one);

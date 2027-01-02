@@ -4,68 +4,77 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#121316">
 <title>DevDrop</title>
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/style.css">
+<script type="module" src="/assets/flakes.js"></script>
 <script type="module" src="/assets/dashboard.js"></script>
 </head>
 <body>
-<header>
-    <h1>DevDrop</h1>
-    <nav id="account" hidden>
-        <button type="button" id="connect">Connect the app</button>
-        <button type="button" id="sharex">Get ShareX file</button>
-        <button type="button" id="sign-out">Sign out</button>
+<header class="top">
+    <a class="brand" href="/"><img src="/assets/icon.svg" alt="" width="28" height="28"><h1 class="display">DevDrop</h1></a>
+    <nav id="account" class="corner" aria-label="Account" hidden>
+        <button type="button" class="cell" id="connect" title="Connect the app"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plug"/></svg><span>Connect the app</span></button>
+        <button type="button" class="cell" id="sharex" title="Get ShareX file"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#camera"/></svg><span>Get ShareX file</span></button>
+        <button type="button" class="cell" id="sign-out" title="Sign out"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#log-out"/></svg><span>Sign out</span></button>
+        <button type="button" class="cell act" id="choose"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#upload"/></svg>Upload</button>
     </nav>
 </header>
 
 <main>
-    <section id="link-box" hidden aria-labelledby="link-heading">
-        <h2 id="link-heading">Connect the DevDrop app</h2>
-        <p>In the app, choose <strong>Your own server</strong> and paste this link.</p>
-        <div class="field">
-            <input id="link" readonly aria-label="Connection link">
-            <button type="button" class="primary" id="copy-link">Copy link</button>
+    <form id="sign-in" class="alone" hidden>
+        <svg class="pile" viewBox="0 0 44 48" aria-hidden="true"><rect class="land y" y="16" width="12" height="12"/><rect class="land b" x="16" y="16" width="12" height="12"/><rect class="land y" x="32" y="16" width="12" height="12"/><rect class="land b" x="16" width="12" height="12"/><rect class="tray" y="36" width="44" height="12"/></svg>
+        <div class="window">
+            <div class="window-head">
+                <h2 class="display">Sign in</h2>
+                <p class="soft">Upload and manage the files on this server.</p>
+            </div>
+            <div class="window-body">
+                <label for="token">Access token</label>
+                <input id="token" class="field" type="password" autocomplete="current-password" aria-describedby="token-hint" required>
+                <p id="token-hint" class="soft small">This is the AUTH_TOKEN value in your server’s .env file.</p>
+                <p id="sign-in-error" class="wrong" role="alert"></p>
+            </div>
+            <div class="window-foot"><button class="button">Sign in</button></div>
         </div>
-        <p class="hint">It works for one computer and for one hour. Don’t share it: it gives full access to your files.</p>
-        <button type="button" id="close-link">Close</button>
-    </section>
-
-    <form id="sign-in" hidden>
-        <h2>Sign in to upload and manage files</h2>
-        <label for="token">Access token</label>
-        <div class="field">
-            <input id="token" type="password" autocomplete="current-password" required>
-            <button class="primary">Sign in</button>
-        </div>
-        <p class="hint">This is the AUTH_TOKEN value in your server’s .env file.</p>
-        <p id="sign-in-error" class="error" role="alert"></p>
     </form>
 
-    <div id="workspace" hidden>
-        <section id="drop" aria-label="Upload files">
-            <div class="slot"></div>
-            <p><strong>Drop files here</strong><span id="limit"></span></p>
-            <button type="button" class="primary" id="choose">Choose files</button>
-            <p class="hint">You can also paste a screenshot.</p>
-            <input id="picker" type="file" multiple hidden>
-        </section>
-
-        <ul id="uploads" aria-label="Recent uploads"></ul>
-
-        <section aria-labelledby="files-heading">
-            <div class="bar">
-                <div>
-                    <h2 id="files-heading">Files</h2>
-                    <p id="usage" class="hint"></p>
-                </div>
-                <input id="filter" type="search" placeholder="Find a file" aria-label="Find a file">
+    <section id="link-box" class="alone" hidden aria-labelledby="link-heading">
+        <div class="window">
+            <div class="window-head">
+                <h2 class="display" id="link-heading">Connect the DevDrop app</h2>
+                <p class="soft">In the app, choose <strong>Your own server</strong> and paste this link.</p>
             </div>
+            <div class="window-body">
+                <input id="link" class="field" readonly aria-label="Connection link">
+                <p class="soft small">It works for one computer and for one hour. Don’t share it: it gives full access to your files.</p>
+            </div>
+            <div class="window-foot">
+                <button type="button" class="button second" id="close-link">Close</button>
+                <button type="button" class="button" id="copy-link">Copy link</button>
+            </div>
+        </div>
+    </section>
+
+    <div id="workspace" class="frame page" hidden>
+        <section aria-labelledby="files-heading">
+            <div class="intro">
+                <div>
+                    <h2 id="files-heading" class="display">Files <span class="to">on this server</span></h2>
+                    <p class="soft">Drop files anywhere on this page, or paste a screenshot. <span id="limit"></span></p>
+                </div>
+                <input id="filter" class="field" type="search" placeholder="Find a file" aria-label="Find a file">
+                <input id="picker" type="file" multiple hidden>
+            </div>
+            <ul id="uploads" aria-label="Recent uploads"></ul>
+            <div class="part label"><span>All files</span><span id="usage" class="soft"></span></div>
             <ul id="files"></ul>
-            <p id="empty" class="hint" hidden></p>
+            <p id="empty" class="soft" hidden></p>
         </section>
     </div>
 </main>
-<p id="status" role="status"></p>
+<p id="status" class="toast" role="status"></p>
 </body>
 </html>

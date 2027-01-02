@@ -1,36 +1,30 @@
 // The page of a link works without this. It adds previews, sorting, a search, ticks for downloading only some of the files, and dates
 // the way the visitor writes them.
+import { icon, make } from "./elements.js";
 import { beyond, inField, isCtrl, keyHelp } from "./keys.js";
 import { kindBox, kindOf, orderBox, sorted } from "./sorting.js";
 
-for (const time of document.querySelectorAll("time")) {
+for (const time of document.querySelectorAll(".ends time")) {
     const ends = new Date(time.dateTime);
     const soon = ends - Date.now() < 2 * 24 * 60 * 60 * 1000;
-    time.textContent = ends.toLocaleString(undefined, soon ? { weekday: "long", hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "long", year: "numeric" });
+    time.textContent = ends.toLocaleString(undefined, soon ? { weekday: "long", hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "short", year: "numeric" });
 }
-
-function make(tag, className, text = "") {
-    const one = document.createElement(tag);
-    if (className) one.className = className;
-    one.textContent = text;
-    return one;
+for (const time of document.querySelectorAll(".when")) {
+    const at = new Date(time.dateTime);
+    const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
+    time.textContent = days === 0 ? `Today, ${at.toLocaleTimeString(undefined, { timeStyle: "short" })}` : days === 1 ? "Yesterday" : at.toLocaleDateString(undefined, { dateStyle: "medium" });
 }
 
 // ---------- what to show, and how ----------
 const list = document.querySelector(".files");
-const tools = document.querySelector(".tools");
+const tools = document.querySelector(".choose");
+const search = document.querySelector(".search input");
 const isShown = (li) => !li.hidden;
 if (tools) {
     const buttons = [...tools.querySelectorAll("[data-view]")];
     const use = (view) => {
         list.classList.toggle("grid", view === "grid");
         for (const one of buttons) one.setAttribute("aria-pressed", String(one.dataset.view === view));
-        // A list leaves out large pictures, because it only shows them small
-        if (view === "grid") for (const one of list.querySelectorAll("[data-picture]")) {
-            const picture = make("img");
-            Object.assign(picture, { loading: "lazy", decoding: "async", alt: "", src: one.dataset.picture });
-            one.replaceWith(picture);
-        }
     };
     const KEY = "devdrop-view"; // The same for every link, as somebody likes it
     try { if (localStorage.getItem(KEY)) use(localStorage.getItem(KEY)); } catch { /* Storage may be off */ }
@@ -38,7 +32,7 @@ if (tools) {
         use(one.dataset.view);
         try { localStorage.setItem(KEY, one.dataset.view); } catch { /* Then it's only for now */ }
     });
-    const [search, kinds, order] = ["input", ".kinds", ".order"].map((what) => tools.querySelector(what));
+    const [kinds, order] = [".kinds", ".order"].map((what) => tools.querySelector(what));
     const all = [...list.children].map((li) => ({ li, name: li.dataset.name, folder: li.matches(".folder"), bytes: Number(li.dataset.bytes ?? 0), modified: Number(li.dataset.modified) }));
     const fit = () => {
         const wanted = search?.value.trim().toLowerCase() ?? "";
@@ -51,21 +45,48 @@ if (tools) {
     orderBox(order, { remember: "devdrop-order" });
     kindBox(kinds, all);
     if (order.value !== "name") sort(); // It comes that way
+
+    // The names of the columns sort too, as in the app. Once more turns it around
+    const COLUMNS = [["Name", "name", "name-down"], ["Size", "smallest", "largest"], ["Changed", "oldest", "newest"]];
+    const heads = make("div", "heads");
+    const [whole, columns] = [make("label", "tickbox"), make("div")];
+    const every = make("input");
+    Object.assign(every, { type: "checkbox", className: "every" });
+    every.setAttribute("aria-label", "Tick everything");
+    every.addEventListener("click", () => tick([...list.children].filter((li) => !every.checked || isShown(li)), every.checked));
+    whole.append(every);
+    for (const [label, up, down] of COLUMNS) {
+        const head = make("button");
+        head.type = "button";
+        head.addEventListener("click", () => { order.value = order.value === up ? down : up; order.dispatchEvent(new Event("change")); });
+        columns.append(head);
+        const say = () => { head.textContent = label + (order.value === up ? " ↑" : order.value === down ? " ↓" : ""); head.setAttribute("aria-pressed", String([up, down].includes(order.value))); };
+        order.addEventListener("change", say);
+        say();
+    }
+    heads.append(whole, columns);
+    list.before(heads);
     order.addEventListener("change", sort);
     for (const [box, when] of [[kinds, "change"], [search, "input"]]) box?.addEventListener(when, fit);
     tools.hidden = false;
+    if (search) search.parentElement.hidden = false;
 }
 
 // ---------- downloading only some of it ----------
-const bar = document.querySelector(".bar");
-const [facts, get] = [bar?.querySelector(".facts"), bar?.querySelector(".button")];
-const [allFacts, allGet, allOf] = [facts?.textContent, get?.textContent, get?.getAttribute("href")];
+const [chosen, get] = [document.querySelector(".chosen"), document.querySelector(".save")];
+const getText = get?.querySelector("span");
+const [allText, allOf] = [getText?.textContent, get?.getAttribute("href")];
 const ticked = () => [...list.querySelectorAll(".ticked")];
 const count = (n, what) => `${n.toLocaleString()} ${what}${n === 1 ? "" : "s"}`;
 function size(bytes) {
     const i = bytes < 1 ? 0 : Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), 4);
     return `${(bytes / 1024 ** i).toLocaleString(undefined, { maximumFractionDigits: i > 1 ? 1 : 0 })} ${["bytes", "KB", "MB", "GB", "TB"][i]}`;
 }
+const none = make("button", "tool");
+Object.assign(none, { type: "button", title: "Untick everything" });
+none.setAttribute("aria-label", "Untick everything");
+none.append(icon("x"));
+none.addEventListener("click", () => tick([...list.children], false));
 let last = null; // With Shift, everything from there on is ticked
 function tick(some, on) {
     for (const li of some) {
@@ -75,9 +96,12 @@ function tick(some, on) {
     const now = ticked();
     const files = now.filter((li) => !li.matches(".folder"));
     const folders = now.length - files.length;
-    list.classList.toggle("some", now.length > 0);
-    facts.textContent = !now.length ? allFacts : `${[folders && count(folders, "folder"), files.length && `${count(files.length, "file")}, ${size(files.reduce((sum, li) => sum + Number(li.dataset.bytes), 0))}`].filter(Boolean).join(" and ")} ticked`;
-    get.textContent = now.length ? `Download ${now.length.toLocaleString()}` : allGet;
+    chosen.hidden = !now.length;
+    chosen.replaceChildren(`${[folders && count(folders, "folder"), files.length && `${count(files.length, "file")}, ${size(files.reduce((sum, li) => sum + Number(li.dataset.bytes), 0))}`].filter(Boolean).join(" and ")} chosen`, none);
+    const every = document.querySelector(".every");
+    every.checked = now.length > 0 && now.length === [...list.children].filter(isShown).length;
+    every.indeterminate = now.length > 0 && !every.checked;
+    getText.textContent = now.length ? `Download ${now.length.toLocaleString()}` : allText;
     get.href = now.length === 1 ? now[0].querySelector(".get").href : allOf;
 }
 const between = (from, to) => {
@@ -157,27 +181,30 @@ async function preview(link, box, signal, autoplay) {
 }
 
 // A link to a single file shows it right away, unless it's a large one
-const only = document.querySelector(".tile[data-look]");
+const only = document.querySelector(".tile [data-look]");
 if (only) {
-    const open = () => preview(only, only.parentElement, new AbortController().signal, !("now" in only.dataset));
+    const open = () => preview(only, only.closest(".box"), new AbortController().signal, !("now" in only.dataset));
     if ("now" in only.dataset) open();
     else only.addEventListener("click", (e) => { e.preventDefault(); open(); });
 }
 
 // Several are shown one after another
 if (list?.querySelector("[data-look]")) {
-    const viewer = make("dialog", "viewer");
+    const viewer = make("dialog", "viewer window");
     viewer.setAttribute("aria-label", "Preview");
-    const [top, close, steps, box, tray, words, name, about, save] = [make("div", "top side"), make("button", "close", "Close"), make("div", "steps"), make("div", "box"), make("div", "tray bar side"), make("div", "facts"), make("h2"), make("p"), make("a", "button", "Download")];
-    const [back, place, on] = [make("button", "back"), make("span"), make("button", "on")];
-    back.setAttribute("aria-label", "File before");
-    on.setAttribute("aria-label", "Next file");
+    const [top, words, name, about, steps, save, close, box] = [make("header", "view-head"), make("div", "facts"), make("h2", "display"), make("p"), make("div", "steps"), make("a", "button low"), make("button", "tool close"), make("div", "box")];
+    const [back, place, on] = [make("button", "tool"), make("span"), make("button", "tool")];
+    for (const [button, label, mark] of [[back, "File before", "chevron-left"], [on, "Next file", "chevron-right"], [close, "Close", "x"]]) {
+        Object.assign(button, { type: "button", title: label });
+        button.setAttribute("aria-label", label);
+        button.append(icon(mark, button === close ? "large" : ""));
+    }
     place.setAttribute("aria-live", "polite");
     steps.append(back, place, on);
-    top.append(steps, close);
     words.append(name, about);
-    tray.append(words, save);
-    viewer.append(top, box, tray);
+    save.append(icon("download"), "Download");
+    top.append(words, steps, save, close);
+    viewer.append(top, box);
     document.body.append(viewer);
 
     let files = [];
@@ -188,7 +215,7 @@ if (list?.querySelector("[data-look]")) {
         going.abort();
         going = new AbortController();
         const { dataset } = files[now];
-        name.textContent = dataset.name;
+        name.textContent = name.title = dataset.name;
         about.textContent = dataset.about;
         save.href = viewOf(files[now]).replace("/view/", "/get/");
         place.textContent = `${now + 1} of ${files.length}`;
@@ -236,7 +263,6 @@ if (list?.querySelector("[data-look]")) {
 
 // ---------- the keyboard ----------
 if (list) {
-    const search = document.querySelector(".tools input");
     const links = () => [...list.children].filter(isShown).map((li) => li.querySelector(".open"));
     const canTick = list.children.length > 1;
     let [typed, when] = ["", 0];
@@ -259,7 +285,7 @@ if (list) {
             return;
         }
         const li = e.target.closest(".files li");
-        const up = document.querySelector(".head nav a:last-of-type");
+        const up = document.querySelector(".way a:last-of-type");
         if (isCtrl(e)) { if (key === "a" && canTick && !e.shiftKey) done(() => tick([...list.children].filter(isShown), true)); return; }
         if (up && (key === "Backspace" || (e.altKey && key === "ArrowUp"))) return done(() => up.click());
         if (e.altKey) return;
@@ -277,6 +303,6 @@ if (list) {
     keyHelp([
         ["↑ or ↓", "Go from one to the next"], ["A letter", "Go to the next name that starts with it"], ["Enter", "Open"], ["Ctrl+S", "Download what’s ticked, or all of it"],
         ...(canTick ? [["Space", "Tick or untick"], ["Shift+↑ or Shift+↓", "Tick several"], ["Ctrl+A", "Tick everything"], ["Esc", "Untick everything, or close"]] : []),
-        ["← or →", "File before or next file, in a preview"], ...(document.querySelector(".head nav") ? [["Backspace", "One folder up"]] : []), ...(search ? [["/", "Find a file"]] : [])
+        ["← or →", "File before or next file, in a preview"], ...(document.querySelector(".way a") ? [["Backspace", "One folder up"]] : []), ...(search ? [["/", "Find a file"]] : [])
     ]);
 }

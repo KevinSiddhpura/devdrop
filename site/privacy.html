@@ -5,25 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy policy of DevDrop</title>
 <meta name="description" content="What DevDrop accesses, what it keeps on your computer, and how to remove it.">
+<meta name="theme-color" content="#121316">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="style.css">
+<script src="flakes.js" type="module"></script>
 </head>
 <body>
-<div class="frame">
-<header>
-  <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">DevDrop</a>
-  <nav aria-label="Pages"><a href="privacy.html" aria-current="page">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/KevinSiddhpura/devdrop">GitHub</a></nav>
+<header class="top">
+  <a class="brand" href="./" aria-label="DevDrop"><img src="icon.svg" alt="" width="28" height="28"><span class="display">DevDrop</span></a>
+  <nav class="corner" aria-label="Pages"><a class="cell" href="privacy.html" aria-current="page">Privacy</a><a class="cell" href="terms.html">Terms</a><a class="cell act" href="https://github.com/KevinSiddhpura/devdrop"><svg class="icon" aria-hidden="true"><use href="icons.svg#arrow-up-right"/></svg>GitHub</a></nav>
 </header>
-<main>
+<main class="frame">
+<header class="intro"><div><h1 class="display">Privacy policy</h1><p class="soft">For the DevDrop app for Windows and this website. Last changed on 30 December 2026.</p></div></header>
+<div class="reading">
+<nav class="contents" aria-label="On this page"><ul><li><a href="#who-is-responsible">Who is responsible</a></li><li><a href="#what-devdrop-accesses-and-why">What DevDrop accesses, and why</a></li><li><a href="#what-is-kept-on-your-computer">What is kept on your computer</a></li><li><a href="#where-your-data-goes">Where your data goes</a></li><li><a href="#google-s-limited-use-rules">Google's Limited Use rules</a></li><li><a href="#removing-your-data">Removing your data</a></li><li><a href="#this-website">This website</a></li><li><a href="#changes">Changes</a></li></ul></nav>
 <article class="text pad">
-<h1>Privacy policy</h1>
-<p class="note">For the DevDrop app for Windows and this website. Last changed on 30 December 2026.</p>
 <p class="short">DevDrop works on your own computer. Your files and sign-ins go only between your computer and the services you connect. We don't receive them, we don't track you, and we don't sell or share anything about you.</p>
 
-<h2>Who is responsible</h2>
+<h2 id="who-is-responsible">Who is responsible</h2>
 <p>DevDrop is made by Kevin Siddhpura. For any question about privacy, write to <a href="mailto:siddhpurakevin@gmail.com">siddhpurakevin@gmail.com</a>. In this policy, "we" means the maker of DevDrop.</p>
 
-<h2>What DevDrop accesses, and why</h2>
+<h2 id="what-devdrop-accesses-and-why">What DevDrop accesses, and why</h2>
 <p>DevDrop only reaches an account after you connect it by signing in, in your own browser.</p>
 <h3>Google</h3>
 <div class="scroll"><table>
@@ -38,7 +41,7 @@
 <p>DevDrop reaches a DevDrop server only when you add its address and connection link. When you connect, it tells that server the name of your computer, so that you can recognise it in the server's list of computers. The server is yours, and we can't see it. It counts how often something you share is opened, and keeps a log of requests with their IP addresses for 30 days. When you replace a file, it keeps the version before for 30 days. If you make a link that asks for files, what people send through it is saved in the folder you chose, and the server counts those files too. While DevDrop runs, it asks your servers for these counts every few minutes, so that it can tell you when a link was used.</p>
 <p>If you use a domain of yours with a Cloudflare token, your server keeps that token. It uses it to change the domain's records at Cloudflare, and gets a certificate from Let's Encrypt, which lists the domain publicly. If your domain is at another provider, the server can keep a DuckDNS name and token instead, and only shows a proof there each time it gets a certificate. We never see these tokens.</p>
 
-<h2>What is kept on your computer</h2>
+<h2 id="what-is-kept-on-your-computer">What is kept on your computer</h2>
 <p>All of this is in the DevDrop folder on your computer, and none of it is sent to us:</p>
 <ul>
 <li><strong>Your connections:</strong> their names and groups, your account's email address and number, and server addresses.</li>
@@ -52,15 +55,15 @@
 </ul>
 <p>Lists of your files, and files you open to look at or edit, are held in the app's memory while you use them.</p>
 
-<h2>Where your data goes</h2>
+<h2 id="where-your-data-goes">Where your data goes</h2>
 <p>Data from your Google account goes only between your computer and Google. It never passes through a server of ours. A file from your Drive reaches another service or server only if you put it there yourself.</p>
 <p>DevDrop contains no advertising, analytics or tracking. It looks for updates on GitHub, which then sees your internet address like any website you visit. That request contains nothing about your accounts or files. You can turn it off in the settings.</p>
 <p>We don't sell your data, share it with anyone, or use it for advertising, to decide about credit, or to develop or train artificial intelligence. No person reads it, because we never receive it.</p>
 
-<h2>Google's Limited Use rules</h2>
+<h2 id="google-s-limited-use-rules">Google's Limited Use rules</h2>
 <p>DevDrop's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
-<h2>Removing your data</h2>
+<h2 id="removing-your-data">Removing your data</h2>
 <ul>
 <li><strong>One account:</strong> remove its connection in DevDrop. That deletes the saved sign-in from your computer, and asks Google or your server to end its access.</li>
 <li><strong>At Google:</strong> you can end DevDrop's access at any time under <a href="https://myaccount.google.com/connections">your Google Account's connections</a>.</li>
@@ -69,14 +72,14 @@
 </ul>
 <p>Your files in Google Drive, OneDrive and on your servers stay there unless you delete them.</p>
 
-<h2>This website</h2>
+<h2 id="this-website">This website</h2>
 <p>This website sets no cookies and has no tracking. The company that hosts it handles your internet address to show you the pages, and may keep it in its logs for a while. If you write to us, we use your email address and message only to answer you.</p>
 
-<h2>Changes</h2>
+<h2 id="changes">Changes</h2>
 <p>If DevDrop starts to use data in another way, we change this policy first and ask for your agreement in the app before it happens. The date at the top shows when it last changed.</p>
 </article>
-</main>
-<footer class="pad"><span>Made by <a href="https://github.com/KevinSiddhpura/">Kevin Siddhpura</a></span><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms</a><a href="mailto:siddhpurakevin@gmail.com">siddhpurakevin@gmail.com</a></footer>
 </div>
+</main>
+<footer class="pad frame"><span>Made by <a href="https://github.com/KevinSiddhpura/">Kevin Siddhpura</a></span><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms</a><a href="mailto:siddhpurakevin@gmail.com">siddhpurakevin@gmail.com</a></footer>
 </body>
 </html>

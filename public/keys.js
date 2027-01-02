@@ -1,4 +1,6 @@
 // What the pages of a link share for working with the keys.
+import { icon } from "./elements.js";
+
 export const inField = (el) => el.matches("input:not([type=checkbox]), select, textarea");
 export const isCtrl = (e) => (e.ctrlKey || e.metaKey) && !e.altKey;
 
@@ -18,17 +20,20 @@ export function keyHelp(all) {
     if (!matchMedia("(hover: hover)").matches) return;
     const el = (tag, className, ...inside) => { const one = document.createElement(tag); one.className = className; one.append(...inside); return one; };
     const mac = /Mac/.test(navigator.platform);
-    const [open, close] = [el("button", "keys-open", "Shortcuts"), el("button", "close", "Close")];
-    const title = el("h2", "", "Shortcuts");
+    const [open, close] = [el("button", "cell keys-open", icon("keyboard", "large")), el("button", "tool close", icon("x", "large"))];
+    const title = el("h2", "display", "Shortcuts");
     title.id = "keys-title";
-    const box = el("dialog", "keys", el("div", "keys-top", title, close), el("dl", "", ...all.flatMap(([keys, what]) => [el("dt", "", ...keys.split(" or ").flatMap((one, i) => [...(i ? [" or "] : []), el("kbd", "", mac ? one.replace("Ctrl", "⌘") : one)])), el("dd", "", what)])));
+    const box = el("dialog", "keys window", el("div", "window-head", title, close), el("div", "window-body", el("dl", "", ...all.flatMap(([keys, what]) => [el("dt", "", ...keys.split(" or ").flatMap((one, i) => [...(i ? [" or "] : []), el("kbd", "", mac ? one.replace("Ctrl", "⌘") : one)])), el("dd", "", what)]))));
     box.setAttribute("aria-labelledby", title.id);
     for (const one of [open, close]) one.type = "button";
     open.title = "Shortcuts (?)";
+    open.setAttribute("aria-label", "Shortcuts");
+    close.setAttribute("aria-label", "Close");
     open.addEventListener("click", () => box.showModal());
     close.addEventListener("click", () => box.close());
     box.addEventListener("click", (e) => { if (e.target === box) box.close(); });
     addEventListener("keydown", (e) => { if (e.key === "?" && !inField(e.target) && !document.querySelector("dialog[open]")) { e.preventDefault(); box.showModal(); } });
-    document.querySelector("header .brand").after(open);
+    const act = document.querySelector(".corner .act");
+    if (act) act.before(open); else document.querySelector(".corner").append(open);
     document.body.append(box);
 }

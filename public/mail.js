@@ -1,10 +1,11 @@
 // The page of a link that asks for files in several folders. It works like a mail program: folders on the left, the files of the open one
 // on the right, and a panel in the corner that sends all of them at once. What was sent is in a folder of its own.
+import { make } from "./elements.js";
 import { bringing, fileList, toaster } from "./list.js";
-import { count, make, nameOf, placeOf, sender, total, wrongName } from "./sending.js";
+import { count, nameOf, placeOf, sender, total, wrongName } from "./sending.js";
 
 const $ = (what) => document.querySelector(what);
-const [mail, inbox, empty, panel, search, move] = [$(".mail"), $(".inbox"), $(".put"), $(".panel"), $(".search"), $(".move")];
+const [mail, inbox, empty, panel, search, move] = [$(".mail"), $(".inbox"), $(".put"), $(".panel"), $(".search input"), $(".move")];
 const [lines, facts, button, meter] = [panel.querySelector("ul"), panel.querySelector(".facts"), panel.querySelector(".send"), panel.querySelector("progress")];
 const say = toaster($(".toast"));
 const pickers = [...document.querySelectorAll("input[type=file]")];
@@ -88,7 +89,7 @@ function show(first) {
     }
     inbox.setAttribute("aria-label", open.name);
     for (const picker of pickers) picker.accept = open.endings?.join(",") ?? "";
-    for (const one of document.querySelectorAll(".compose, .compose-folder")) one.hidden = open === sentBox;
+    $(".compose").hidden = open === sentBox;
     move.replaceChildren(new Option("Move to…", ""), ...places.filter((one) => one !== open).map((one) => new Option(one.name, one.id)));
     move.hidden = places.length < 2;
     step();
@@ -114,7 +115,7 @@ move.addEventListener("change", () => { const to = places.find((one) => one.id =
 const fold = panel.querySelector(".fold");
 const foldIt = () => fold.setAttribute("aria-expanded", String(!panel.classList.toggle("folded")));
 fold.addEventListener("click", foldIt);
-if (matchMedia("(max-width: 819px)").matches) foldIt(); // Only the button stays there, so the files have room
+if (matchMedia("(max-width: 47.99rem)").matches) foldIt(); // Only the button stays there, so the files have room
 
 // ---------- dropping: new files, and lines that are moved to another folder ----------
 const under = (e) => places.find((one) => one.link.contains(e.target));
@@ -140,5 +141,5 @@ addEventListener("drop", (e) => {
 });
 
 mail.classList.add("live");
-search.hidden = false;
+search.parentElement.hidden = false;
 show(true);

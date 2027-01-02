@@ -70,7 +70,7 @@ test("a folder with a password: nothing is given away before, and nothing outsid
     const res = await get(base, cookie);
     assert.match(res.headers.get("content-security-policy"), /default-src 'none'; script-src 'self'/);
     assert.match(res.headers.get("x-robots-tag"), /noindex/);
-    assert.match(await res.text(), /<h1>Acme<\/h1>.*4 files, /s);
+    assert.match(await res.text(), /<h1[^>]*>Acme<\/h1>.*4 files, /s);
     const list = await (await get(`${base}/in/0`, cookie)).text();
     assert.match(list, /&#60;b&#62;\.txt/);
     assert.ok(!list.includes("<b>.txt") && !list.includes("private") && !list.includes("clients"));
