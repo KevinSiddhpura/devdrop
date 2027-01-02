@@ -193,24 +193,19 @@ for (const el of [...all('[data-play]'), floor, ...all('.words'), ...shows]) {
   });
 }
 
-// ---------- the names of the parts, at the right ----------
-const rail = document.querySelector('.rail');
-const parts = all('main > [data-name]');
-for (const section of parts) {
-  const link = document.createElement('a');
-  link.href = section.id ? `#${section.id}` : '#main';
-  link.append(document.createElement('i'), section.dataset.name);
-  rail.append(link);
-}
+// ---------- the bar at the top, and the ruler: where on the page somebody is ----------
+const [tabs, ruler] = [document.querySelector('.tabs'), document.querySelector('.ruler')];
+const parts = [...tabs.children].map((link) => [link, document.querySelector(link.hash)]);
+const mark = document.createElement('i');
+tabs.prepend(mark);
 function where() {
-  const now = scrollY + innerHeight >= document.documentElement.scrollHeight - 4
-    ? parts.length - 1
-    : Math.max(0, parts.findLastIndex((el) => el.getBoundingClientRect().top < innerHeight * 0.45));
-  [...rail.children].forEach((link, i) => {
-    link.classList.toggle('past', i < now);
-    if (i === now) link.setAttribute('aria-current', 'true'); else link.removeAttribute('aria-current');
-  });
+  const now = parts.findLast(([, el]) => el.getBoundingClientRect().top < innerHeight * 0.45)?.[0];
+  for (const [link] of parts) if (link === now) link.setAttribute('aria-current', 'true'); else link.removeAttribute('aria-current');
+  const [a, b] = [tabs, now?.firstChild].map((el) => el?.getBoundingClientRect());
+  Object.assign(mark.style, b ? { opacity: 1, left: `${b.left - a.left}px`, top: `${b.top - a.top}px`, width: `${b.width}px`, height: `${b.height}px` } : { opacity: 0 });
+  const room = document.documentElement.scrollHeight - innerHeight;
+  ruler.style.setProperty('--y', `${-scrollY}px`);
+  ruler.style.setProperty('--p', room > 0 ? Math.min(1, scrollY / room) : 0);
 }
-const head = document.querySelector('.top');
-new ResizeObserver(() => document.documentElement.style.setProperty('--head', `${head.offsetHeight}px`)).observe(head);
+document.fonts.ready.then(where);
 where();

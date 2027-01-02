@@ -1401,7 +1401,7 @@ inBrowser('others put files into a folder with a link, without seeing what is in
     await visit.getByRole('heading', { name: 'Your invoices, please' }).waitFor();
     assert.ok(!(await visit.content()).includes('2026-11.pdf'), 'what is there stays unknown');
     const pdf = (name, buffer) => ({ name, mimeType: 'application/pdf', buffer });
-    await visit.locator('.drop input:not([webkitdirectory])').setInputFiles([pdf('scan 1.pdf', Buffer.alloc(120_000, 1)), pdf('2026-11.pdf', Buffer.from('another one')), pdf('private.pdf', Buffer.from('not this one')), { name: '.env', mimeType: '', buffer: Buffer.from('A=1') }]);
+    await visit.locator('.put input:not([webkitdirectory])').setInputFiles([pdf('scan 1.pdf', Buffer.alloc(120_000, 1)), pdf('2026-11.pdf', Buffer.from('another one')), pdf('private.pdf', Buffer.from('not this one')), { name: '.env', mimeType: '', buffer: Buffer.from('A=1') }]);
     // Nothing is sent before they checked it: a name can be changed, and a file taken out.
     await visit.getByRole('heading', { name: 'Check your files' }).waitFor();
     const name = visit.getByLabel('Name of scan 1.pdf');

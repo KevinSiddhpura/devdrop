@@ -32,6 +32,7 @@ app.use(
                 styleSrc: ["'self'"],
                 imgSrc: ["'self'"],
                 connectSrc: ["'self'"],
+                fontSrc: ["'self'"],
                 baseUri: ["'none'"],
                 formAction: ["'none'"],
                 frameAncestors: ["'none'"]

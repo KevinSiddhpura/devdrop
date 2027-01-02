@@ -162,7 +162,7 @@ async function sheet({ box, signal, ...file }) {
     const sheets = all(book, "sheet").filter((s) => !s.getAttribute("state") && /worksheets\//.test(target[s.getAttribute("r:id")] ?? ""));
     if (!sheets.length) throw because("There’s no table in this workbook.");
 
-    const [tabs, room] = [el("div", "tabs"), el("div", "cells")];
+    const [tabs, room] = [el("div", "sheet-tabs"), el("div", "cells")];
     room.tabIndex = 0;
     async function show(one, tab) {
         const path = target[one.getAttribute("r:id")];

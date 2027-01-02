@@ -1,5 +1,5 @@
-// The pages that people see who get a link. Each one is built like DevDrop's logo: what it's about is on top, and the white tray under it
-// holds what to do next. They work without scripts too, except for sending files.
+// The pages that people see who get a link. They look and work like the app: the same bar at the top with what to do next in its corner,
+// the same lists, icons and windows. They work without scripts too, except for sending files.
 import { endingsOf, inWords, mostOf } from "../services/rules.js";
 
 const escape = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -26,10 +26,17 @@ const endingOf = (name) => /\.([a-z0-9]{1,5})$/i.exec(name)?.[1].toLowerCase() ?
 /** What a file is in words, so people know what they are about to download. */
 const kindOf = (name) => Object.keys(KINDS).find((kind) => KINDS[kind].split(" ").includes(endingOf(name))) ?? (endingOf(name) ? `${endingOf(name).toUpperCase()} file` : "File");
 const lookOf = (name) => LOOKS[endingOf(name)] ?? "none";
-const SMALL = 2 * 1024 * 1024; // The most that is loaded for a little picture in a list
-const MEDIUM = 12 * 1024 * 1024; // And for a larger one, or a preview that nobody asked for
+const MEDIUM = 12 * 1024 * 1024; // The most that is loaded for a picture or a preview that nobody asked for
 
-const page = (title, body, { ends, script, styles = [], tools = "" } = {}) => `<!doctype html>
+const icon = (name, more = "") => `<svg class="icon${more}" aria-hidden="true"><use href="/assets/icons.svg#${name}"/></svg>`;
+const ICONS = { picture: "image", video: "film", audio: "music", pdf: "file-text", word: "file-text", sheet: "file-spreadsheet", text: "file-text" };
+/** The icon that a file has in the app. */
+const iconOf = (name) => (/\.(xls|ods)$/i.test(name) ? "file-spreadsheet" : /\.(doc|odt|rtf|pptx?|odp)$/i.test(name) ? "file-text" : ICONS[lookOf(name)] ?? "file");
+const day = (date) => new Date(date).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const searchBox = (label) => `<label class="search" hidden>${icon("search", " large")}<input type="search" placeholder="${label}" aria-label="${label}" autocomplete="off" spellcheck="false"></label>`;
+
+/** `act` is what most people came for. It's in the corner at the top, where the app has Upload. */
+const page = (title, body, { ends, scripts = [], styles = [], search = "", act = "" } = {}) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -37,44 +44,41 @@ const page = (title, body, { ends, script, styles = [], tools = "" } = {}) => `<
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#121316">
 <title>${escape(title)}</title>
-<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/share.css">${styles.map((one) => `\n<link rel="stylesheet" href="/assets/${one}">`).join("")}
-<script src="/assets/share.js" type="module"></script>${script ? `\n<script src="/assets/${script}" type="module"></script>` : ""}
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">${["base.css", "share.css", ...styles].map((one) => `\n<link rel="stylesheet" href="/assets/${one}">`).join("")}${["flakes.js", "share.js", ...scripts].map((one) => `\n<script src="/assets/${one}" type="module"></script>`).join("")}
 </head>
 <body>
-<header class="side"><a class="brand" href="https://devdrop.kevinsidd.dev" rel="noreferrer"><img src="/assets/icon.svg" alt="" width="28" height="28">DevDrop</a>${tools}${ends ? `<p class="soft">Open until <time datetime="${ends}">${new Date(ends).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</time></p>` : ""}</header>
+<header class="top"><a class="brand" href="https://devdrop.kevinsidd.dev" rel="noreferrer" aria-label="DevDrop"><img src="/assets/icon.svg" alt="" width="28" height="28"><span class="display">DevDrop</span></a>${search}<div class="corner">${ends ? `<p class="cell ends">${icon("clock")}<span>Until <time datetime="${ends}">${day(ends)}</time></span></p>` : ""}${act}</div></header>
 ${body}
 </body>
 </html>
 `;
 
-/** The logo as a page: its blocks hang in the air until something has landed, and its tray holds the words. */
-const drop = (state, inside) => `<main class="drop ${state}"><div class="blocks" aria-hidden="true">${["file", "left", "middle", "right"].map((one) => `<span class="block ${one}"></span>`).join("")}</div>
-<div class="tray">${inside}</div></main>`;
-const heading = (text) => `<h1${text.length > 40 ? ' class="long"' : ""}>${escape(text)}</h1>`;
+/** The logo, which builds itself. */
+const PILE = '<svg class="pile" viewBox="0 0 44 48" aria-hidden="true"><rect class="land y" y="16" width="12" height="12"/><rect class="land b" x="16" y="16" width="12" height="12"/><rect class="land y" x="32" y="16" width="12" height="12"/><rect class="land b" x="16" width="12" height="12"/><rect class="tray" y="36" width="44" height="12"/></svg>';
+const heading = (text) => `<h1 class="display">${escape(text)}</h1>`;
 
-const plain = (title, text) => page(title, drop("empty", `${heading(title)}<p>${text}</p>`));
+const plain = (title, text) => page(title, `<main class="alone page">${PILE}${heading(title)}<p class="soft">${text}</p></main>`);
 export const gone = () => plain("This link doesn’t work any more", "It has ended, or the files were removed. Ask the person who sent it to you for a new one.");
 export const busy = () => plain("Too many downloads at once", "Wait a minute, then go back and try again. You can also download the files one by one.");
 
 export function passwordPage({ id = "", key, into }, wrong) {
     const title = into !== undefined ? "Sending files here needs a password" : key ? "These files need a password" : "This file needs a password";
-    return page(title, drop(wrong ? "hanging shake" : "hanging", `${heading(title)}
-<form method="post" action="/s/${escape(id)}">
-<label for="password">Password</label>
-<div class="field"><input id="password" name="password" type="password" autocomplete="off" maxlength="200" required autofocus aria-describedby="hint"${wrong ? ' aria-invalid="true"' : ""}><button class="button">Open</button></div>
-<p id="hint"${wrong ? ` class="wrong" role="alert">${wrong}` : ">You get it from the person who sent you the link."}</p>
-</form>`));
+    return page(title, `<main class="alone">${PILE}
+<form class="window${wrong ? " shake" : ""}" method="post" action="/s/${escape(id)}">
+<div class="window-head">${heading(title)}<p class="soft">You get it from the person who sent you the link.</p></div>
+<div class="window-body"><label for="password">Password</label><input id="password" class="field" name="password" type="password" autocomplete="off" maxlength="200" required autofocus${wrong ? ` aria-invalid="true" aria-describedby="wrong"><p id="wrong" class="wrong" role="alert">${wrong}</p>` : ">"}</div>
+<div class="window-foot"><button class="button">Open</button></div>
+</form></main>`);
 }
 
 /** What a place takes, for the script that checks files before they are sent. */
 const rules = (rule) => `data-most="${mostOf(rule)}" data-limit="${size(mostOf(rule))}" data-what="${escape(inWords(rule))}"${rule.types ? ` data-endings="${endingsOf(rule).join(" ")}"` : ""}`;
 const upTo = (rule) => { const what = inWords(rule); return `${escape(what[0].toUpperCase() + what.slice(1))}, up to ${size(mostOf(rule))} each`; };
-const picker = (rule, text, look = "button") => `<label class="${look}"><input type="file" multiple${rule.types ? ` accept="${endingsOf(rule).join(",")}"` : ""}><span>${text}</span></label>`;
+const picker = (rule, text, look, mark) => `<label class="${look}"><input type="file" multiple${rule.types ? ` accept="${endingsOf(rule).join(",")}"` : ""}>${mark}<span>${text}</span></label>`;
 /** Some phones can't choose a folder, so the script takes it away there. */
-const folderPicker = (text, look) => `<label class="${look}"><input type="file" webkitdirectory multiple><span>${text}</span></label>`;
+const folderPicker = (text, look) => `<label class="${look}"><input type="file" webkitdirectory multiple>${icon("folder-plus")}<span>${text}</span></label>`;
 /** What is above the files that are about to be sent. */
-const toolbar = (move = "") => `<div class="toolbar" hidden><label class="tickbox"><input type="checkbox" class="all" aria-label="Tick all"></label><div class="chosen" hidden><span></span>${move}<button type="button" class="out">Take out</button></div><span class="range"></span><select class="kinds" aria-label="Show"></select><select class="order" aria-label="Sort by"></select></div>`;
+const toolbar = (move = "") => `<div class="toolbar" hidden><label class="tickbox"><input type="checkbox" class="all" aria-label="Tick all"></label><div class="chosen" hidden><span></span>${move}<button type="button" class="button second low out">Take out</button></div><span class="range soft small"></span><select class="kinds" aria-label="Show"></select><select class="order" aria-label="Sort by"></select></div>`;
 const NO_SCRIPT = '<noscript><p class="wrong">Sending files needs JavaScript. Turn it on in your browser, then load this page again.</p></noscript>';
 const ONLY = "Only the person who sent you this link sees your files.";
 
@@ -82,81 +86,76 @@ const ONLY = "Only the person who sent you this link sees your files.";
 export function askPage(share) {
     if (share.folders?.length) return mailPage(share);
     return page(share.name, `<div class="ask" data-to="/s/${share.id}/put">
-${drop("hanging", `${heading(share.name)}<p class="about" role="status">${share.types ? `${upTo(share)}. ${ONLY}` : `${ONLY} Each can have up to ${size(mostOf(share))}.`}</p>
-${NO_SCRIPT}
-<p class="actions" hidden>${picker(share, "Choose files")}${folderPicker("Choose a folder", "button second")}<span class="mouse">or drop them here</span></p>`)}
-<main class="check" hidden>
-<div class="head side"><h1>Check your files</h1><p class="soft"></p></div>
+<main class="alone">${PILE}
+<section class="window"><div class="window-head">${heading(share.name)}<p class="about soft" role="status">${share.types ? `${upTo(share)}. ${ONLY}` : `${ONLY} Each can have up to ${size(mostOf(share))}.`}</p></div>
+<div class="window-body">${NO_SCRIPT}<div class="put" hidden>${picker(share, "Choose files", "button", icon("upload"))}${folderPicker("Choose a folder", "button second")}<span class="mouse soft">or drop them here</span></div></div></section></main>
+<main class="check frame page" hidden>
+<header class="intro"><div><h1 class="display">Check your files</h1><p class="soft"></p></div></header>
+<p class="more">${picker(share, "Add more files", "button second low", icon("plus"))}${folderPicker("Add a folder", "button second low")}</p>
 <div class="place" ${rules(share)}>${toolbar()}<ul class="mails" aria-label="Your files"></ul></div>
-<p class="more side">${picker(share, "Add more files", "button second")}${folderPicker("Add a folder", "button second")}</p>
 </main>
-<div class="tray bar side" hidden><progress max="1" value="0" aria-label="Sent" hidden></progress><p class="facts" role="status"></p><button type="button" class="button">Send</button></div>
+<div class="dock frame" hidden><progress max="1" value="0" aria-label="Sent" hidden></progress><p class="facts" role="status"></p><button type="button" class="button">Send</button></div>
 <div class="toast" role="status"></div>
-</div>`, { ends: share.expires, script: "ask.js", styles: ["sending.css"] });
+</div>`, { ends: share.expires, scripts: ["ask.js"], styles: ["sending.css"] });
 }
 
-const icon = (path) => `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="${path}"/></svg>`;
-const FOLDER = icon("M2.5 16V4h5l2 2.5h8V16z");
-const SENT = icon("M2.5 3.5 18 10 2.5 16.5 4.5 10zM4.5 10H11");
 /** The same with several folders, as a mail program: they are on the left, and the open one is on the right. mail.js does the rest. */
 function mailPage(share) {
     const folders = share.folders.filter((one) => one.into !== null).map((one, i) => ({ ...one, name: one.into.split("/").at(-1), at: `folder-${i + 1}` }));
     return page(share.name, `<main class="mail" data-to="/s/${share.id}/put">
 <nav aria-label="Folders">
-<div class="intro">${heading(share.name)}<p>${ONLY}</p>${NO_SCRIPT}</div>
-<label class="button compose"><input type="file" multiple>${icon("M10 3.5v13M3.5 10h13")}<span>Add files</span></label>
-${folderPicker("Add a folder", "compose-folder")}
-<ul>${folders.map((one) => `<li><a href="#${one.at}">${FOLDER}<span class="folder">${escape(one.name)}</span> <span class="count">${one.needed ? "Needed" : ""}</span></a></li>`).join("\n")}
-<li class="last"><a href="#sent">${SENT}<span class="folder">Sent</span> <span class="count"></span></a></li></ul>
+<div class="intro"><div>${heading(share.name)}<p class="soft small">${ONLY}</p>${NO_SCRIPT}</div></div>
+<ul>${folders.map((one) => `<li><a href="#${one.at}">${icon("folder")}<span class="folder">${escape(one.name)}</span> <span class="count">${one.needed ? "Needed" : ""}</span></a></li>`).join("\n")}
+<li><a href="#sent">${icon("send")}<span class="folder">Sent</span> <span class="count"></span></a></li></ul>
 </nav>
 <section class="inbox" tabindex="-1">
-${folders.map((one) => `<div id="${one.at}" class="place" data-folder="${one.key}" data-name="${escape(one.name)}"${one.needed ? " data-needed" : ""} ${rules(one)}><a class="back" href="#">All folders</a><h2>${escape(one.name)}</h2>${one.note ? `<p class="wish">${escape(one.note)}</p>` : ""}<p class="soft">${one.needed ? "Needed. " : ""}${upTo(one)}</p></div>`).join("\n")}
-<div id="sent" class="place"><a class="back" href="#">All folders</a><h2>Sent</h2><p role="status"></p></div>
+${folders.map((one) => `<div id="${one.at}" class="place" data-folder="${one.key}" data-name="${escape(one.name)}"${one.needed ? " data-needed" : ""} ${rules(one)}><a class="back" href="#">All folders</a><h2 class="display">${escape(one.name)}</h2>${one.note ? `<p class="wish">${escape(one.note)}</p>` : ""}<p class="soft">${one.needed ? "Needed. " : ""}${upTo(one)}</p></div>`).join("\n")}
+<div id="sent" class="place"><a class="back" href="#">All folders</a><h2 class="display">Sent</h2><p class="soft" role="status"></p></div>
 ${toolbar('<select class="move" aria-label="Move to another folder"></select>')}
 <ul class="mails" aria-label="Your files" hidden></ul>
-<div class="put"><label class="button"><input type="file" multiple><span>Choose files</span></label>${folderPicker("Choose a folder", "button second")}<span class="mouse">or drop them here</span></div>
+<div class="put"><label class="button"><input type="file" multiple>${icon("upload")}<span>Choose files</span></label>${folderPicker("Choose a folder", "button second")}<span class="mouse soft">or drop them here</span></div>
 <p class="nothing soft" hidden></p>
 </section>
 <section class="panel" aria-label="Send" hidden>
-<h2><button type="button" class="fold" aria-expanded="true">Ready to send?</button></h2><progress max="1" value="0" aria-label="Sent" hidden></progress>
+<h2><button type="button" class="fold label" aria-expanded="true">Ready to send?${icon("chevron-down")}</button></h2><progress max="1" value="0" aria-label="Sent" hidden></progress>
 <ul></ul>
-<div class="end"><button type="button" class="button send">Send</button><p class="facts" role="status"></p></div>
+<div class="end"><p class="facts soft small" role="status"></p><button type="button" class="button send">Send</button></div>
 </section>
 <div class="toast" role="status"></div>
-</main>`, { ends: share.expires, script: "mail.js", styles: ["sending.css", "mail.css"], tools: '<input type="search" class="search" placeholder="Search your files" aria-label="Search your files" hidden>' });
+</main>`, { ends: share.expires, scripts: ["mail.js"], styles: ["sending.css", "mail.css"], search: searchBox("Search your files"), act: `<label class="cell act compose" hidden><input type="file" multiple>${icon("plus")}<span>Add files</span></label>` });
 }
 
 /** What a link needs for looking at the file behind it. Without scripts, it opens what the browser knows and downloads the rest. */
 const looks = (base, { at, name, bytes }) => `href="${base}/${OPENS.test(name) ? "view" : "get"}/${address(at)}" data-look="${lookOf(name)}" data-name="${escape(name)}" data-bytes="${bytes}" data-about="${kindOf(name)}, ${size(bytes)}"`;
-const ARROW = '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M8 1.5v9M4 7l4 4 4-4M1.5 14.5h13"/></svg>';
+/** A button that downloads what the page is about. On a phone it's at the bottom, where the thumb is. */
+const saveButton = (href, text) => `<a class="cell act save" href="${href}">${icon("download")}<span>${text}</span></a>`;
 
-function row(one, base, grid) {
+function row(one, base) {
     const { at, name, type, bytes, modified } = one;
     const [safe, to] = [escape(name), address(at)];
-    const get = (way) => `<a class="get" href="${base}/${way}/${to}" title="Download" aria-label="Download ${safe}">${ARROW}</a>`;
-    if (type === "folder") return `<li class="folder" data-at="${escape(at)}" data-name="${safe}" data-modified="${+modified}"><a class="open" href="${base}/in/${to}"><span class="mark"><b></b></span><span class="name">${safe}</span><span class="size">Folder</span></a>${get("zip")}</li>`;
-    const picture = lookOf(name) === "picture" && bytes <= MEDIUM;
-    const mark = picture && (grid || bytes <= SMALL) ? `<img src="${base}/view/${to}" alt="" loading="lazy" decoding="async">` : `<b${picture ? ` data-picture="${base}/view/${to}"` : ""}>${escape(endingOf(name))}</b>`;
-    return `<li data-at="${escape(at)}" data-name="${safe}" data-bytes="${bytes}" data-modified="${+modified}"><a class="open" ${looks(base, one)}><span class="mark">${mark}</span><span class="name">${safe}</span><span class="size">${size(bytes)}</span></a>${get("get")}</li>`;
+    const isFolder = type === "folder";
+    // In a list the picture isn't shown, and then the browser doesn't load it
+    const picture = !isFolder && lookOf(name) === "picture" && bytes <= MEDIUM ? `<img src="${base}/view/${to}" alt="" loading="lazy" decoding="async">` : "";
+    return `<li${isFolder ? ' class="folder"' : ` data-bytes="${bytes}"`} data-at="${escape(at)}" data-name="${safe}" data-modified="${+modified}"><a class="open" title="${safe}" ${isFolder ? `href="${base}/in/${to}"` : looks(base, one)}><span class="mark">${icon(isFolder ? "folder" : iconOf(name))}${picture}</span><span class="name">${safe}</span><span class="size">${isFolder ? "" : size(bytes)}</span><time class="when" datetime="${new Date(modified).toISOString()}">${day(modified)}</time></a><a class="tool get" href="${base}/${isFolder ? "zip" : "get"}/${to}" title="Download" aria-label="Download ${safe}">${icon("download")}</a></li>`;
 }
 
 /** One file, shown right away where the browser can. */
 function filePage(share, one, title) {
     const { at, name, bytes } = one;
     const base = `/s/${share.id}`;
+    const get = `${base}/get/${address(at)}`;
     const kind = lookOf(name);
     const heavy = ["picture", "word", "sheet"].includes(kind) && bytes > MEDIUM;
-    const mark = `<b>${escape(endingOf(name))}</b>`;
-    const shown = kind === "none" ? `<span class="tile">${mark}</span>`
+    const tile = (inside) => `<span class="tile">${icon(iconOf(name))}${inside}</span>`;
+    const shown = kind === "none" ? tile('<span class="soft">There’s no preview for this kind of file.</span>' + `<a class="button" href="${get}">${icon("download")}Download</a>`)
         : kind === "picture" && !heavy ? `<img src="${base}/view/${address(at)}" alt="${escape(name)}">`
-            : `<a class="tile" ${looks(base, one)}${heavy ? "" : " data-now"}>${mark}<span>Show a preview</span></a>`;
-    return page(title, `<main class="box ${kind}">${shown}</main>
-<div class="tray bar side"><div class="facts">${heading(title)}<p>${title === name ? "" : `${escape(name)}. `}${kindOf(name)}, ${size(bytes)}</p></div><a class="button" href="${base}/get/${address(at)}">Download</a></div>`, { ends: share.expires, kind: "one" });
+            : tile(`<a class="button second" ${looks(base, one)}${heavy ? "" : " data-now"}>Show a preview</a>`);
+    return page(title, `<main class="one frame page"><header class="named"><h1>${escape(title)}</h1><p>${title === name ? "" : `${escape(name)}. `}${kindOf(name)}, ${size(bytes)}</p></header>
+<div class="box ${kind}">${shown}</div></main>`, { ends: share.expires, act: saveButton(get, "Download") });
 }
 
-const VIEWS = [["list", "List", '<path d="M1 3h14M1 8h14M1 13h14"/>'], ["grid", "Grid", '<path d="M2 2h4v4H2zM10 2h4v4h-4zM2 10h4v4H2zM10 10h4v4h-4z"/>']];
-/** What to show and in which order, two ways to show it, as in the app, and a search once there is much. Without scripts there is only the list that fits best. */
-const tools = (grid, many) => `<div class="tools" hidden>${many ? '<input type="search" placeholder="Find a file" aria-label="Find a file" autocomplete="off" spellcheck="false">' : ""}<select class="kinds" aria-label="Show"></select><select class="order" aria-label="Sort by"></select><div class="views" role="group" aria-label="Show as">${VIEWS.map(([view, label, lines]) => `<button type="button" data-view="${view}" aria-pressed="${(view === "grid") === grid}" aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">${lines}</svg></button>`).join("")}</div></div>`;
+/** What to show and in which order, and two ways to show it, as in the app. Without scripts there is only the one that fits best. */
+const tools = (grid) => `<div class="choose" hidden><select class="kinds" aria-label="Show"></select><select class="order" aria-label="Sort by"></select><div class="segments" role="group" aria-label="Show as">${[["list", "List", "list"], ["grid", "Grid", "layout-grid"]].map(([view, label, mark]) => `<button type="button" data-view="${view}" aria-pressed="${(view === "grid") === grid}" aria-label="${label}" title="${label}">${icon(mark)}</button>`).join("")}</div></div>`;
 const MANY = 8;
 
 /** Everything in a share, or in the folder `at`. Only the first one has a `total`. */
@@ -171,12 +170,12 @@ export function filesPage(share, { items, name = share.name, at = "", missing, t
     const about = !items.length ? "Nothing is in here" : total ? `${count(total.files, "file")}, ${size(total.bytes)}` : [folders && count(folders, "folder"), files.length && `${count(files.length, "file")}, ${size(bytes)}`].filter(Boolean).join(" and ");
     const steps = at.split("/");
     // The names above come from the address, and the first part of that is only a number
-    const way = at && `<nav aria-label="Folder"><a href="${base}">${escape(share.name)}</a>${steps.slice(1, -1).map((step, i) => ` <span>/</span> <a href="${base}/in/${address(steps.slice(0, i + 2).join("/"))}">${escape(step)}</a>`).join("")}</nav>`;
-    const list = items.length ? `<ul class="files${grid ? " grid" : ""}" data-base="${base}" data-at="${address(at)}">${items.map((one) => row(one, base, grid)).join("\n")}</ul>\n<p class="nothing side soft" role="status" hidden>Nothing here fits.</p>` : "";
-    const button = items.length ? `<a class="button" href="${base}/zip${at && `/${address(at)}`}">${at ? "Download folder" : "Download all"}</a>` : "";
-    return page(name, `<main>
-<div class="head side"><div>${way}${heading(name)}</div>${items.length > 1 ? tools(grid, items.length > MANY) : ""}</div>
+    const above = at ? [`<a href="${base}">${escape(share.name)}</a>`, ...steps.slice(1, -1).map((step, i) => `<a href="${base}/in/${address(steps.slice(0, i + 2).join("/"))}">${escape(step)}</a>`), `<b aria-current="page">${escape(name)}</b>`] : ['<b aria-current="page">All files</b>'];
+    const several = items.length > 1;
+    const list = items.length ? `<div class="tools"><nav class="way" aria-label="Folder">${above.join("<span>/</span>")}</nav><p class="chosen" role="status" hidden></p>${several ? tools(grid) : ""}</div>
+<ul class="files${grid ? " grid" : ""}" data-base="${base}" data-at="${address(at)}">${items.map((one) => row(one, base)).join("\n")}</ul>\n<p class="nothing soft" role="status" hidden>Nothing here fits.</p>` : "";
+    return page(name, `<main class="frame page">
+<header class="intro"><div>${heading(name)}<p class="soft">${about}</p></div></header>
 ${list}
-</main>
-<div class="tray bar side"><p class="facts">${about}</p>${button}</div>`, { ends: share.expires });
+</main>`, { ends: share.expires, search: items.length > MANY ? searchBox("Find a file") : "", act: items.length ? saveButton(`${base}/zip${at && `/${address(at)}`}`, at ? "Download folder" : "Download all") : "" });
 }

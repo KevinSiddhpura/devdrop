@@ -1,10 +1,6 @@
 // What both pages for sending files share: a link with one place for them (ask.js), and one with several folders (mail.js).
-export function make(tag, className, text = "") {
-    const one = document.createElement(tag);
-    if (className) one.className = className;
-    one.textContent = text;
-    return one;
-}
+import { icon, make } from "./elements.js";
+
 export const count = (n) => `${n.toLocaleString()} file${n === 1 ? "" : "s"}`;
 export function size(bytes) {
     const i = bytes < 1 ? 0 : Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), 3);
@@ -49,12 +45,16 @@ export async function fromDrop({ items }) {
 /** The same one, chosen twice. */
 export const isSame = (a, b) => a.dir === b.dir && a.file.name === b.file.name && a.file.size === b.file.size && a.file.lastModified === b.file.lastModified;
 
+const ICONS = { image: "png jpg jpeg gif webp avif bmp svg heic heif tif tiff", film: "mp4 webm mov m4v mkv avi", music: "mp3 m4a ogg wav flac aac", "file-spreadsheet": "xls xlsx xlsm ods", "file-text": "pdf doc docx docm dotx odt rtf txt md csv log ppt pptx odp" };
+const iconFor = (name) => { const ending = name.split(".").at(-1).toLowerCase(); return Object.keys(ICONS).find((one) => ICONS[one].split(" ").includes(ending)) ?? "file"; };
+
 let last = 0;
 /** A line for a file, with a name that can be changed. Its `state` is ready, refused (can't be sent), waiting, going, sent or failed. `why` says what's wrong. */
 export function rowOf({ file, dir }, place) {
     const ending = /[^.](\.[a-z0-9]{1,8})$/i.exec(file.name)?.[1] ?? "";
-    const [li, mark, naming, within, field, note, remove] = [make("li"), make("span", "mark"), make("label", "naming"), make("span", "within"), make("input"), make("p", "size"), make("button", "remove")];
-    mark.append(make("b", "", ending.slice(1).toLowerCase()));
+    const [li, mark, naming, within, field, note, remove] = [make("li"), make("span", "mark"), make("label", "naming"), make("span", "within"), make("input"), make("p", "size"), make("button", "tool remove")];
+    mark.append(icon(iconFor(file.name)));
+    remove.append(icon("x"));
     if (/^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(file.type) && file.size < 12 * 1024 * 1024) {
         // Only loaded once it's seen, because a folder can have thousands
         const picture = make("img");
